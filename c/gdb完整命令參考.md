@@ -877,6 +877,8 @@ gdb [選項] --args 執行檔 [傳給程式的參數 ...]
 | `行程 ID` | 附加到一個**正在執行**的行程 | 不附加 |
 | `--args` | 之後的**所有**字都當成「執行檔 ＋ 它的參數」，而不是 gdb 的選項 | 程式參數要進 gdb 後用 `run 參數` 或 `set args` 給 |
 
+> 課後討論：[第九節第 3 章〈`gdb ./prog 檔案` 中斷點不停：第二個字被當成 core 檔〉](#3-gdb-prog-檔案-中斷點不停第二個字被當成-core-檔)
+
 選項依本機 `gdb --help` 的分組，**全部列出**：
 
 **選擇要除錯的對象與檔案**
@@ -1723,6 +1725,7 @@ gdb -q -batch -ex 'break average' -ex run -ex bt -ex next -ex 'info locals' ./av
 | `Breakpoint 1, 0x... in average ()`（沒有行號與參數） | 沒有除錯資訊（沒加 `-g`） | 加 `-g` 重編 |
 | `No current process: you must name one.` | `info proc`（包括 `info proc mappings`）要看的是**正在跑的行程**；程式還沒 `run`，或已經跑完（`exited normally`） | 先讓程式**停**在某處再下，例如 `break sum_to` → `run`，或 `start`、`starti` |
 | `Warning: Cannot insert breakpoint 1. Cannot access memory at address 0x11f4`（`run` 時） | 用 `break *數字` 寫了 `objdump -d` 查到的**檔案裡的位址**；PIE 程式執行時被搬到基底 `0x555555554000` 之後，這個位址沒有對映 | 改用 `break *函式名+位移`（gdb 會重新算），或寫執行時的位址（`0x555555554000` ＋ 檔案位址）。見 [x86-64組合語言入門第三節](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md#三指令的文法助憶符大小後綴運算元)〈上面中斷點 4 的 `break *0x11f4`：為什麼 `run` 之後失敗？〉 |
+| `"…/one.txt" is not a core dump: file format not recognized`（啟動時） | 寫成 `gdb ./prog one.txt`，第二個字被當成 **core 檔**，程式**沒拿到參數**；`run` 之後程式可能改去讀標準輸入而停住，中斷點也不會停 | 改用 `gdb --args ./prog one.txt`，或進 gdb 後 `run one.txt`；用 `show args` 確認。見[第九節第 3 章](#3-gdb-prog-檔案-中斷點不停第二個字被當成-core-檔) |
 | `Function "deref+4" not defined.` 接著問 `Make breakpoint pending …?` | 想用「函式＋位移」下中斷點卻忘了 `*`，gdb 把 `deref+4` 整串當成函式名 | 回答 `n`，改成 `break *deref+4` |
 | `No line 19 in the current file.` 接著問 `Make breakpoint pending on future shared library load? (y or [n])` | 「目前的檔案」裡沒有第 19 行可以停——最常見是程式**沒加 `-g`**，gdb 根本不知道 `.c` 的行號 | 回答 `n`；改用函式名稱（`break main`），或加 `-g` 重編。見下面〈沒加 `-g` 就用行號下中斷點〉 |
 
@@ -1786,6 +1789,7 @@ Num     Type           Disp Enb Address            What
 
 - [第 1 章](#1-印不出-buf現在在哪層怎麼跳層用-frameupdownbt-切換與查看堆疊框)：印不出 `buf`、現在在哪層、怎麼跳層：用 `frame`、`up`／`down`、`bt` 切換與查看堆疊框
 - [第 2 章](#2-在-gdb-裡查區段位址在哪info-files內容是什麼xdisassembledump)：在 gdb 裡查區段：位址在哪（`info files`）、內容是什麼（`x`、`disassemble`、`dump`）
+- [第 3 章](#3-gdb-prog-檔案-中斷點不停第二個字被當成-core-檔)：`gdb ./prog 檔案` 中斷點不停：第二個字被當成 core 檔
 
 ### 1. 印不出 `buf`、現在在哪層、怎麼跳層：用 `frame`、`up`／`down`、`bt` 切換與查看堆疊框
 
@@ -2178,6 +2182,193 @@ SAME
 | 字串（`.rodata`） | `x/s 位址` | 印到 `\0` 為止 |
 | 整段存成檔案 | `dump binary memory 檔 起點 終點` | 再用 `xxd`、`cmp` 等外部工具看 |
 | 從**檔案**看（不用跑） | `objdump -s -j .text app_dyn`、`objdump -d` | `.bss` 只會印出補的 0；位址是檔案裡的位址 |
+
+### 3. `gdb ./prog 檔案` 中斷點不停：第二個字被當成 core 檔
+
+> 2026-11-06 課後提問（第 8 課作業第 2 題，用 gdb 除錯自己寫的 `mywc`）：「我用gdb ./mywc onetxt 想要break 在break *0x555555555512 會被卡住,這是爲什麼?」
+>
+> 正文出處：[第二節〈啟動 gdb：命令列文法與全部選項〉](#二啟動-gdb命令列文法與全部選項)的位置表（`core 檔`、`--args` 兩列）。
+
+**一句話：`gdb ./prog one.txt` 不會把 `one.txt` 傳給程式。gdb 的第二個字是 core 檔（或行程 ID），所以程式 `argc == 1`，走進「沒給檔名就讀標準輸入」的路，停在 `read` 等鍵盤輸入。看起來是卡住，中斷點也因為那條路沒經過而永遠不停。程式參數要用 `gdb --args ./prog one.txt` 或 `run one.txt` 給。**
+
+#### 文法：第二個位置不是程式參數
+
+本機 `gdb --help` 開頭兩行：
+
+```text
+    gdb [options] [executable-file [core-file or process-id]]
+    gdb [options] --args executable-file [inferior-arguments ...]
+```
+
+- 第一種寫法：執行檔後面那個字是 **core 檔**（core dump，核心傾印檔：程式崩潰時把記憶體整份存下來的檔案）或**行程 ID**（PID，Process ID），用來「事後看崩潰現場」或「附加到正在跑的行程」。這裡沒有放程式參數的位置。
+- 第二種寫法：`--args` 後面第一個字是執行檔，**之後全部**是傳給被除錯程式（inferior，gdb 對被除錯程式的稱呼）的參數。
+
+所以 `gdb ./mywc one.txt` 的 `one.txt` 被拿去當 core 檔讀，讀不懂就印一行警告，然後照常啟動，只是程式**沒有任何參數**。
+
+#### 實驗：用一個「沒給檔名就讀標準輸入」的小程式重現
+
+跟 `mywc` 一樣的結構：有參數就開檔數 byte，沒參數就從標準輸入數。`argstdin.c`（檔案：[`argstdin.c`](../small-project/s1-08-wc-cat/examples/gdb-args/argstdin.c)）完整原始碼，**第 17 行**是讀標準輸入的路，**第 20 行**（`fopen`）是有參數才會走到的路，中斷點就下在這一行：
+
+```c
+#include <stdio.h>
+
+static int count(FILE *fp)
+{
+	int c, n = 0;
+
+	while ((c = getc(fp)) != EOF)
+		n++;
+	return n;
+}
+
+int main(int argc, char *argv[])
+{
+	FILE *fp;
+
+	if (argc < 2) {
+		printf("%d -\n", count(stdin));          /* 第 17 行：沒參數，讀標準輸入 */
+		return 0;
+	}
+	fp = fopen(argv[1], "r");                        /* 第 20 行：有參數才會到這裡 */
+	if (fp == NULL) {
+		perror(argv[1]);
+		return 1;
+	}
+	printf("%d %s\n", count(fp), argv[1]);
+	fclose(fp);
+	return 0;
+}
+```
+
+```sh
+gcc -g -O0 -o argstdin argstdin.c
+printf 'hello\n' > one.txt      # 6 byte 的測試檔
+```
+
+以下輸出裡的實驗目錄路徑縮寫成 `…/`。
+
+**① 錯的寫法：程式停在 `read(fd=0)` 等輸入**
+
+互動式操作時你看到的就是畫面不動。為了把「停在哪裡」印出來，實驗讓標準輸入接一個 10 秒不寫任何東西的管線（`sleep 10 |`，跟沒打字的鍵盤一樣），2 秒後送 `SIGINT`（等於按 Ctrl+C）把程式打斷，再用 `bt` 看停在哪：
+
+```sh
+# 2 秒後對程式送 SIGINT；gdb 以錯的寫法啟動
+(sleep 2; pkill -INT -x argstdin) & sleep 10 | gdb -q -batch -ex 'break 20' -ex run -ex bt -ex 'show args' ./argstdin one.txt
+```
+
+```text
+"…/one.txt" is not a core dump: file format not recognized
+Breakpoint 1 at 0x1249: file argstdin.c, line 20.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Program received signal SIGINT, Interrupt.
+0x00007ffff7d1bd31 in __GI___libc_read (fd=0, buf=0x5555555592a0, nbytes=4096) at ../sysdeps/unix/sysv/linux/read.c:26
+warning: 26	../sysdeps/unix/sysv/linux/read.c: No such file or directory
+#0  0x00007ffff7d1bd31 in __GI___libc_read (fd=0, buf=0x5555555592a0, nbytes=4096) at ../sysdeps/unix/sysv/linux/read.c:26
+#1  0x00007ffff7c92885 in _IO_new_file_underflow (fp=0x7ffff7e048e0 <_IO_2_1_stdin_>) at ./libio/libioP.h:1030
+#2  0x00007ffff7c956b2 in __GI__IO_default_uflow (fp=0x7ffff7e048e0 <_IO_2_1_stdin_>) at ./libio/libioP.h:1030
+#3  0x00005555555551f2 in count (fp=0x7ffff7e048e0 <_IO_2_1_stdin_>) at argstdin.c:7
+#4  0x0000555555555229 in main (argc=1, argv=0x7fffffffd5e8) at argstdin.c:17
+Argument list to give program being debugged when it is started is "".
+```
+
+- 第 1 行就是線索：`one.txt` 被當成 core 檔，不是 core 格式，gdb 印警告後照常往下跑。這行很容易被後面的輸出蓋過。
+- 第 6 行：中斷點 1（第 20 行）**沒有停**，程式是被 `SIGINT` 打斷的。
+- `bt` 從下往上讀：`#4` 是 `main (argc=1 …) at argstdin.c:17`，程式只拿到 `argv[0]`，走進第 17 行讀標準輸入；`#3` 的 `count` 在第 7 行呼叫 `getc`；`#2`、`#1` 是 glibc 的緩衝區沒資料要補；`#0` 是 `read(fd=0, …, nbytes=4096)`，也就是對 fd 0（標準輸入）發 `read` 系統呼叫，**在 kernel 裡等資料進來**。這就是「卡住」的真相：不是 gdb 當掉，是程式在等你打字。
+- 最後一行 `show args` 印出空字串：要傳給程式的參數是空的。
+
+**② 錯的寫法，但標準輸入是空的：馬上結束，中斷點一樣不停**
+
+```sh
+# 標準輸入接 /dev/null（讀一次就 EOF），等於互動時按 Ctrl+D
+gdb -q -batch -ex 'break 20' -ex run ./argstdin one.txt </dev/null
+```
+
+```text
+"…/one.txt" is not a core dump: file format not recognized
+Breakpoint 1 at 0x1249: file argstdin.c, line 20.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+0 -
+[Inferior 1 (process 22923) exited normally]
+```
+
+- 第 5 行的 `0 -` 是第 17 行印的：從標準輸入（`-`）數到 0 個 byte。互動時卡住後按 Ctrl+D，看到的就是這個結果。
+- 程式正常結束，中斷點從頭到尾沒停過，因為第 20 行根本沒執行到。
+
+**③ 對的寫法一：`--args`**
+
+```sh
+# --args 之後的字全部是「執行檔 + 程式參數」
+gdb -q -batch -ex 'show args' -ex 'break 20' -ex run -ex 'p argv[1]' -ex continue --args ./argstdin one.txt
+```
+
+```text
+Argument list to give program being debugged when it is started is "one.txt".
+Breakpoint 1 at 0x1249: file argstdin.c, line 20.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, main (argc=2, argv=0x7fffffffd5c8) at argstdin.c:20
+20		fp = fopen(argv[1], "r");
+$1 = 0x7fffffffdad4 "one.txt"
+6 one.txt
+[Inferior 1 (process 22897) exited normally]
+```
+
+- 第 1 行：一啟動參數就是 `one.txt`，也沒有 core 檔警告。
+- 第 6 行：停在第 20 行，`argc=2`；`argv[1]` 是 `"one.txt"`。`continue` 之後印出 `6 one.txt`（6 個 byte）。
+- 注意 `--args` 要放在**所有 gdb 選項的最後**：它後面的字都會變成程式的，`-ex` 放在它後面就會被當成程式參數、不會執行（本機實測 `gdb -q -batch --args ./argstdin one.txt -ex 'show args'` 什麼都沒印）。
+
+**④ 對的寫法二：進 gdb 之後用 `run 參數`（或 `set args`）**
+
+```sh
+# 啟動時只給執行檔，參數寫在 run 後面
+gdb -q -batch -ex 'break 20' -ex 'run one.txt' -ex 'show args' -ex 'p argv[1]' ./argstdin
+```
+
+```text
+Breakpoint 1 at 0x1249: file argstdin.c, line 20.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, main (argc=2, argv=0x7fffffffd5c8) at argstdin.c:20
+20		fp = fopen(argv[1], "r");
+Argument list to give program being debugged when it is started is "one.txt".
+$1 = 0x7fffffffdad4 "one.txt"
+```
+
+- 一樣停在第 20 行。`run one.txt` 會順便把參數記下來（第 6 行的 `show args`），之後再打不帶參數的 `run` 會沿用 `one.txt`。
+- `set args one.txt` 再 `run` 效果相同（本機實測 `argv[1]` 一樣是 `"one.txt"`）；`set args` 不帶參數則是清空（實測之後 `show args` 印出 `""`）。
+- `run` 後面也可以寫重新導向，例如 `run < one.txt`，讓程式從檔案讀標準輸入，這是測試「沒參數讀標準輸入」那條路的方法（本機實測 `run < one.txt` 印出 `6 -`）。
+
+**⑤ 第二個字是數字：先當成行程 ID**
+
+```sh
+# 99999 這個 PID 不存在
+gdb -q -batch -ex 'show args' ./argstdin 99999
+```
+
+```text
+ptrace: No such process.
+…/99999: No such file or directory.
+Argument list to give program being debugged when it is started is "".
+```
+
+- 第 1 行：gdb 先把 `99999` 當成 PID 想附加上去（用 `ptrace` 系統呼叫），沒有這個行程；第 2 行再當成 core 檔名去開，也沒有這個檔。這正是文法裡的「`core-file or process-id`」。
+- 跟 `one.txt` 一樣，程式參數仍然是空的。
+
+#### 怎麼一眼發現
+
+| 看到什麼 | 代表 |
+|---|---|
+| 啟動時印 `is not a core dump: file format not recognized` | 你給的「參數」被當成 core 檔了 |
+| `show args` 印出 `""` | 程式不會拿到任何參數 |
+| 停住時 `bt` 最上面是 `read (fd=0, …)` | 程式在等標準輸入，不是 gdb 當掉；按 Ctrl+D 送 EOF，或 Ctrl+C 打斷看 `bt` |
+| 停下來的 `main (argc=1, …)` | 只有 `argv[0]`，參數沒傳進去 |
+
+至於中斷點位址：PIE 程式在 gdb 裡會固定載入到基底 `0x555555554000`（gdb 預設關掉位址隨機化），所以在 `run` 之前就寫執行時的位址（例如 `break *0x555555555512`）可以用；寫 `objdump -d` 看到的檔案位址（`0x1512`）才會在 `run` 時失敗，見[第八節](#八實際走一次與常見錯誤訊息)錯誤訊息表的 `Cannot insert breakpoint` 那一列。有 `-g` 時，用行號（`break 20`）或 `break *main+162` 比手抄位址穩。
 
 ---
 
