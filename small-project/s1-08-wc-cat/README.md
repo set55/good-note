@@ -46,7 +46,7 @@
 
 ## 批改結果
 
-> 第 1 題 2026-11-05 批改；第 2～4 題待作答。程式碼另依 Linus 的「good taste」給品味意見（寫在 1-1 批改裡），品味不影響對錯判定。
+> 第 1 題 2026-11-05 批改；2-1 於 2026-11-06 批改；2-2～4-5 待作答。程式碼另依 Linus 的「good taste」給品味意見（寫在 1-1 批改裡），品味不影響對錯判定。
 
 | 題目 | 結果 | 錯在哪／缺什麼 | 過關 |
 |---|---|---|---|
@@ -54,6 +54,7 @@
 | 1-2 | 對 | 抓到 `>` 只導 `stdout`、錯誤走 `stderr` 所以留在終端機；改成印到 `stdout` 會混進 `all.txt` | — |
 | 1-3 | 不完整 | 預測與結果（只有 `A`、`B`）對；沒解釋**為什麼**停在 `0xff`（存進有號 `char` 變 −1 ＝ `EOF`）；還誤以為「應該要有警告」（`-Wall -Wextra` 都抓不到）；沒貼 `od -c` 與 `exit=` | ✅ 過關（11-06） |
 | 1-4 | 錯 | 只貼了終端機那次；接管線時實際是錯誤訊息跑到最前面（你的預測其實對了）。原因寫反：`2>&1` 不會讓 `stderr` 變成有緩衝，是 `stdout` 接管線變**全緩衝**、留到程式結束才寫，`stderr` 不緩衝馬上寫 | ✅ 過關（11-06） |
+| 2-1 | 大致對 | 6 個檔案與兩次 `total` 的數字、錯誤處理、`-` 都對；但**沒寫比對結論**（`adir` 那組 `wc` 多印 `0 0 0 adir`、`mywc` 不印，是規格第 5 點刻意的）；沒參數時用 `""` 當記號，行尾多印一個空白（`cat -A` 看得到），`./mywc ""` 也被誤當 stdin | ✅ 過關（11-06） |
 
 ---
 
@@ -503,8 +504,253 @@ printf 'a b\nc\n' | ./mywc - one.txt; echo "exit=$?"
 ./mywc adir one.txt; echo "exit=$?"
 ```
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-06）**
 ```
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !1 ?1  for f in one.txt nonl.txt spaces.txt empty.txt crlf.txt high.bin; do ./mywc "$f"; done                          ok | base py | at 14:37:42
+      1       2      12 one.txt
+      0       4      17 nonl.txt
+      4       4      27 spaces.txt
+      0       0       0 empty.txt
+      2       3       8 crlf.txt
+      1       0      10 high.bin
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !1 ?1  for f in one.txt nonl.txt spaces.txt empty.txt crlf.txt high.bin; do LC_ALL=C wc "$f"; done                     ok | base py | at 14:37:49
+ 1  2 12 one.txt
+ 0  4 17 nonl.txt
+ 4  4 27 spaces.txt
+0 0 0 empty.txt
+2 3 8 crlf.txt
+ 1  0 10 high.bin
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !1 ?1  ./mywc one.txt nonl.txt spaces.txt; echo "exit=$?"                                                              ok | base py | at 14:37:52
+
+      1       2      12 one.txt
+      0       4      17 nonl.txt
+      4       4      27 spaces.txt
+      5      10      56 total
+exit=0
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !1 ?1 LC_ALL=C wc one.txt nonl.txt spaces.txt; echo "exit=$?"                                                                  ok | base py | at 14:38:23
+ 1  2 12 one.txt
+ 0  4 17 nonl.txt
+ 4  4 27 spaces.txt
+ 5 10 56 total
+exit=0
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !1 ?1  ./mywc one.txt nofile.txt nonl.txt; echo "exit=$?"                                                              ok | base py | at 14:38:30
+      1       2      12 one.txt
+mywc: nofile.txt: No such file or directory
+      0       4      17 nonl.txt
+      1       6      29 total
+exit=1
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !1 ?1  LC_ALL=C wc one.txt nofile.txt nonl.txt; echo "exit=$?"                                                         ok | base py | at 14:38:57
+ 1  2 12 one.txt
+wc: nofile.txt: No such file or directory
+ 0  4 17 nonl.txt
+ 1  6 29 total
+exit=1
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !3 ?1  printf 'a b\nc\n' | ./mywc; echo "exit=$?"                                                                      ok | base py | at 14:52:50
+      2       3       6
+exit=0
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !3 ?1  printf 'a b\nc\n' | LC_ALL=C wc; echo "exit=$?"                                                                 ok | base py | at 14:52:53
+      2       3       6
+exit=0
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !3 ?1  printf 'a b\nc\n' | ./mywc - one.txt; echo "exit=$?"                                                            ok | base py | at 14:52:59
+      2       3       6 -
+      1       2      12 one.txt
+      3       5      18 total
+exit=0
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !3 ?1  printf 'a b\nc\n' | LC_ALL=C wc - one.txt; echo "exit=$?"                                                       ok | base py | at 14:53:35
+      2       3       6 -
+      1       2      12 one.txt
+      3       5      18 total
+exit=0
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !3 ?1  ./mywc adir one.txt; echo "exit=$?"                                                                            INT | base py | at 14:54:22
+mywc: adir: Is a directory
+      1       2      12 one.txt
+      1       2      12 total
+exit=1
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !3 ?1  LC_ALL=C wc adir one.txt; echo "exit=$?"                                                                        ok | base py | at 14:54:34
+wc: adir: Is a directory
+      0       0       0 adir
+      1       2      12 one.txt
+      1       2      12 total
+exit=1
+```
+
+> **批改（2026-11-06）：大致對。** 我把你現在的 `mywc.c`（14:52 的版本）複製到 scratchpad 編譯（`gcc -Wall -Wextra`，沒有警告），照題目 6 行重跑，結果跟你貼的一樣。前三行是你 14:37 用舊執行檔跑的，用新版重跑數字一樣。
+>
+> - 對的地方：6 個檔案的三個數字、兩次 `total` 都跟 `LC_ALL=C wc` 相同（`high.bin` 的字數 0、`crlf.txt` 的 3 都對，`int c` 接 `fgetc` 也改對了）。`nofile.txt` 印錯誤、繼續、不計入總計、`exit=1`。`-` 印檔名 `-`。目錄印 `Is a directory`。上一則問的 `total_words` 垃圾值，第 53 行已經修好。
+> - **漏了比對**：題目要你逐行比對、有不一樣的找出原因。6 組輸出裡唯一真的不一樣的是最後一組：`wc adir one.txt` 多印了一行 `0 0 0 adir`，你的 `mywc` 沒印。這個差別**是規格第 5 點要求的**（失敗的檔案不印數字），不是 bug。但作答框裡你一個字都沒寫，貼了兩邊的輸出卻沒指出它們不同、也沒說為什麼可以不同。
+> - **沒參數時多印一個空白**（違反規格第 3 點）：你用 `""` 當「讀 stdin、不印檔名」的記號，再交給同一個 `"%7ld %7ld %7ld %s\n"`，所以 `%s` 前面那個空白還在。肉眼看不出來，接 `cat -A`（行尾印 `$`）就看得到：
+>
+> ```text
+> $ printf 'a b\nc\n' | ./mywc | cat -A
+>       2       3       6 $
+> $ printf 'a b\nc\n' | LC_ALL=C wc | cat -A
+>       2       3       6$
+> ```
+>
+>   同一個記號還有第二個副作用：使用者真的打 `./mywc ""` 時，你的程式會去讀 `stdin`。`wc` 會報錯：
+>
+> ```text
+> $ printf 'x\n' | ./mywc ""; echo "exit=$?"
+>       1       1       2 
+> exit=0
+> $ printf 'x\n' | LC_ALL=C wc ""; echo "exit=$?"
+> wc: invalid zero-length file name
+> exit=1
+> ```
+>
+>   規格第 5 點要求打不開的檔案要印錯誤，`fopen("")` 會失敗（`ENOENT`），所以應該印 `mywc: : No such file or directory`、回傳 1。
+>
+> **參考答案**【[筆記第七節〈`wc` 數的三個數字〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#七wc-與-cat-的精確行為作業的規格)〈多個檔案、標準輸入、錯誤〉】
+>
+> 核心關鍵：
+> 1. 6 個檔案各自的行數、字數、byte 數，以及兩次 `total`，都跟 `LC_ALL=C wc` 相同。
+> 2. 錯誤處理：壞檔案的訊息寫到 `stderr`、繼續處理下一個、不計入 `total`、有失敗就 `exit=1`（`nofile.txt` 與 `adir` 兩組）。
+> 3. 標準輸入：沒參數時輸出**格式**跟 `wc` 完全一樣（三個數字，沒有檔名，也沒有多出來的空白）；參數 `-` 時印檔名 `-`。
+> 4. 比對結果寫出來：唯一的差別是 `adir` 那組，`wc` 多印 `0 0 0 adir`，`mywc` 不印；原因是規格第 5 點規定失敗的檔案不印數字，所以這個差別是刻意的。
+>
+> 詳細說明：欄寬不同（`wc` 的欄寬依最大的數字調整，`mywc` 固定 `%7ld`）是題目說的正常差別，不必列。「完全一樣」要連看不見的字元都一樣，懷疑有空白、`\r` 時用 `cat -A` 或 `od -c` 看。錯誤訊息排在最前面（我在 scratchpad 跑時就是這樣），是因為輸出接管線時 `stdout` 全緩衝、`stderr` 不緩衝，見 1-4。
+>
+> **品味（good taste）**：你的程式能跑、數字也對，但特殊情況比需要的多了兩個，資料的放法也讓函式做了太多事。
+>
+> 1. **用 `""` 當記號，是把兩種意思塞進同一個變數**（第 8、57 行）。`filename` 本來是「要開的檔名、也是要印的名字」，你讓 `""` 多了第三個意思「讀 stdin、但不要印名字」。多出的意思沒有在每個用到 `filename` 的地方處理，所以 `printf` 多印空白、`./mywc ""` 被誤當 stdin，兩個 bug 都是從這裡來的。C 裡「沒有名字」的慣用表示法是 `NULL`：它不可能是使用者打的參數，印的時候判斷一次就好。
+> 2. **`argc == 2` 是不必要的特殊情況**（第 60～63 行）。它跟迴圈跑一圈做的事一模一樣，唯一的差別是「不印 `total`」。真正的規則是「超過一個檔案才印總計」，直接寫成迴圈後面的 `if (argc > 2)`，就不用多一條路。這跟 1-1 品味第 1 點是同一個問題（`mycat` 的「沒有參數」另外抄了一份迴圈）。
+> 3. **讀到一半出錯時，部分的數字還是會算進 `total`**（違反規格第 4 點，但題目的測試測不到）。`wc_count` 透過指標直接改呼叫者的 `lines`／`words`／`bytes`，`ferror` 時雖然不印，`main` 照樣加進總計。`adir` 剛好一個 byte 都沒讀到，所以看不出來；讀到第 100 個 byte 才出 I/O 錯誤的檔案就會把 100 加進去。改成先數進函式自己的區域變數，**成功了才**加進總計，就不會漏。
+> 4. **三個一組的數字沒有自己的型別**。`lines`／`words`／`bytes`、`total_*`、`wc_count` 的三個指標，其實都是「一組計數」，用 `struct counts` 裝起來：`= { 0 }` 一次全部清 0（上一則講的初始化 bug 就不可能發生），加總和印出也都只寫一次。
+> 5. **小地方**：第 52、53 行改對了，但 kernel coding style 是一行只宣告一個變數（`coding-style.rst` 第 8 節）；第 8 行三元運算子裡塞兩個 `strcmp`，太長；`fprintf(stdout, …)` 就是 `printf(…)`。縮排與大括號的位置同 1-1 品味第 6 點。
+>
+> 改寫後（`gcc -Wall -Wextra -O2` 沒有警告；題目的 6 行測試數字都跟 `LC_ALL=C wc` 一樣，沒參數時行尾沒有空白，`./mywc ""` 印 `mywc: : No such file or directory`、`exit=1`）：
+>
+> ```c
+> #include <stdio.h>
+> #include <errno.h>
+> #include <string.h>
+> #include <ctype.h>
+>
+> struct counts {
+> 	long lines;
+> 	long words;
+> 	long bytes;
+> };
+>
+> static void count(FILE *fp, struct counts *c)
+> {
+> 	int ch;
+> 	int in_word = 0;
+>
+> 	while ((ch = getc(fp)) != EOF) {
+> 		c->bytes++;
+> 		if (ch == '\n')
+> 			c->lines++;
+> 		if (isspace(ch) || !isprint(ch)) {
+> 			in_word = 0;
+> 		} else if (!in_word) {
+> 			in_word = 1;
+> 			c->words++;
+> 		}
+> 	}
+> }
+>
+> static void print_counts(const struct counts *c, const char *name)
+> {
+> 	if (name)
+> 		printf("%7ld %7ld %7ld %s\n", c->lines, c->words, c->bytes, name);
+> 	else
+> 		printf("%7ld %7ld %7ld\n", c->lines, c->words, c->bytes);
+> }
+>
+> /* name == NULL：沒有參數，讀 stdin、不印檔名 */
+> static int wc_file(const char *name, struct counts *total)
+> {
+> 	struct counts c = { 0 };
+> 	FILE *fp = stdin;
+> 	int err = 0;
+>
+> 	if (name && strcmp(name, "-") != 0) {
+> 		fp = fopen(name, "r");
+> 		if (!fp) {
+> 			err = errno;
+> 			goto out;
+> 		}
+> 	}
+>
+> 	count(fp, &c);
+> 	if (ferror(fp)) {
+> 		err = errno;
+> 	} else {
+> 		print_counts(&c, name);
+> 		total->lines += c.lines;
+> 		total->words += c.words;
+> 		total->bytes += c.bytes;
+> 	}
+> 	if (fp != stdin)
+> 		fclose(fp);
+> out:
+> 	if (err) {
+> 		fprintf(stderr, "mywc: %s: %s\n", name, strerror(err));
+> 		return 1;
+> 	}
+> 	return 0;
+> }
+>
+> int main(int argc, char *argv[])
+> {
+> 	struct counts total = { 0 };
+> 	int ret = 0;
+>
+> 	if (argc == 1)
+> 		return wc_file(NULL, &total);
+>
+> 	for (int i = 1; i < argc; i++)
+> 		ret |= wc_file(argv[i], &total);
+> 	if (argc > 2)
+> 		print_counts(&total, "total");
+> 	return ret;
+> }
+> ```
+>
+> 重點看三處：`NULL` 取代 `""`，所以「不印名字」只在 `print_counts` 判斷一次；`total` 只在成功時才加；`argc == 2` 不見了，換成 `if (argc > 2)`。`goto out` 是 kernel 處理錯誤的慣用寫法：開檔失敗直接跳到最後統一印錯誤，不用再多包一層 `else`。
+>
+> **自我練習要做的**：不用整份改成上面的寫法。只要在自我練習框寫出核心關鍵 4 的比對結論（哪裡不同、為什麼可以不同），再把沒參數時的多餘空白修掉（貼 `printf 'a b\nc\n' | ./mywc | cat -A` 的結果），就算過關。
+
+**自我練習**（不批改）
+
+```
+~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !3 ?1  ./mywc adir one.txt; echo "exit=$?"                                                                            INT | base py | at 14:54:22
+mywc: adir: Is a directory
+      1       2      12 one.txt
+      1       2      12 total
+exit=1
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !3 ?1  LC_ALL=C wc adir one.txt; echo "exit=$?"                                                                        ok | base py | at 14:54:34
+wc: adir: Is a directory
+      0       0       0 adir
+      1       2      12 one.txt
+      1       2      12 total
+exit=1
+
+這個比對不同,題目的規格已經明說打不開或讀錯的檔案,只印錯誤,不印數字
+
+
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !5 ?1  printf 'a b\nc\n' | ./mywc | cat -A                                                                             ok | base py | at 15:24:47
+      2       3       6$
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >1 !5 ?1  printf 'a b\nc\n' | LC_ALL wc | cat -A                                                                          ok | base py | at 15:24:59
+zsh: command not found: LC_ALL
+
+ ~/w/Proj/g/good-note/s/s1-08-wc-cat/hw2 | on main >1 !5 ?1  printf 'a b\nc\n' | LC_ALL=C wc | cat -A                                                                            0|127|0 ok | base py | at 15:25:26
+      2       3       6$
 ```
 
 ### 2-2. `nonl.txt` 明明有一行字，`mywc` 和 `wc` 的行數都是 0；`spaces.txt` 只有兩行有字，行數卻是 4。這兩個數字為什麼是對的？如果你想讓 `nonl.txt` 算成 1 行，要多判斷什麼情況（用文字說明就好，不用改程式）？【筆記第七節〈`wc` 數的三個數字〉；最後一問是新觀念，先猜】
