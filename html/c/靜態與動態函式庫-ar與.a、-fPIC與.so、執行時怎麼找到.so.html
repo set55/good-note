@@ -3830,7 +3830,7 @@ gcc<span class="w"> </span>-O1<span class="w"> </span>-fPIC<span class="w"> </sp
 <p><strong>3-3</strong>【<a href="#%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B8%8D%E8%83%BD%E7%9B%B4%E6%8E%A5%E7%94%A8%E5%9B%BA%E5%AE%9A%E8%B7%9D%E9%9B%A2counter-%E6%9C%80%E5%BE%8C%E4%B8%8D%E4%B8%80%E5%AE%9A%E6%98%AF%E9%80%99%E4%B8%80%E4%BB%BD">第四節</a>〈為什麼不能直接用固定距離：<code>counter</code> 最後不一定是這一份〉】核心關鍵：</p>
 <ol>
 <li>符號插入：<code>.so</code> 的全域變數最後被使用的可能不是它自己那份（執行檔或先載入的 <code>.so</code> 有同名定義，<code>ld.so</code> 先找執行檔），做 <code>.so</code> 時不知道它在哪 → 只能等載入時由 <code>ld.so</code> 把真正位址填進 GOT。</li>
-<li>不能讓 <code>ld.so</code> 載入時直接改 <code>.text</code> 裡的距離：<code>.text</code> 是唯讀的，而且每個行程寫進自己的位址就得各複製一份，同一份 <code>.text</code> 實體頁給所有行程共用的好處就沒了；所以把要因行程而異的位址集中在可寫的 GOT。</li>
+<li>不能讓 <code>ld.so</code> 載入時直接改 <code>.text</code> 裡的距離：<code>.text</code> 是唯讀的，而且每個行程寫進自己的位址就得各複製一份，同一份 <code>.text</code> 實體頁給所有行程共用的好處就沒了；所以把要因行程而異的位址集中在可寫的 GOT。（2026-11-07 補明：講出「<code>ld.so</code> 改 <code>.text</code> 會失去共用」，或「<code>.so</code> 內部到 GOT 的距離固定，把因行程而異的位址放進 GOT，<code>.text</code> 才能共用」任一種都算答到——11-04 就是照後者判對的。）</li>
 </ol>
 <p>詳細說明：正文〈為什麼不能直接用固定距離〉的 <code>usecount</code> 實驗：主程式自己定義 <code>counter = 100</code>，<code>libcount.so</code> 的 <code>bump()</code> 加的是主程式那份，印出 <code>counter = 101</code>。第二個理由在同一節〈那為什麼不讓 <code>ld.so</code> 載入時直接改 <code>.text</code> 裡的距離就好？〉那段，第 9 題會再考到。補充：載入基點不同只影響絕對位址，同一個 <code>.so</code> 內部的相對距離不變（所以 <code>static</code> 變數照樣能用 <code>%rip</code> 直接讀）；距離會因行程而不同，是因為變數可能在<strong>別的模組</strong>裡（理由 1）。</p>
 </details>
