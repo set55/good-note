@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>寫 C 程式碼要照什麼準則？—— Linus 的 good taste 與 kernel coding style 速查</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">c</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>
+<ul>
+<li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
+<li class="l2"><a href="#%E4%B8%80%E5%85%A9%E5%80%8B%E4%BE%86%E6%BA%90good-taste-%E8%88%87-coding-stylerst-%E5%B7%AE%E5%9C%A8%E5%93%AA">一、兩個來源：good taste 與 coding-style.rst 差在哪</a></li>
+<li class="l2"><a href="#%E4%BA%8Cgood-taste-%E7%9A%84%E5%85%AD%E6%A2%9D%E6%BA%96%E5%89%87%E9%99%84%E6%9C%AC%E8%AA%B2%E5%AF%A6%E4%BE%8B">二、good taste 的六條準則（附本課實例）</a></li>
+<li class="l3"><a href="#1-%E6%B6%88%E9%99%A4%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81">1. 消除特殊情況</a></li>
+<li class="l3"><a href="#2-%E7%B0%A1%E5%96%AE%E7%9B%B4%E6%8E%A5%E7%9F%AD">2. 簡單、直接、短</a></li>
+<li class="l3"><a href="#3-%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E5%84%AA%E5%85%88">3. 資料結構優先</a></li>
+<li class="l3"><a href="#4-%E4%B8%8D%E9%81%8E%E5%BA%A6%E8%A8%AD%E8%A8%88">4. 不過度設計</a></li>
+<li class="l3"><a href="#5-%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86%E8%88%87%E6%AD%A3%E7%A2%BA%E6%80%A7">5. 錯誤處理與正確性</a></li>
+<li class="l3"><a href="#6-%E9%A2%A8%E6%A0%BC">6. 風格</a></li>
+<li class="l2"><a href="#%E4%B8%89kernel-coding-style-%E5%85%A8%E9%83%A8-22-%E7%AF%80%E9%80%9F%E6%9F%A5">三、kernel coding style 全部 22 節速查</a></li>
+<li class="l2"><a href="#%E5%9B%9B%E5%B7%A5%E5%85%B7%E5%93%AA%E4%BA%9B%E4%BA%A4%E7%B5%A6%E6%A9%9F%E5%99%A8%E6%AA%A2%E6%9F%A5">四、工具：哪些交給機器檢查</a></li>
+<li class="l2"><a href="#%E4%BA%94%E6%89%B9%E6%94%B9%E6%99%82%E7%9A%84%E6%AA%A2%E6%9F%A5%E6%B8%85%E5%96%AE">五、批改時的檢查清單</a></li>
+<li class="l2"><a href="#%E5%85%AD%E6%9C%AC%E8%AA%B2%E7%9A%84%E6%9C%80%E7%B5%82%E7%89%88-mywcc">六、本課的最終版 mywc.c</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="寫-c-程式碼要照什麼準則-linus-的-good-taste-與-kernel-coding-style-速查">寫 C 程式碼要照什麼準則？—— Linus 的 good taste 與 kernel coding style 速查</h1>
+<blockquote>
+<p>課程：<a href="../learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html#linux-%E8%88%87%E7%B3%BB%E7%B5%B1%E7%A8%8B%E5%BC%8F%E7%B3%BB%E7%B5%B1%E5%8C%96%E5%AD%B8%E7%BF%92">Linux 與系統程式系統化學習</a>｜第 ① 站第 8 課・延伸（參考型）<br />
+日期：2026-11-06<br />
+情境：第 8 課作業 2-1 寫 <code>mywc</code>，同一份程式改了七、八版，每一版都依 Linus 的「good taste」批改。使用者問「我的 <code>mywc</code> 跟參考答案哪個比較符合 good taste」「函式只做一件事，所以我的不好嗎？」，接著要一份整理好的準則，<strong>只拿來查，不出題</strong>。<br />
+對應檔案：準則一的「本課實例」都取自 <a href="../../small-project/s1-08-wc-cat/hw2/mywc.c"><code>small-project/s1-08-wc-cat/hw2/mywc.c</code></a> 的各版本（使用者的作業，進 git）；排版設定是 <a href="../../small-project/.clang-format"><code>small-project/.clang-format</code></a>（Linux kernel 原檔，進 git）。<br />
+適用範圍：kernel coding style 依 2026-11-06 從 kernel.org 抓的 torvalds/linux 主線 <code>Documentation/process/coding-style.rst</code>（1294 行，22 節加附錄）；<code>clang-format</code> 是 VS Code C/C++ 擴充套件內建的 23.1.1 版。</p>
+</blockquote>
+<blockquote>
+<p><strong>這是「參考型」筆記，不是拿來背的。</strong> 用法是：寫完一段 C、或批改說「品味不好」時，打開第二節的檢查清單對照；想知道某條規則的原文與理由，查第三節。依使用者要求，本篇<strong>不出自我測驗、不排複習</strong>。</p>
+</blockquote>
+<p><strong>一句話結論：good taste 是「怎麼想」——先想資料怎麼放、讓邊界情況變成一般情況、流程從上往下一路讀完；kernel coding style 是「怎麼寫」——tab 縮排、K&amp;R 大括號、80 欄、一行一個宣告、錯誤用 <code>goto</code> 集中處理。前者要靠判斷，後者交給工具（<code>clang-format</code>、<code>checkpatch.pl</code>）檢查。</strong></p>
+<hr />
+<h2 id="目錄">目錄</h2>
+<ul>
+<li><a href="#%E4%B8%80%E5%85%A9%E5%80%8B%E4%BE%86%E6%BA%90good-taste-%E8%88%87-coding-stylerst-%E5%B7%AE%E5%9C%A8%E5%93%AA">一、兩個來源：good taste 與 coding-style.rst 差在哪</a></li>
+<li><a href="#%E4%BA%8Cgood-taste-%E7%9A%84%E5%85%AD%E6%A2%9D%E6%BA%96%E5%89%87%E9%99%84%E6%9C%AC%E8%AA%B2%E5%AF%A6%E4%BE%8B">二、good taste 的六條準則（附本課實例）</a></li>
+<li><a href="#%E4%B8%89kernel-coding-style-%E5%85%A8%E9%83%A8-22-%E7%AF%80%E9%80%9F%E6%9F%A5">三、kernel coding style 全部 22 節速查</a></li>
+<li><a href="#%E5%9B%9B%E5%B7%A5%E5%85%B7%E5%93%AA%E4%BA%9B%E4%BA%A4%E7%B5%A6%E6%A9%9F%E5%99%A8%E6%AA%A2%E6%9F%A5">四、工具：哪些交給機器檢查</a></li>
+<li><a href="#%E4%BA%94%E6%89%B9%E6%94%B9%E6%99%82%E7%9A%84%E6%AA%A2%E6%9F%A5%E6%B8%85%E5%96%AE">五、批改時的檢查清單</a></li>
+<li><a href="#%E5%85%AD%E6%9C%AC%E8%AA%B2%E7%9A%84%E6%9C%80%E7%B5%82%E7%89%88-mywcc">六、本課的最終版 <code>mywc.c</code></a></li>
+</ul>
+<hr />
+<h2 id="一兩個來源good-taste-與-coding-stylerst-差在哪">一、兩個來源：good taste 與 coding-style.rst 差在哪</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>good taste（品味）</th>
+<th>kernel coding style</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是什麼</td>
+<td>Linus 在訪談、郵件裡講的<strong>思考方式</strong></td>
+<td>kernel 原始碼樹裡的一份<strong>規格文件</strong> <code>Documentation/process/coding-style.rst</code></td>
+</tr>
+<tr>
+<td>管什麼</td>
+<td>資料結構、特殊情況、流程、要不要抽象</td>
+<td>縮排、大括號、空白、命名、註解、巨集、錯誤處理的寫法</td>
+</tr>
+<tr>
+<td>怎麼檢查</td>
+<td>只能靠人判斷（code review）</td>
+<td>大部分可以用工具檢查（第四節）</td>
+</tr>
+<tr>
+<td>違反時</td>
+<td>程式能跑，但難改、容易藏 bug</td>
+<td>程式能跑，但 patch 會被維護者退回</td>
+</tr>
+<tr>
+<td>出處</td>
+<td>2016 年 TED 訪談的鏈結串列例子、2006 年 Git 郵件列表「爛程式設計師擔心程式碼…」</td>
+<td>coding-style.rst 以 Linus 的第一人稱寫成（「this is what goes for anything that I have to be able to maintain」：凡是我要維護的東西都照這個來）</td>
+</tr>
+</tbody>
+</table>
+<p>兩者有重疊：coding-style.rst 第 6 節（函式要短）、第 7 節（<code>goto</code> 集中出口）其實就是 good taste 的「簡單、直接」寫成條文。</p>
+<p>Linus 這個人、TED 的鏈結串列例子（<code>**indirect</code> 刪節點，含完整原始碼與實測）、Git 怎麼體現「資料結構優先」，已經寫在 <a href="../linux/Linus%E6%98%AF%E6%80%8E%E6%A8%A3%E7%9A%84%E5%B7%A5%E7%A8%8B%E5%B8%AB-%E5%8B%99%E5%AF%A6%E3%80%81%E5%93%81%E5%91%B3%E3%80%81%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E8%88%87%E4%B8%8D%E7%A0%B4%E5%A3%9E%E4%BD%BF%E7%94%A8%E8%80%85%E7%A9%BA%E9%96%93.html#%E5%9B%9B%E5%93%81%E5%91%B3%E6%B6%88%E6%8E%89%E7%89%B9%E4%BE%8B%E7%9A%84%E7%A8%8B%E5%BC%8F%E7%A2%BC%E5%AF%A6%E6%B8%AC">Linus是怎樣的工程師第四節〈品味：消掉特例的程式碼（實測）〉</a>與<a href="../linux/Linus%E6%98%AF%E6%80%8E%E6%A8%A3%E7%9A%84%E5%B7%A5%E7%A8%8B%E5%B8%AB-%E5%8B%99%E5%AF%A6%E3%80%81%E5%93%81%E5%91%B3%E3%80%81%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E8%88%87%E4%B8%8D%E7%A0%B4%E5%A3%9E%E4%BD%BF%E7%94%A8%E8%80%85%E7%A9%BA%E9%96%93.html#%E4%BA%94%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E5%84%AA%E5%85%88git-%E6%98%AF%E6%80%8E%E9%BA%BC%E4%BE%86%E7%9A%84">第五節〈資料結構優先：Git 是怎麼來的〉</a>，這裡不重複。</p>
+<hr />
+<h2 id="二good-taste-的六條準則附本課實例">二、good taste 的六條準則（附本課實例）</h2>
+<p>這六條是本課程批改程式碼的標準（<code>CLAUDE.md</code>「批改程式碼以 Linus Torvalds 的 good taste 為準則」）。每條的「本課實例」都是 <code>mywc</code> 改版過程中真的出現過的寫法；完整的實測輸出寫在<a href="../small-project/s1-08-wc-cat/README.html">作業 2-1 的批改</a>裡。</p>
+<h3 id="1-消除特殊情況">1. 消除特殊情況</h3>
+<p><strong>準則</strong>：用更好的資料表示法或寫法，讓邊界情況變成一般情況，而不是多加 <code>if</code> 去補。</p>
+<p><strong>為什麼</strong>：每個特殊情況都是一條要另外測試、另外維護的路。兩份「差不多」的程式碼會慢慢長得不一樣，bug 只修到其中一份。</p>
+<p><strong>本課實例</strong>：</p>
+<ul>
+<li>
+<p>只有一個檔案時另外走一條路（不印 <code>total</code>）——它跟迴圈跑一圈做的事一模一樣：</p>
+<pre><code class="language-c"><span class="cm">/* 有特殊情況 */</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">argc</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">wc_count</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="o">&amp;</span><span class="n">lines</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">words</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">bytes</span><span class="p">);</span>
+<span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">argc</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="p">...</span>
+<span class="p">}</span>
+<span class="n">print_total</span><span class="p">();</span>
+</code></pre>
+<p>真正的規則是「超過一個檔案才印總計」，寫成迴圈後面一個條件就好：</p>
+<pre><code class="language-c"><span class="cm">/* 沒有特殊情況 */</span>
+<span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">argc</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">	</span><span class="n">return_val</span><span class="w"> </span><span class="o">|=</span><span class="w"> </span><span class="n">wc_count</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="n">i</span><span class="p">],</span><span class="w"> </span><span class="o">&amp;</span><span class="n">total_lines</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">total_words</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">total_bytes</span><span class="p">);</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">argc</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%7ld %7ld %7ld total</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">total_lines</span><span class="p">,</span><span class="w"> </span><span class="n">total_words</span><span class="p">,</span><span class="w"> </span><span class="n">total_bytes</span><span class="p">);</span>
+</code></pre>
+</li>
+<li>
+<p>經典例子：從鏈結串列刪節點，用 <code>struct node **</code> 指著「指向目標的那個指標」，刪第一個節點不必特判（見 <a href="../linux/Linus%E6%98%AF%E6%80%8E%E6%A8%A3%E7%9A%84%E5%B7%A5%E7%A8%8B%E5%B8%AB-%E5%8B%99%E5%AF%A6%E3%80%81%E5%93%81%E5%91%B3%E3%80%81%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E8%88%87%E4%B8%8D%E7%A0%B4%E5%A3%9E%E4%BD%BF%E7%94%A8%E8%80%85%E7%A9%BA%E9%96%93.html#%E5%9B%9B%E5%93%81%E5%91%B3%E6%B6%88%E6%8E%89%E7%89%B9%E4%BE%8B%E7%9A%84%E7%A8%8B%E5%BC%8F%E7%A2%BC%E5%AF%A6%E6%B8%AC">Linus 筆記第四節</a>）。</p>
+</li>
+</ul>
+<p><strong>怎麼發現</strong>：同一段程式碼出現兩次、只差一點點；或某個 <code>if</code> 只為了某個邊界值存在。問自己「這個特例跟一般情況差在哪？能不能讓一般情況順便涵蓋它？」</p>
+<h3 id="2-簡單直接短">2. 簡單、直接、短</h3>
+<p><strong>準則</strong>：函式只做一件事；巢狀不超過三層；錯誤早點 <code>return</code> 或 <code>goto out</code>，不要層層包在 <code>else</code> 裡；主線從上往下一路讀完。</p>
+<p><strong>為什麼</strong>：讀程式的人腦袋同時只記得住大約 7 件事（coding-style.rst 第 6 節原文：「A human brain can generally easily keep track of about 7 different things」）。巢狀每多一層、出口每多一個，要記的狀態就多一件。</p>
+<p><strong>本課實例</strong>：錯誤處理的標籤<strong>只給失敗的路走</strong>，成功的路在標籤前就 <code>return 0</code>：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fp</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nb">NULL</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">errno</span><span class="p">;</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err_handle</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="p">...</span><span class="err">（</span><span class="n">數</span><span class="err">）</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ferror</span><span class="p">(</span><span class="n">fp</span><span class="p">))</span>
+<span class="w">		</span><span class="n">err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">errno</span><span class="p">;</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fp</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">stdin</span><span class="p">)</span>
+<span class="w">		</span><span class="n">fclose</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">err</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err_handle</span><span class="p">;</span>
+
+<span class="w">	</span><span class="p">...</span><span class="err">（</span><span class="n">印</span><span class="err">、</span><span class="n">累加</span><span class="err">）</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+
+<span class="nl">err_handle</span><span class="p">:</span>
+<span class="w">	</span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;mywc: %s: %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">		</span><span class="n">filename</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="n">filename</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s">&quot;standard input&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">strerror</span><span class="p">(</span><span class="n">err</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+</code></pre>
+<p>讀到 <code>goto err_handle</code> 就知道「這裡失敗了」，讀到 <code>return 0</code> 就知道「成功到此結束」。反例是改版途中出現過的寫法：成功的路也掉進標籤，再靠 <code>errno</code> 是不是 0 分辨——不但多一個要追的狀態，還因為 <code>errno</code> 不會自己清 0 而把後面所有檔案都判成失敗（見<a href="%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#%E5%AF%A6%E9%A9%97%E6%88%90%E5%8A%9F%E7%9A%84%E5%91%BC%E5%8F%AB%E4%B8%8D%E6%9C%83%E6%8A%8A-errno-%E6%B8%85%E6%88%90-0">第 8 課筆記第四節〈實驗：成功的呼叫不會把 <code>errno</code> 清成 0〉</a>）。</p>
+<p><strong>「只做一件事」要看站在哪一層</strong>：<code>wc_count</code> 裡有開檔、數、印、累加四個步驟，但從呼叫者（<code>main</code>）看，它做的是「處理一個檔案」這一件事。coding-style.rst 第 6 節給的量尺是：一到兩個螢幕（80×24）、長度跟複雜度與縮排層數成反比、區域變數不超過 5～10 個。違反「一件事」的是<strong>同時做兩件不相干的事</strong>（例如順便解析選項、順便印總計）。</p>
+<h3 id="3-資料結構優先">3. 資料結構優先</h3>
+<p><strong>準則</strong>：先想資料怎麼放，好的資料結構會讓程式碼自然變簡單。</p>
+<p><strong>為什麼</strong>：Linus 2006 年在 Git 郵件列表的話：「Bad programmers worry about the code. Good programmers worry about data structures and their relationships.」（爛程式設計師擔心程式碼；好程式設計師擔心資料結構和它們之間的關係。）</p>
+<p><strong>本課實例</strong>：行數、字數、byte 數總是一起出現，可以綁成一個型別：</p>
+<pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">counts</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">lines</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">words</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">bytes</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">counts</span><span class="w"> </span><span class="n">total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">};</span><span class="w">	</span><span class="cm">/* 沒寫到的成員一律補 0 */</span>
+</code></pre>
+<ul>
+<li><code>= { 0 }</code> 一次清 0 所有成員，「<code>long a, b = 0;</code> 只初始化 <code>b</code>」這種 bug 不可能發生。</li>
+<li>函式參數從 4 個（檔名＋三個指標）變成 2 個；加總、印出都只對「一個東西」做。</li>
+<li>判斷值不值得：三個值總是一起被宣告、傳遞、加總、印出時就值得；只是剛好放在一起的變數不必硬綁。</li>
+</ul>
+<p><strong>另一個面向：一個值只代表一件事</strong>。改版途中用 <code>&quot;&quot;</code> 同時表示「檔名」與「讀 stdin、不印名字」，結果 <code>printf</code> 多印一個空白、<code>./mywc &quot;&quot;</code> 被誤當成 stdin。「沒有名字」用 <code>NULL</code> 表示——它不可能是使用者打的參數。</p>
+<h3 id="4-不過度設計">4. 不過度設計</h3>
+<p><strong>準則</strong>：不寫用不到的抽象、參數、彈性；解決真實的問題，不解決想像中的問題。</p>
+<p><strong>為什麼</strong>：每一層抽象都要讀的人跳過去看。抽象的價值要等到「有兩個以上的地方需要它」或「需要單獨換掉它」才出現。</p>
+<p><strong>本課實例</strong>：參考答案把 <code>mywc</code> 拆成 <code>count()</code>、<code>print_counts()</code>、<code>wc_file()</code> 三個函式，讀的時候要在三個函式之間跳；使用者的版本一個函式從上往下讀完。在目前的需求下，<strong>使用者的版本比較好</strong>。等第 3 題要加 <code>-l</code>／<code>-w</code>／<code>-c</code>、「印哪幾欄」變成單一檔案與 <code>total</code> 都要用的邏輯時，再把「印」拆出去才有理由。</p>
+<p><strong>怎麼發現</strong>：問「這個函式／參數／型別現在有幾個使用者？」只有一個、而且拆出來沒有讓原處更好讀，就先不要拆。</p>
+<h3 id="5-錯誤處理與正確性">5. 錯誤處理與正確性</h3>
+<p><strong>準則</strong>：系統呼叫與函式庫的回傳值要檢查；<code>errno</code> 只在回傳值表示失敗時才有意義；短讀短寫、資源釋放都要顧到；不碰未定義行為。</p>
+<p><strong>為什麼</strong>：good taste 不只是好看。「能跑」的程式在測試沒涵蓋的路上出錯，才是最難抓的 bug。</p>
+<p><strong>本課實例</strong>（全部是 <code>mywc</code> 改版途中真的出現、並實測過的）：</p>
+<table>
+<thead>
+<tr>
+<th>寫法</th>
+<th>問題</th>
+<th>正確寫法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>long a, b, c = 0;</code></td>
+<td><code>= 0</code> 只屬於 <code>c</code>，<code>a</code>、<code>b</code> 是堆疊上的舊資料（<code>total_words</code> 印出 <code>126878963415794</code>）；<code>-Wall -O0</code> 不警告，<code>-O2</code> 才有 <code>-Wmaybe-uninitialized</code></td>
+<td>一行一個，各自初始化；或 <code>struct … = { 0 }</code></td>
+</tr>
+<tr>
+<td><code>strcmp(name, &quot;-&quot;) == 0 || name == NULL</code></td>
+<td><code>||</code> 由左往右算，<code>NULL</code> 先進了 <code>strcmp</code>，segfault（<code>exit=139</code>）</td>
+<td><code>name == NULL || strcmp(name, &quot;-&quot;) == 0</code>：先檢查指標再用它</td>
+</tr>
+<tr>
+<td><code>err = errno; if (err != 0)</code>（成功的路也經過）</td>
+<td>成功的呼叫不會把 <code>errno</code> 清成 0，上一個檔案的 <code>ENOENT</code> 讓後面全部被判成失敗</td>
+<td>先看回傳值（<code>NULL</code>、<code>ferror</code>），失敗當下才 <code>err = errno</code></td>
+</tr>
+<tr>
+<td><code>ferror</code> 時直接 <code>return 1</code></td>
+<td>沒有 <code>fclose</code>，每個壞檔案漏一個 fd（<code>ulimit -n 6</code> 下第 4 個起 <code>Too many open files</code>）</td>
+<td>先關檔再處理錯誤</td>
+</tr>
+<tr>
+<td><code>printf(&quot;%s&quot;, filename)</code>，<code>filename</code> 可能是 <code>NULL</code></td>
+<td>未定義行為，glibc 印 <code>(null)</code>，別的 C 函式庫可能 segfault</td>
+<td><code>filename ? filename : &quot;standard input&quot;</code></td>
+</tr>
+<tr>
+<td><code>putchar(&quot;\n&quot;)</code></td>
+<td><code>&quot;\n&quot;</code> 是字串（位址），被轉成 <code>int</code>，只寫出最低一個 byte：<code>0x1b</code>（ESC）。<code>-Wint-conversion</code> 已經警告</td>
+<td><code>putchar('\n')</code>；<strong>有警告就先別跑</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="6-風格">6. 風格</h3>
+<p><strong>準則</strong>：命名清楚、不用匈牙利命名法（Hungarian notation，把型別編進名字，例如 <code>iCount</code>、<code>szName</code>）；依 kernel coding style 排版。</p>
+<p><strong>為什麼</strong>：風格統一，讀的人就不必在格式上分心；kernel 的 patch 不合風格會直接被退回。</p>
+<p><strong>怎麼做</strong>：排版交給 <code>clang-format</code>（第四節），剩下工具管不到的自己注意：一行一個宣告、<code>if</code>／<code>else</code> 一邊有大括號另一邊也要有、不留註解掉的舊程式碼、<code>fprintf(stdout, …)</code> 寫成 <code>printf(…)</code>。全部條文見第三節。</p>
+<p><strong>品味問題不改變對錯判定</strong>：本課程的成績表「結果」仍以題目要求與核心關鍵判定，品味意見另外寫（<code>CLAUDE.md</code>「批改」一節）。</p>
+<hr />
+<h2 id="三kernel-coding-style-全部-22-節速查">三、kernel coding style 全部 22 節速查</h2>
+<p>依 2026-11-06 的主線 <code>coding-style.rst</code>，<strong>全部 22 節加附錄都列出</strong>。「寫使用者空間的 C 時」一欄標明本課程的作業要不要照做：「照做」＝作業也照這條；「kernel 專用」＝牽涉 kernel 內部 API（<code>kmalloc</code>、<code>printk</code>、Kconfig…），寫 kernel 之前先知道就好。</p>
+<table>
+<thead>
+<tr>
+<th>節</th>
+<th>原文標題</th>
+<th>規則（重點）</th>
+<th>理由（原文的說法）</th>
+<th>寫使用者空間的 C 時</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Indentation</td>
+<td>tab 縮排，一個 tab 8 格；<code>switch</code> 與 <code>case</code> 對齊同一欄；一行只放一個敘述、一行只放一個賦值；不用逗號省大括號；除了註解與 Kconfig，縮排一律用 tab；行尾不留空白</td>
+<td>縮排是為了看清楚區塊從哪開始、到哪結束；8 格很快就推到右邊，正好警告你巢狀太深：「if you need more than 3 levels of indentation, you're screwed anyway」（超過 3 層就已經完蛋了）</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Breaking long lines and strings</td>
+<td>一行以 80 欄為準；超過的拆成合理的幾段，續行明顯往右縮（常見是對齊左括號）；<strong>使用者看得到的字串（如 <code>printk</code> 訊息）不要拆</strong></td>
+<td>拆了字串就 <code>grep</code> 不到</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Placing Braces and Spaces</td>
+<td>K&amp;R：<code>if</code>／<code>switch</code>／<code>for</code>／<code>while</code>／<code>do</code> 的 <code>{</code> 放在行尾，<code>}</code> 自己一行；<strong>只有函式</strong>的 <code>{</code> 另起一行；<code>} else {</code>、<code>} while (…);</code> 接在同一行；單一敘述不加大括號，但 <code>if</code>／<code>else</code> 只要有一邊需要，兩邊都加；迴圈裡不只一個簡單敘述時要加</td>
+<td>K&amp;R 這樣寫，而且省空行（「the supply of new-lines on your screen is not a renewable resource」）；函式特別，因為 C 不能巢狀定義函式</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>3.1</td>
+<td>Spaces</td>
+<td><code>if</code>、<code>switch</code>、<code>case</code>、<code>for</code>、<code>do</code>、<code>while</code> 後面加空白；<code>sizeof</code>、<code>typeof</code>、<code>alignof</code>、<code>__attribute__</code> 後面不加；括號內側不加空白；<code>*</code> 貼著變數名（<code>char *p</code>）；二元、三元運算子兩邊加空白；一元運算子、<code>++</code>／<code>--</code>、<code>.</code>／<code>-&gt;</code> 不加</td>
+<td>關鍵字和函式長得不一樣，一眼分得出來</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Naming</td>
+<td>區域變數短而直接（<code>i</code>、<code>tmp</code>）；全域變數與全域函式要有描述性的名字（<code>count_active_users()</code>，不是 <code>cntusr()</code>）；不用大小寫混合、不用匈牙利命名法；避免 master/slave、blacklist/whitelist 等用詞</td>
+<td>C 是簡樸的語言；怕區域變數名字搞混，代表函式太長了（「function-growth-hormone-imbalance syndrome」：函式生長激素失調症）</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Typedefs</td>
+<td>不要對結構和指標用 <code>typedef</code>（<code>vps_t a;</code> 看不出是什麼，<code>struct virtual_container *a;</code> 看得出來）；只有 5 種情況可以：完全不透明的物件、明確的整數型別、sparse 型別檢查、跟 C99 等價的 <code>u8</code>/<code>u32</code> 等、跟使用者空間共用的 <code>__u32</code> 等</td>
+<td><code>typedef</code> 不會讓程式更好讀，只會把資訊藏起來</td>
+<td>照做（<code>struct counts</code> 就不要 <code>typedef</code>）</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Functions</td>
+<td>函式要短，只做一件事；一到兩個螢幕（80×24）；長度跟複雜度和縮排層數成反比；區域變數不超過 5～10 個；函式之間空一行；6.1：宣告要寫參數名字、不用 <code>extern</code>、屬性有固定順序</td>
+<td>人腦一次只記得住約 7 件事；兩週後你也要看得懂自己寫的東西</td>
+<td>照做（6.1 的屬性順序是 kernel 專用）</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Centralized exiting of functions</td>
+<td>有多個出口又要做共同的清理時，用 <code>goto</code> 跳到函式尾端；不需要清理就直接 <code>return</code>；標籤名說明它做什麼（<code>out_free_buffer:</code>），不要 <code>err1:</code>、<code>err2:</code>；小心「one err bug」：一個標籤釋放所有東西，有些路上那東西還是 <code>NULL</code>，要拆成多個標籤</td>
+<td>無條件跳躍好讀、少巢狀、修改時不會漏改某個出口</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Commenting</td>
+<td>註解說「做什麼（WHAT）」和「為什麼」，不說「怎麼做（HOW）」；函式本體裡盡量不寫註解，寫在函式開頭；多行註解用 <code>/*</code> 、每行 <code>*</code>、<code>*/</code> 的格式；資料要註解，所以一行只宣告一個變數</td>
+<td>程式碼本身要讓人看得出怎麼運作；用註解解釋寫爛的程式碼是浪費時間</td>
+<td>照做（kernel-doc 格式是 kernel 專用）</td>
+</tr>
+<tr>
+<td>9</td>
+<td>You've made a mess of it</td>
+<td>編輯器的預設排版不可靠：emacs 要另外設定、GNU <code>indent</code> 加 <code>-kr -i8</code>、或用 <code>scripts/Lindent</code>、<code>clang-format</code>、EditorConfig</td>
+<td>「indent is not a fix for bad programming」：排版工具救不了爛程式</td>
+<td>照做（本課程用 <code>clang-format</code>，見第四節）</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Kconfig configuration files</td>
+<td><code>config</code> 底下縮一個 tab，help 文字再多兩個空白；危險的功能在提示字串標明（<code>DANGEROUS</code>）</td>
+<td>—</td>
+<td>kernel 專用</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Data structures</td>
+<td>會被建立它的單一執行緒以外看到的資料結構，一定要有參考計數（reference count）；鎖（lock）不能取代參考計數</td>
+<td>kernel 沒有垃圾回收；別的執行緒找得到你的資料結構、你卻沒有計數，幾乎一定有 bug</td>
+<td>觀念照做（多執行緒是第 ④ 站）</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Macros, Enums and RTL</td>
+<td>常數巨集與 <code>enum</code> 標籤用大寫；一組相關常數用 <code>enum</code>；像函式的巨集優先改成 <code>inline</code> 函式；多個敘述的巨集包在 <code>do { … } while (0)</code>；避免：改變控制流程的巨集、依賴特定名字區域變數的巨集、當左值用的巨集、沒加括號的運算式、巨集裡的區域變數撞名</td>
+<td>巨集長得像函式卻不照函式的規則走，讀的人會被騙</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Printing kernel messages</td>
+<td>訊息拼字正確、簡潔、不加句號；不要把數字括起來 <code>(%d)</code>；用 <code>dev_err()</code>、<code>pr_err()</code> 等，正常運作時保持安靜（用 <code>pr_debug</code>）</td>
+<td>—</td>
+<td>kernel 專用（「錯誤訊息要能 <code>grep</code>、正常時安靜」的精神照做）</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Allocating memory</td>
+<td>用 <code>kmalloc_obj(*p, …)</code> 這類寫法，用 <code>*p</code> 而不是寫出型別名；<code>void *</code> 回傳值不要轉型；配置失敗不必再印訊息</td>
+<td>指標型別改了、<code>sizeof</code> 忘了改，就是 bug；C 保證 <code>void *</code> 能轉成任何指標</td>
+<td>精神照做：<code>p = malloc(sizeof(*p))</code>、不轉型 <code>malloc</code> 的回傳值</td>
+</tr>
+<tr>
+<td>15</td>
+<td>The inline disease</td>
+<td>超過 3 行的函式不要加 <code>inline</code>；只用一次的 <code>static</code> 函式也不必加，gcc 會自己內嵌</td>
+<td><code>inline</code> 太多讓 kernel 變大、指令快取變差，整體變慢</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Function return values and names</td>
+<td>名字是動作或命令的函式，回傳錯誤碼（0 成功、<code>-Exxx</code> 失敗）；名字是述詞（判斷）的函式，回傳布林（非 0 成功）；回傳計算結果的函式（例如回傳指標）不受此限，用 <code>NULL</code> 或 <code>ERR_PTR</code> 表示失敗</td>
+<td>兩種表示法混用是很難找的 bug 來源，C 編譯器分不出整數和布林</td>
+<td>照做（<code>wc_count</code> 回傳 0／1，名字是動作，符合）</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Using bool</td>
+<td><code>bool</code> 就是 C99 的 <code>_Bool</code>，只有 0 或 1，不用 <code>!!</code>；用 <code>true</code>／<code>false</code> 而不是 1／0；在乎大小與對齊的結構不要用 <code>bool</code>；很多布林值時合成位元欄位或 <code>flags</code></td>
+<td>可讀性；<code>bool</code> 的大小隨架構不同</td>
+<td>照做（<code>in_word</code> 可以是 <code>bool</code>，要 <code>#include &lt;stdbool.h&gt;</code>）</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Don't re-invent the kernel macros</td>
+<td>用現成的 <code>ARRAY_SIZE</code>、<code>sizeof_field</code>、<code>min()</code>／<code>max()</code> 等，不要自己再寫一份</td>
+<td>—</td>
+<td>kernel 專用（精神：先找標準函式庫有沒有）</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Editor modelines and other cruft</td>
+<td>原始碼裡不要放編輯器設定（<code>-*- mode: c -*-</code>、<code>/* vim:set sw=8 noet */</code>）</td>
+<td>每個人有自己的編輯器設定，原始碼不該蓋掉它</td>
+<td>照做</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Inline assembly</td>
+<td>C 做得到就不要用組合語言；常用的片段包成小函式；大段的放 <code>.S</code> 檔；多個指令每個一行、用 <code>\n\t</code> 結尾</td>
+<td>—</td>
+<td>照做（課程目前沒用到）</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Conditional Compilation</td>
+<td><code>.c</code> 裡盡量不要 <code>#if</code>／<code>#ifdef</code>，改在標頭檔提供空的替代函式；整個函式編掉，不要編掉半個運算式；用 <code>IS_ENABLED(CONFIG_…)</code> 放在一般的 <code>if</code> 裡；長的 <code>#endif</code> 後面註明條件</td>
+<td><code>#ifdef</code> 讓邏輯難以追蹤；<code>IS_ENABLED</code> 讓編譯器仍然檢查被關掉的那段</td>
+<td>精神照做（<code>IS_ENABLED</code> 是 kernel 專用）</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Do not crash the kernel</td>
+<td>少用 <code>panic()</code>；新程式碼不要用 <code>BUG()</code>／<code>BUG_ON()</code>，改用 <code>WARN_ON_ONCE()</code> 並盡量能恢復；<code>WARN</code> 只用在「不該發生」的情況；<code>BUILD_BUG_ON()</code> 可以用</td>
+<td>要不要讓系統當掉應該由使用者決定，不是開發者；「懶得寫錯誤處理」不是用 <code>BUG()</code> 的理由</td>
+<td>kernel 專用（精神：錯誤要處理，不要直接 <code>abort()</code>）</td>
+</tr>
+<tr>
+<td>附錄</td>
+<td>References</td>
+<td>K&amp;R《The C Programming Language》第二版、Kernighan 與 Pike《The Practice of Programming》、GNU 手冊、WG14、Greg Kroah-Hartman 2002 年 OLS 的 coding style 演講</td>
+<td>—</td>
+<td>前兩本值得讀</td>
+</tr>
+</tbody>
+</table>
+<p><strong>查原文</strong>：kernel 原始碼樹的 <code>Documentation/process/coding-style.rst</code>，或線上版 <a href="https://www.kernel.org/doc/html/latest/process/coding-style.html">https://www.kernel.org/doc/html/latest/process/coding-style.html</a>。開頭第一段 Linus 就說了：先把 GNU coding standards 印出來，<strong>不要讀</strong>，燒掉——kernel 的風格跟 GNU 的不一樣。</p>
+<hr />
+<h2 id="四工具哪些交給機器檢查">四、工具：哪些交給機器檢查</h2>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>檢查什麼</th>
+<th>檢查不了什麼</th>
+<th>本課程的狀態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gcc -Wall -Wextra</code></td>
+<td>型別不合（<code>-Wint-conversion</code> 抓到 <code>putchar(&quot;\n&quot;)</code>）、有號無號比較等</td>
+<td>大多數邏輯錯誤</td>
+<td>每題都要開；<strong>有警告就先別跑</strong></td>
+</tr>
+<tr>
+<td><code>gcc -Wall -O2</code></td>
+<td>加上最佳化才有的資料流分析：<code>-Wmaybe-uninitialized</code>（<code>-O0</code> 抓不到沒初始化的變數，<code>-O2</code> 抓得到）</td>
+<td>同上</td>
+<td>懷疑有沒初始化的變數時另外用 <code>-O2</code> 編一次</td>
+</tr>
+<tr>
+<td><code>clang-format</code></td>
+<td>縮排、大括號位置、空白、80 欄換行、指標的 <code>*</code> 位置</td>
+<td>一行一個宣告、<code>if</code>／<code>else</code> 大括號一致、註解掉的程式碼、命名、所有 good taste 的事</td>
+<td><code>small-project/.clang-format</code> 是 kernel 原檔，VS Code 按 Ctrl+Shift+I 就會套用</td>
+</tr>
+<tr>
+<td><code>scripts/checkpatch.pl</code></td>
+<td>kernel 的風格檢查腳本：除了排版，還檢查一行多個宣告、<code>if</code>／<code>else</code> 大括號、<code>printk</code> 寫法、拼字等數百條規則</td>
+<td>good taste</td>
+<td><strong>未實測</strong>：要從 kernel 原始碼樹拿到這支 perl 腳本，到 K0 寫 patch 時再實際用</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>clang-format</code> 怎麼找到設定</strong>：VS Code C/C++ 擴充套件的 <code>C_Cpp.clang_format_style</code> 預設是 <code>file</code>，從目前檔案的資料夾一路往上層找 <code>.clang-format</code>；找不到時用 <code>C_Cpp.clang_format_fallbackStyle</code>，預設 <code>Visual Studio</code>（4 個空白縮排、<code>{</code> 另起一行）。在 <code>small-project/</code> 底下會找到 kernel 的設定。確認讀到的是哪份設定：</p>
+<pre><code class="language-sh"><span class="c1"># 在 small-project 底下任一資料夾執行，印出最後生效的設定（只看三項）</span>
+~/.vscode/extensions/ms-vscode.cpptools-1.35.6-linux-x64/LLVM/bin/clang-format<span class="w"> </span>--style<span class="o">=</span>file<span class="w"> </span>--dump-config<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s2">&quot;^(UseTab|IndentWidth|BreakBeforeBraces):&quot;</span>
+</code></pre>
+<pre><code class="language-text">BreakBeforeBraces: Custom
+IndentWidth:     8
+UseTab:          Always
+</code></pre>
+<ul>
+<li><code>UseTab: Always</code>、<code>IndentWidth: 8</code>：tab 縮排、一層 8 格（第 1 節）。</li>
+<li><code>BreakBeforeBraces: Custom</code>：大括號位置照設定檔裡的 <code>BraceWrapping</code> 細項，其中 <code>AfterFunction: true</code>、<code>AfterControlStatement: false</code>，也就是只有函式的 <code>{</code> 另起一行（第 3 節）。</li>
+<li>存檔時自動排版：在 VS Code 的 <code>settings.json</code> 加 <code>&quot;[c]&quot;: { &quot;editor.formatOnSave&quot;: true }</code>。</li>
+</ul>
+<hr />
+<h2 id="五批改時的檢查清單">五、批改時的檢查清單</h2>
+<p>寫完一段 C、交作業前，從上到下對一次（1～4 是正確性，5～9 是 good taste，10 是風格）：</p>
+<ol>
+<li><code>gcc -Wall -Wextra</code> 沒有警告？懷疑有沒初始化的變數時，<code>-O2</code> 也編一次。</li>
+<li>每個系統呼叫與函式庫呼叫的回傳值都檢查了？<code>errno</code> 只在回傳值表示失敗之後才讀？</li>
+<li>每個開啟的資源（<code>FILE *</code>、fd、<code>malloc</code>）在<strong>每一條</strong>路上都有釋放，包括錯誤的路？</li>
+<li>會不會把 <code>NULL</code> 傳給 <code>%s</code>、<code>strcmp</code>？用指標之前先檢查？</li>
+<li>有沒有同一段程式碼寫了兩次、只差一點？（→ 準則 1）</li>
+<li>有沒有只為了某個邊界值存在的 <code>if</code>？能不能讓一般情況涵蓋它？（→ 準則 1）</li>
+<li>巢狀超過三層？錯誤的出口能不能改成 <code>goto</code>，讓主線從上往下讀完？（→ 準則 2）</li>
+<li>一起出現的幾個值，該不該綁成 <code>struct</code>？一個變數有沒有身兼兩種意思？（→ 準則 3）</li>
+<li>有沒有只有一個使用者、拆出來也沒讓原處更好讀的函式或參數？（→ 準則 4）</li>
+<li>跑過 <code>clang-format</code>？一行一個宣告、<code>if</code>／<code>else</code> 大括號一致、沒有註解掉的舊程式碼？（→ 第三節）</li>
+</ol>
+<hr />
+<h2 id="六本課的最終版-mywcc">六、本課的最終版 <code>mywc.c</code></h2>
+<p>上面的實例最後收斂成這份（檔案：<a href="../../small-project/s1-08-wc-cat/hw2/mywc.c"><code>hw2/mywc.c</code></a>，使用者的作業，2026-11-06 版）。<code>gcc -Wall -Wextra</code>（<code>-O0</code>、<code>-O2</code>）沒有警告，<code>clang-format</code> 排過沒有差異，題目的測試輸出跟 <code>LC_ALL=C wc</code> 逐 byte 相同：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;errno.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;ctype.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">wc_count</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">filename</span><span class="p">,</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="o">*</span><span class="n">lines</span><span class="p">,</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="o">*</span><span class="n">words</span><span class="p">,</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="o">*</span><span class="n">bytes</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">in_word</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">c</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">byte_count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">line_count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">word_count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">stdin</span><span class="p">;</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">filename</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="nb">NULL</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">strcmp</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;-&quot;</span><span class="p">)</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">		</span><span class="n">fp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;r&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fp</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nb">NULL</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">errno</span><span class="p">;</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err_handle</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+
+<span class="w">	</span><span class="k">while</span><span class="w"> </span><span class="p">((</span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fgetc</span><span class="p">(</span><span class="n">fp</span><span class="p">))</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">EOF</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">byte_count</span><span class="o">++</span><span class="p">;</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">c</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="sc">&#39;\n&#39;</span><span class="p">)</span>
+<span class="w">			</span><span class="n">line_count</span><span class="o">++</span><span class="p">;</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">isspace</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="o">!</span><span class="n">isprint</span><span class="p">(</span><span class="n">c</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">			</span><span class="n">in_word</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">		</span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">in_word</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">			</span><span class="n">in_word</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">			</span><span class="n">word_count</span><span class="o">++</span><span class="p">;</span>
+<span class="w">		</span><span class="p">}</span>
+<span class="w">	</span><span class="p">}</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ferror</span><span class="p">(</span><span class="n">fp</span><span class="p">))</span>
+<span class="w">		</span><span class="n">err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">errno</span><span class="p">;</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fp</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">stdin</span><span class="p">)</span>
+<span class="w">		</span><span class="n">fclose</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">err</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err_handle</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%7ld %7ld %7ld&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">line_count</span><span class="p">,</span><span class="w"> </span><span class="n">word_count</span><span class="p">,</span><span class="w"> </span><span class="n">byte_count</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">filename</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="nb">NULL</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot; %s&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">filename</span><span class="p">);</span>
+<span class="w">	</span><span class="n">putchar</span><span class="p">(</span><span class="sc">&#39;\n&#39;</span><span class="p">);</span>
+
+<span class="w">	</span><span class="o">*</span><span class="n">lines</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">line_count</span><span class="p">;</span>
+<span class="w">	</span><span class="o">*</span><span class="n">words</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">word_count</span><span class="p">;</span>
+<span class="w">	</span><span class="o">*</span><span class="n">bytes</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">byte_count</span><span class="p">;</span>
+
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+
+<span class="nl">err_handle</span><span class="p">:</span>
+<span class="w">	</span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;mywc: %s: %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">		</span><span class="n">filename</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="n">filename</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s">&quot;standard input&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">strerror</span><span class="p">(</span><span class="n">err</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">return_val</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">total_lines</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">total_words</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">total_bytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">argc</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="n">wc_count</span><span class="p">(</span><span class="nb">NULL</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">total_lines</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">total_words</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">total_bytes</span><span class="p">);</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">argc</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">return_val</span><span class="w"> </span><span class="o">|=</span><span class="w"> </span><span class="n">wc_count</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="n">i</span><span class="p">],</span><span class="w"> </span><span class="o">&amp;</span><span class="n">total_lines</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">total_words</span><span class="p">,</span>
+<span class="w">				       </span><span class="o">&amp;</span><span class="n">total_bytes</span><span class="p">);</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">argc</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%7ld %7ld %7ld total</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">total_lines</span><span class="p">,</span><span class="w"> </span><span class="n">total_words</span><span class="p">,</span>
+<span class="w">		       </span><span class="n">total_bytes</span><span class="p">);</span>
+
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">return_val</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>mywc.c<span class="w"> </span>-o<span class="w"> </span>mywc
+</code></pre>
+<p>對照六條準則：沒有特殊情況（準則 1）；錯誤只有一個出口、主線從上往下讀（準則 2）；<code>NULL</code> 只代表「不印名字」、給人看的名字另外處理（準則 3）；沒有多餘的函式（準則 4）；回傳值、<code>errno</code>、<code>fclose</code>、<code>NULL</code> 都顧到（準則 5）；kernel 排版（準則 6）。唯一還可以考慮的是把三個計數綁成 <code>struct counts</code>（準則 3），值不值得留到第 3 題再判斷。</p>
+
+</main>
+</div>
+</body>
+</html>

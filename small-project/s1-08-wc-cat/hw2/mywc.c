@@ -24,9 +24,9 @@ static int wc_count(const char *filename, long *lines, long *words, long *bytes)
 		byte_count++;
 		if (c == '\n')
 			line_count++;
-		if (isspace(c) || !isprint(c)) {
+		if (isspace(c)) {
 			in_word = 0;
-		} else if (!in_word) {
+		} else if (!in_word && isprint(c)) {
 			in_word = 1;
 			word_count++;
 		}

@@ -41,6 +41,7 @@
 | [`examples/od/`](./examples/od/) | [`hexesc.c`](./examples/od/hexesc.c) | [第十節第 2 章](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#2-od把檔案的每個-byte-印出來)〈`printf` 怎麼造出指定的 byte〉 | C 字串的 `\x` 吃掉所有十六進位數字（`"\x421"` 只剩 `0x21`、警告 `out of range`），shell 的 `printf` 只吃 2 位；拆成 `"\x42" "1"`（11-04 追問） |
 | [`examples/gdb-args/`](./examples/gdb-args/) | [`argstdin.c`](./examples/gdb-args/argstdin.c) | [gdb完整命令參考第九節第 3 章](../../html/c/gdb完整命令參考.html#3-gdb-prog-檔案-中斷點不停第二個字被當成-core-檔) | `gdb ./prog one.txt` 把 `one.txt` 當 core 檔、程式 `argc == 1` 停在 `read(fd=0)`；改用 `--args` 或 `run one.txt`（11-06 追問） |
 | [`examples/ctype/`](./examples/ctype/) | [`spaces.c`](./examples/ctype/spaces.c)、[`classes.c`](./examples/ctype/classes.c) | [第七節](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#七wc-與-cat-的精確行為作業的規格)〈`wc` 數的三個數字〉 | `isspace` 認定的 6 個空白 byte；0～255 分成空白、可印、其他三類 |
+| [`examples/lines/`](./examples/lines/) | [`lines.c`](./examples/lines/lines.c) | [第十節第 4 章](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#4-數行的規則最後一行沒有換行時要多判斷什麼) | 三種數行規則對照：數 `\n`（`wc`）、「第一個 byte＋每個 `\n`」（會多算）、數行的開頭（`grep -c ''`）（作業 2-2 補教） |
 
 ---
 
@@ -55,6 +56,9 @@
 | 1-3 | 不完整 | 預測與結果（只有 `A`、`B`）對；沒解釋**為什麼**停在 `0xff`（存進有號 `char` 變 −1 ＝ `EOF`）；還誤以為「應該要有警告」（`-Wall -Wextra` 都抓不到）；沒貼 `od -c` 與 `exit=` | ✅ 過關（11-06） |
 | 1-4 | 錯 | 只貼了終端機那次；接管線時實際是錯誤訊息跑到最前面（你的預測其實對了）。原因寫反：`2>&1` 不會讓 `stderr` 變成有緩衝，是 `stdout` 接管線變**全緩衝**、留到程式結束才寫，`stderr` 不緩衝馬上寫 | ✅ 過關（11-06） |
 | 2-1 | 大致對 | 6 個檔案與兩次 `total` 的數字、錯誤處理、`-` 都對；但**沒寫比對結論**（`adir` 那組 `wc` 多印 `0 0 0 adir`、`mywc` 不印，是規格第 5 點刻意的）；沒參數時用 `""` 當記號，行尾多印一個空白（`cat -A` 看得到），`./mywc ""` 也被誤當 stdin | ✅ 過關（11-06） |
+| 2-2 | 對 | 抓到行數＝`\n` 的個數、不看有沒有字；最後一問（新觀念，先猜）的規則會在最後一行有換行時多算 1（`one.txt` 變 2），已補教：要「不是空檔且最後一個 byte 不是 `\n`」才加 1 | — |
+| 2-3 | 不完整 | 第一組結論對但沒逐 byte 寫 `in_word`／`word_count`；第二組走的是 `wc` 的規則不是自己的程式——`mywc.c` 第 27 行讓不可印 byte 切字，`a\x01b \x02\n` 實際印 2（違反規格第 2 點，要修）；不能傳 `char` 只寫了範圍，缺「≥ 0x80 變負數、`isspace` 只收 0～255／`EOF`，負數是未定義行為」 | ✅ 過關（11-06） |
+| 2-4 | 對 | 結果與「`mywc` 同 `LC_ALL=C wc`、因為沒呼叫 `setlocale` 是 C 語系」都對；預測全猜 2 不計分（C 語系下 `c2`、`a0` 是不切字的「其他」byte，跟 2-3 同一件事） | — |
 
 ---
 
@@ -697,7 +701,8 @@ exit=1
 > 		fclose(fp);
 > out:
 > 	if (err) {
-> 		fprintf(stderr, "mywc: %s: %s\n", name, strerror(err));
+> 		fprintf(stderr, "mywc: %s: %s\n", name ? name : "standard input",
+> 			strerror(err));
 > 		return 1;
 > 	}
 > 	return 0;
@@ -718,6 +723,8 @@ exit=1
 > 	return ret;
 > }
 > ```
+>
+> （2026-11-06 更正：這份改寫原本在錯誤訊息直接印 `name`，沒參數又讀 stdin 失敗時（`./mywc < adir`）會把 `NULL` 傳給 `%s`，印出 `mywc: (null): …`——跟批改裡指出你的問題一樣，已改成 `name ? name : "standard input"`。）
 >
 > 重點看三處：`NULL` 取代 `""`，所以「不印名字」只在 `print_counts` 判斷一次；`total` 只在成功時才加；`argc == 2` 不見了，換成 `if (argc > 2)`。`goto out` 是 kernel 處理錯誤的慣用寫法：開檔失敗直接跳到最後統一印錯誤，不用再多包一層 `else`。
 >
@@ -755,21 +762,172 @@ zsh: command not found: LC_ALL
 
 ### 2-2. `nonl.txt` 明明有一行字，`mywc` 和 `wc` 的行數都是 0；`spaces.txt` 只有兩行有字，行數卻是 4。這兩個數字為什麼是對的？如果你想讓 `nonl.txt` 算成 1 行，要多判斷什麼情況（用文字說明就好，不用改程式）？【筆記第七節〈`wc` 數的三個數字〉；最後一問是新觀念，先猜】
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-06）**
 ```
+1. 因爲行數是數\n的數目,nonl.txt沒有\n所以是0, spaces.txt 有4個\n 所以是4
+
+2. 只要讀到第一個byte 行數就+1, 其他還是一個\n +1
 ```
+
+> **批改**（2026-11-06）：**對**。前兩問（為什麼 0、為什麼 4）答到了：行數就是 `\n` 的個數，跟「那一行有沒有字」無關。最後一問是【新觀念，先猜】，猜錯不算錯，但你的規則**會多算**，下面補教。
+>
+> **補教：「讀到第一個 byte 就 +1，其他照樣數 `\n`」為什麼不對**——最後一行**有**換行時會多算 1 行。用三種規則對同一批檔案實際數一次（`lines.c`，完整原始碼與說明寫進筆記[第十節第 4 章〈數行的規則：最後一行沒有換行時要多判斷什麼〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#4-數行的規則最後一行沒有換行時要多判斷什麼)，檔案：[`examples/lines/lines.c`](./examples/lines/lines.c)）：
+>
+> ```text
+> one.txt     wc=1  guess=2  starts=1
+> nonl.txt    wc=0  guess=1  starts=1
+> spaces.txt  wc=4  guess=5  starts=4
+> empty.txt   wc=0  guess=0  starts=0
+> ab.txt      wc=1  guess=2  starts=2
+> ```
+>
+> - `guess` 是你的規則：`nonl.txt` 對了（1），但 `one.txt`（`hello world\n`）變成 2、`spaces.txt` 變成 5——第一行被「第一個 byte」算一次，它結尾的 `\n` 又算一次。
+> - 問題出在你在**行的開頭**加 1，又在**行的結尾**加 1，兩個記號混用。只能選一種：要嘛數結尾（`\n`，`wc` 的做法），要嘛數開頭（`starts`）。
+>
+> **參考答案**
+>
+> 核心關鍵：
+> 1. `wc` 的行數就是 `\n` 的個數，不看那一行有沒有字。
+> 2. `nonl.txt` 一個 `\n` 都沒有 → 0；`spaces.txt` 有 4 個 `\n`（`space  ` 那行的結尾、兩個空行、`end` 那行的結尾）→ 4，空行也有自己的 `\n`，所以也算。
+> 3. （新觀念）想把沒換行的最後一行也算進去：**檔案不是空的，而且最後一個 byte 不是 `\n`**，才額外加 1。
+>
+> 詳細說明：
+> - 第 3 點的兩個條件缺一不可：不檢查「不是空的」，`empty.txt` 會變 1 行；不檢查「最後一個 byte」，有換行的檔案會多 1（就是你的規則的錯）。寫法是迴圈裡記住上一個 byte（`prev`），讀完後 `if (prev != '\n' && 讀過任何 byte) lines++`。
+> - 等價的另一種想法是數**行的開頭**：一個 byte 前面是 `\n`（或它是檔案第一個 byte），它就開始新的一行——`ab.txt`（`a\nb`）數到 2。`grep -c ''` 與 `awk 'END{print NR}'` 就是這樣算的，`nonl.txt` 都得 1。
+> - 為什麼 `wc` 不這樣算：POSIX 把「行」定義成**以 `\n` 結尾**的一串字元，沒有 `\n` 的結尾是「不完整的行」（incomplete line），所以 `wc -l` 只數 `\n`。這也是 `git diff` 會印 `\ No newline at end of file`、編輯器預設在檔尾補換行的原因。
+> - 出處：筆記[第七節〈`wc` 數的三個數字〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#wc-數的三個數字)；第 3 點見[第十節第 4 章](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#4-數行的規則最後一行沒有換行時要多判斷什麼)。
 
 ### 2-3. 說明你的程式怎麼數字數：用 `printf ' a  bc\t\nd\n'` 這 10 個 byte，逐個 byte 寫出你的程式裡跟數字有關的變數怎麼變（例如「現在在不在一個字裡面」的變數、字數），最後字數為什麼是 3。再用 `printf 'a\x01b \x02\n'` 這 6 個 byte 同樣逐個走一遍，字數為什麼是 1？`high.bin` 裡有 `0xff`、`0xfe` 和中文的 byte，你傳給 `isspace`／`isprint` 的值是什麼型別、範圍是多少？為什麼不能直接傳 `char`？【筆記第七節〈`wc` 數的三個數字〉〈第三種 byte〉、第三節】
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-06）**
 ```
+a一個, 然後空白 然後bc 一個 然後\t\n 然後d一個, \n 共3個字
+
+a一個然後\x01 不算space 不算print, 直接b  空格 然後\x02 一樣不算, 然後\n, 所以字數是1
+
+是int類型, 0~255, 因爲signed char的範圍是-128 ~ 127
+```
+
+> **批改**（2026-11-06）：**不完整**。三部分分開看：
+>
+> 1. **第一組（字數 3）：結論對，但沒有照題目「逐個 byte 寫出變數怎麼變」**。你只寫了「`a` 一個、`bc` 一個、`d` 一個」，沒寫你程式裡的 `in_word`、`word_count` 在每個 byte 怎麼變，看不出你知道「為什麼 `b` 會加 1、`c` 不會」。
+> 2. **第二組（字數 1）：錯，你走的不是你的程式**。你寫「`\x01` 不算 space 不算 print，直接 `b`」，這是 `wc` 的規則（筆記〈第三種 byte〉：不算字、**也不切字**）；但你的 `mywc.c` 第 27 行是 `if (isspace(c) || !isprint(c)) in_word = 0;`——`\x01` 不可印，所以 `in_word` 被設成 0，`b` 又開始一個新字。實際跑：
+>
+>    ```text
+>    $ printf 'a\x01b \x02\n' | ./mywc
+>          1       2       6
+>    $ printf 'a\x01b \x02\n' | LC_ALL=C wc
+>          1       1       6
+>    $ printf 'a\xffb\n' | ./mywc
+>          1       2       4
+>    $ printf 'a\xffb\n' | LC_ALL=C wc
+>          1       1       4
+>    ```
+>
+>    你的程式違反規格第 2 點「其他 byte **不算字也不切字**」。2-1 的六個測試檔剛好沒有「可印字元中間夾一個不可印 byte」的情況（`high.bin` 的不可印 byte 都在空白兩邊），所以當時沒抓到——這正是這題要你逐個 byte 走一遍的用意：照**程式**走，不是照**規則**走。
+> 3. **型別與範圍：對；為什麼不能傳 `char`：不完整**。只寫了「`signed char` 是 −128～127」，沒寫出後果：0x80 以上的 byte（中文、`0xff`、`0xfe`）存進 `char` 會變成**負數**，而 `isspace`／`isprint` 的參數**只能是 0～255 或 `EOF`，傳其他負數是未定義行為**；`0xff` 更會變成 −1，跟 `EOF` 分不出來。
+>
+> **品味（good taste）**：問題出在把三類 byte 硬塞進兩個分支——「空白」和「不可印」被併成同一個 `if`，但兩者該做的事不同（一個切字、一個什麼都不做）。照筆記的「每類 byte 做一件事」寫，三類各自的行為就直接寫在程式碼上，不用另外解釋：
+>
+> ```c
+> 		if (isspace(c)) {
+> 			in_word = 0;		/* 空白：切字 */
+> 		} else if (isprint(c) && !in_word) {
+> 			in_word = 1;		/* 可印：開始一個新字 */
+> 			word_count++;
+> 		}
+> 		/* 其他 byte：什麼都不改 */
+> ```
+>
+> 只改這一處，實測跟 `LC_ALL=C wc` 全部一樣（`a\x01b \x02\n` → 1、`a\xffb\n` → 1、`a\x01 b\n` → 2、`\x01\x02 a\n` → 1；2-1 的六個檔案數字不變）。
+>
+> **自我練習要做的**（2026-11-06 跟使用者議定：第一組結論已對，不必再填逐 byte 表格）：
+> 1. 修好 `hw2/mywc.c` 第 27 行，貼 `printf 'a\x01b \x02\n' | ./mywc` 的結果（字數要是 1）。
+> 2. 一兩句話說明修改前為什麼是 2、修改後為什麼是 1（只講 `\x01`、`\x02` 對 `in_word` 做了什麼）。
+> 3. 補上傳 `char` 的後果：≥ 0x80 變負數，`isspace`／`isprint` 只收 0～255 或 `EOF`，負數是未定義行為。
+>
+> **參考答案**【筆記[第七節〈`wc` 數的三個數字〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#wc-數的三個數字)〈第三種 byte：不是空白、也不可印〉、[第三節](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#三讀到-eofgetc-為什麼回傳-int)】
+>
+> 核心關鍵：
+> 1. 第一組逐 byte：空白類（空格、`\t`、`\n`）把 `in_word` 設 0；可印字元在 `in_word == 0` 時字數 +1、`in_word` 設 1，在字裡面時不變。`a`、`b`、`d` 各開始一個字 → 3。
+> 2. 第二組逐 byte：`a` 開始字（1）；`\x01` 是「其他」類，**不改 `in_word`**，所以 `b` 還在同一個字裡；空格切字；`\x02` 不可印，**不開始新字**；`\n` 切字 → 1。（程式必須真的這樣寫，你的程式在 `\x01` 切字，會得到 2。）
+> 3. 傳的是 `getc` 回傳的 `int`，範圍 0～255（`EOF` 時迴圈已經結束，不會傳進去）。
+> 4. `char` 在 x86-64 是有號的，0x80 以上的 byte 會變負數；`isspace`／`isprint` 只接受 0～255 或 `EOF`，傳負數是未定義行為（`0xff` 還會變成 −1＝`EOF`）。要傳 `char` 得先轉 `(unsigned char)`。
+>
+> 詳細說明：
+> - 第一組 10 個 byte 走一遍（初值 `in_word = 0`、`word_count = 0`）：
+>
+>   | byte | 類別 | `in_word` | `word_count` |
+>   |---|---|---|---|
+>   | 空格 | 空白 | 0 | 0 |
+>   | `a` | 可印 | 1 | **1** |
+>   | 空格 | 空白 | 0 | 1 |
+>   | 空格 | 空白 | 0 | 1 |
+>   | `b` | 可印 | 1 | **2** |
+>   | `c` | 可印 | 1（已在字裡，不加） | 2 |
+>   | `\t` | 空白 | 0 | 2 |
+>   | `\n` | 空白 | 0 | 2 |
+>   | `d` | 可印 | 1 | **3** |
+>   | `\n` | 空白 | 0 | 3 |
+>
+> - 第二組 6 個 byte（照修正後的程式）：
+>
+>   | byte | 類別 | `in_word` | `word_count` |
+>   |---|---|---|---|
+>   | `a` | 可印 | 1 | **1** |
+>   | `\x01` | 其他 | 1（不變） | 1 |
+>   | `b` | 可印 | 1（還在同一個字） | 1 |
+>   | 空格 | 空白 | 0 | 1 |
+>   | `\x02` | 其他 | 0（不變，不開始字） | 1 |
+>   | `\n` | 空白 | 0 | 1 |
+>
+> - 「`in_word` 只在可印字元時設 1」也解釋了為什麼 `high.bin` 是 0 個字：8 個 ≥ 0x80 的 byte 全是「其他」類，`in_word` 從頭到尾沒變成 1。
+> - 第 4 點的「為什麼」跟第三節用 `char` 接 `getchar()` 是同一件事：同一個 byte 0xff，當 `unsigned char` 看是 255，當有號 `char` 看是 −1。第三節是「跟 `EOF` 撞在一起、提早停」，這裡是「超出 `<ctype.h>` 允許的範圍」。
+
+**自我練習**（不批改）
+
+```
+1.修好了
+2. 因爲不可印我把它當成空白, 所以\x01又重新開始計數, 修改後只有遇到空白才變不是字, 而且必須可以印而且重新in_word=1
+3. 是int類型, 0~255 , 因爲signed char的範圍是-128 ~ 127, 負數的話,isprint, isspace是未定義行爲
 ```
 
 ### 2-4. 先預測：`printf 'a\xc2\xa0b\n'` 這 5 個 byte 分別給 `./mywc`、`wc`、`LC_ALL=C wc`，字數各是多少？寫下預測後執行，貼上三個結果。你的 `mywc` 跟哪一個一樣？為什麼？【筆記第七節〈語系（locale）的例外〉】
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-06）**
 ```
+mywc: 2
+wc: 2
+LC_ALL=C wc = 2
+
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >2 !13 ?3  printf 'a\xc2\xa0b\n' | ./mywc                                                                                 ok | base py | at 22:17:49
+      1       1       5
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >2 !13 ?3  printf 'a\xc2\xa0b\n' | wc                                                                                     ok | base py | at 22:19:24
+      1       2       5
+
+ ~/w/Proj/g/good-note/small-project/s1-08-wc-cat/hw2 | on main >2 !13 ?3  printf 'a\xc2\xa0b\n' | LC_ALL=C wc                                                                            ok | base py | at 22:19:30
+      1       1       5
+
+mywc與 LC_ALL=C wc一樣,因爲mywc默認就是C locale, 因爲他沒設定setlocale 那就是C
 ```
+
+> **批改**（2026-11-06）：**對**。三個結果貼對了（`mywc` 1、`wc` 2、`LC_ALL=C wc` 1），也答出 `mywc` 跟 `LC_ALL=C wc` 一樣、原因是程式沒呼叫 `setlocale`，所以是 C 語系。
+>
+> 預測三個都是 2 錯了，預測不計分，但值得回頭看錯在哪：C 語系下 `c2`、`a0` 都是 ≥ 0x80 的「其他」類 byte，**不切字**——這跟你剛在 2-3 修好的那一行是同一件事（`a\x01b` 是 1 個字）。所以只要知道 C 語系是逐 byte 判斷，就能推出 `mywc` 和 `LC_ALL=C wc` 是 1；會變 2 的只有「把 `c2 a0` 合成一個字元」的 UTF-8 語系。
+>
+> **參考答案**【筆記[第七節〈`wc` 數的三個數字〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#wc-數的三個數字)〈語系（locale）的例外〉】
+>
+> 核心關鍵：
+> 1. 結果：`./mywc` 1、`wc` 2（本機 `LANG=en_US.UTF-8`）、`LC_ALL=C wc` 1。
+> 2. `mywc` 跟 `LC_ALL=C wc` 一樣。
+> 3. 因為 C 程式沒呼叫 `setlocale` 時固定是 C 語系，`isspace` 逐 byte 判斷，`c2`、`a0` 都不是空白。
+>
+> 詳細說明：
+> - `wc` 一開始會呼叫 `setlocale(LC_ALL, "")`，照環境變數（`LANG`／`LC_ALL`）切到 UTF-8 語系，把 `c2 a0` 合成 U+00A0「不換行空格」，算空白 → 切成 `a`、`b` 兩個字。
+> - `LC_ALL=C` 蓋過 `LANG`，`wc` 回到 C 語系逐 byte 判斷：`c2`、`a0` 是「其他」類，不算字也不切字 → `a…b` 一個字。
+> - `mywc` 根本沒讀環境變數，不管 `LANG` 設什麼都是 C 語系，所以規格要求跟 `LC_ALL=C wc` 比。
 
 ---
 

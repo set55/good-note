@@ -768,6 +768,8 @@ $ wc nonl.txt
 
 - **0 行**：行數數的是 `\n`，這個檔案一個都沒有；4 個字；17 byte。
 
+> 課後討論：[第十節第 4 章〈數行的規則：最後一行沒有換行時要多判斷什麼〉](#4-數行的規則最後一行沒有換行時要多判斷什麼)
+
 **`spaces.txt`：多餘的空白與空行**
 
 ```text
@@ -1303,6 +1305,7 @@ c^AM-d$
 - [第 1 章](#1-strace-輸出逐行讀格式7-個系統呼叫的參數ldso-那-30-行)：`strace` 輸出逐行讀：格式、7 個系統呼叫的參數、`ld.so` 那 30 行
 - [第 2 章](#2-od把檔案的每個-byte-印出來)：`od`：把檔案的每個 byte 印出來
 - [第 3 章](#3-系統呼叫是-kernel-的介面c-的包裝函式syscall-指令其他語言也一樣)：系統呼叫是 kernel 的介面：C 的包裝函式、`syscall` 指令、其他語言也一樣
+- [第 4 章](#4-數行的規則最後一行沒有換行時要多判斷什麼)：數行的規則：最後一行沒有換行時要多判斷什麼
 
 ### 1. `strace` 輸出逐行讀：格式、7 個系統呼叫的參數、`ld.so` 那 30 行
 
@@ -1817,6 +1820,90 @@ write(1, "hi\n", 3)                     = 3
 `read` 一次要幾 byte（16、512、3）是各語言的函式庫自己決定的（Go、Rust 讀到 0 才停，所以多一次 `read`），但**系統呼叫的種類、參數的意義完全相同**。所以學系統呼叫學的是 kernel 的介面，換到哪個語言都通用，`strace` 也照樣看得懂；`man 2` 用 C 寫，只是因為 kernel 的介面是用 C 的型別與呼叫慣例定義的。
 
 **一句話**：`openat` 是 kernel 的系統呼叫（號碼 257），C 的 `open()`、Python 的 `os.open`、Go 的 `os.ReadFile`、Rust 的 `fs::read` 都只是通往它的不同入口。
+
+### 4. 數行的規則：最後一行沒有換行時要多判斷什麼
+
+> 2026-11-06 作業 2-2 批改補教：題目問「想讓 `nonl.txt` 算成 1 行，要多判斷什麼情況」（新觀念，先猜），作答猜「只要讀到第一個 byte 行數就 +1，其他還是一個 `\n` +1」。
+> 正文出處：[第七節〈`wc` 數的三個數字〉](#wc-數的三個數字)的 `nonl.txt`（0 行）。
+
+**結論**：要把沒換行的最後一行也算進去，條件是「**檔案不是空的，而且最後一個 byte 不是 `\n`**」，這時才額外加 1。「第一個 byte 就加 1」會在最後一行有換行時多算。
+
+**為什麼 `wc` 只數 `\n`**：POSIX 把「行」（line）定義成「零個以上的字元，加上結尾的 `\n`」；沒有 `\n` 結尾的最後一段叫「不完整的行」（incomplete line），不算一行。所以 `wc -l` 的行數就是 `\n` 的個數，`nonl.txt` 是 0。`git diff` 遇到這種檔案會印 `\ No newline at end of file`，編輯器預設在檔尾補換行，都是因為這個定義。
+
+**三種規則實際數一次**
+
+`lines.c`（檔案：[`lines.c`](../small-project/s1-08-wc-cat/examples/lines/lines.c)）對每個檔案同時用三種規則數：
+
+- `wc`：數 `\n`；
+- `guess`：作答的規則，「讀到第一個 byte 就 +1，其他照樣數 `\n`」，等於 `\n` 的個數加上「檔案不是空的」；
+- `starts`：數**行的開頭**——一個 byte 前面是 `\n`（或它是檔案第一個 byte），它就開始新的一行。`prev` 一開始設成 `'\n'`，第一個 byte 就自然被當成行首，不必特判。
+
+```c
+#include <stdio.h>
+
+/* 三種數行的規則，對同一個檔案各數一次 */
+int main(int argc, char *argv[])
+{
+	for (int i = 1; i < argc; i++) {
+		FILE *fp = fopen(argv[i], "r");
+		if (!fp) {
+			perror(argv[i]);
+			continue;
+		}
+		long nl = 0, guess = 0, starts = 0;
+		int c, prev = '\n';	/* 開頭當成「剛換完行」 */
+
+		while ((c = getc(fp)) != EOF) {
+			if (c == '\n')
+				nl++;
+			if (prev == '\n')	/* 這個 byte 是一行的開頭 */
+				starts++;
+			prev = c;
+		}
+		/* 作答的規則：讀到第一個 byte 就 +1，其他照樣每個 \n +1 */
+		guess = nl + (ftell(fp) > 0);
+		printf("%-11s wc=%ld  guess=%ld  starts=%ld\n", argv[i], nl, guess, starts);
+		fclose(fp);
+	}
+	return 0;
+}
+```
+
+```sh
+gcc -Wall -Wextra lines.c -o lines
+printf 'hello world\n' > one.txt                          # 一行、結尾有換行
+printf 'no newline at end' > nonl.txt                     # 一行、結尾沒有換行
+printf '  lots   of\t\tspace  \n\n\nend\n' > spaces.txt   # 有兩個空行
+: > empty.txt                                             # 0 byte
+printf 'a\nb' > ab.txt                                    # 兩行、第二行沒有換行
+./lines one.txt nonl.txt spaces.txt empty.txt ab.txt
+```
+
+```text
+one.txt     wc=1  guess=2  starts=1
+nonl.txt    wc=0  guess=1  starts=1
+spaces.txt  wc=4  guess=5  starts=4
+empty.txt   wc=0  guess=0  starts=0
+ab.txt      wc=1  guess=2  starts=2
+```
+
+- `guess` 只有 `nonl.txt` 對了；`one.txt` 變 2、`spaces.txt` 變 5：第一行在開頭被「第一個 byte」算一次，結尾的 `\n` 又算一次。錯在**混用兩種記號**——在行首加 1，又在行尾加 1。只能選一種。
+- `starts` 選的是「行首」：最後一行不論有沒有換行都算 1，空檔案沒有任何 byte 所以是 0。`one.txt`、`spaces.txt` 跟 `wc` 一樣，只有「最後沒換行」的 `nonl.txt`、`ab.txt` 比 `wc` 多 1。
+- 換成「行尾」的寫法也一樣：數 `\n`，讀完後 `if (prev != '\n') lines++`。`prev` 初值是 `'\n'`，空檔案讀不到任何 byte、`prev` 不變，就不會加——「不是空的」這個條件被初值吸收掉了，不用另外寫 `if`。
+
+**現成的工具用哪一種**
+
+```text
+$ for f in one.txt nonl.txt spaces.txt empty.txt ab.txt; do printf '%-11s grep -c=%s  awk=%s\n' $f "$(grep -c '' $f)" "$(awk 'END{print NR}' $f)"; done
+one.txt     grep -c=1  awk=1
+nonl.txt    grep -c=1  awk=1
+spaces.txt  grep -c=4  awk=4
+empty.txt   grep -c=0  awk=0
+ab.txt      grep -c=2  awk=2
+```
+
+- `grep -c ''`（數符合空字串的行，每一行都符合）與 `awk` 的 `NR`（讀到第幾筆）都把沒換行的最後一段當成一行，結果跟 `starts` 一樣。
+- 所以「這個檔案有幾行」沒有唯一答案，看工具怎麼定義：要跟 `wc -l` 一致就只數 `\n`；`mywc` 的規格要求跟 `LC_ALL=C wc` 一樣，所以不能改。
 
 ---
 
