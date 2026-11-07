@@ -1,0 +1,1897 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>x86-64 的重定位類型有哪些？—— R_X86_64_PC32 等全部 53 種各在填什麼</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">c</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>
+<ul>
+<li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
+<li class="l2"><a href="#%E4%B8%80%E5%85%88%E7%9C%8B%E6%87%82%E4%B8%80%E7%AD%86%E9%87%8D%E5%AE%9A%E4%BD%8D%E9%A0%85%E7%9B%AEreadelf--r-%E7%9A%84%E4%BA%94%E6%AC%84%E8%88%87%E5%90%8D%E5%AD%97%E7%9A%84%E6%96%87%E6%B3%95">一、先看懂一筆重定位項目：readelf -r 的五欄與名字的文法</a></li>
+<li class="l3"><a href="#%E4%B8%80%E7%AD%86%E9%A0%85%E7%9B%AE%E5%9C%A8%E6%AA%94%E6%A1%88%E8%A3%A1%E6%98%AF%E4%BB%80%E9%BA%BCelf64_rela">一筆項目在檔案裡是什麼：Elf64_Rela</a></li>
+<li class="l3"><a href="#readelf--rw-%E7%9A%84%E4%BA%94%E6%AC%84">readelf -rW 的五欄</a></li>
+<li class="l3"><a href="#%E5%90%8D%E5%AD%97%E7%9A%84%E6%96%87%E6%B3%95">名字的文法</a></li>
+<li class="l2"><a href="#%E4%BA%8C%E5%85%AC%E5%BC%8F%E8%A3%A1%E7%9A%84%E5%AD%97%E6%AF%8Dsapbggotlz">二、公式裡的字母：S、A、P、B、G、GOT、L、Z</a></li>
+<li class="l2"><a href="#%E4%B8%89%E5%BE%9E%E9%A0%AD%E7%AE%97%E4%B8%80%E6%AC%A1-r_x86_64_pc32%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-s--a--pa-%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-4">三、從頭算一次 R_X86_64_PC32：為什麼是 S + A − P，A 為什麼是 −4</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97mainc-%E8%AE%80%E5%88%A5%E7%9A%84%E6%AA%94%E6%A1%88%E7%9A%84-counter">實驗：main.c 讀別的檔案的 counter</a></li>
+<li class="l3"><a href="#%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81%E6%B8%9B-p%E5%8A%A0%E6%95%B8%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-4">為什麼要減 P、加數為什麼是 −4</a></li>
+<li class="l3"><a href="#pc32-%E8%B7%9F-plt32-%E5%B7%AE%E5%9C%A8%E5%93%AA">PC32 跟 PLT32 差在哪</a></li>
+<li class="l2"><a href="#%E5%9B%9B%E5%90%8C%E4%B8%80%E8%A1%8C-c%E6%8F%9B%E5%80%8B%E7%B7%A8%E8%AD%AF%E9%81%B8%E9%A0%85%E5%B0%B1%E6%8F%9B%E4%B8%80%E7%A8%AE%E9%A1%9E%E5%9E%8B">四、同一行 C，換個編譯選項就換一種類型</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97usec-%E7%94%A8%E5%85%AD%E7%A8%AE%E9%81%B8%E9%A0%85%E7%B7%A8">實驗：use.c 用六種選項編</a></li>
+<li class="l3"><a href="#%E5%90%84%E9%81%B8%E9%A0%85%E7%9A%84%E5%AF%A6%E9%9A%9B%E8%BC%B8%E5%87%BA">各選項的實際輸出</a></li>
+<li class="l3"><a href="#%E9%80%A3%E7%B5%90%E5%99%A8%E7%9A%84%E6%94%BE%E9%AC%86gotpcrelx-%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81%E5%A4%9A%E4%B8%80%E5%80%8B-x">連結器的「放鬆」：GOTPCRELX 為什麼要多一個 X</a></li>
+<li class="l2"><a href="#%E4%BA%94%E5%8B%95%E6%85%8B%E9%87%8D%E5%AE%9A%E4%BD%8Dldso-%E8%BC%89%E5%85%A5%E6%99%82%E6%89%8D%E5%A1%AB%E7%9A%84-6-%E7%A8%AE">五、動態重定位：ld.so 載入時才填的 6 種</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97libdynso-%E8%88%87-app">實驗：libdyn.so 與 app</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97irelative%E8%BC%89%E5%85%A5%E6%99%82%E5%91%BC%E5%8F%AB%E4%B8%80%E5%80%8B%E5%87%BD%E5%BC%8F%E4%BE%86%E6%B1%BA%E5%AE%9A%E4%BD%8D%E5%9D%80">實驗：IRELATIVE——載入時呼叫一個函式來決定位址</a></li>
+<li class="l2"><a href="#%E5%85%ADtls%E5%9F%B7%E8%A1%8C%E7%B7%92%E5%8D%80%E5%9F%9F%E8%AE%8A%E6%95%B8%E7%9A%84-13-%E7%A8%AE%E7%AC%AC-%E2%91%A3-%E7%AB%99%E7%9A%84%E5%85%A7%E5%AE%B9%E5%85%88%E7%9F%A5%E9%81%93%E6%9C%89%E5%B0%B1%E5%A5%BD">六、TLS（執行緒區域變數）的 13 種：第 ④ 站的內容，先知道有就好</a></li>
+<li class="l2"><a href="#%E4%B8%83%E6%89%8B%E5%AF%AB%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%89%8D%E7%9C%8B%E5%BE%97%E5%88%B0%E7%9A%84%E9%A1%9E%E5%9E%8B">七、手寫組合語言才看得到的類型</a></li>
+<li class="l2"><a href="#%E5%85%AB%E5%85%A8%E9%83%A8-53-%E7%A8%AE%E7%B8%BD%E8%A1%A8%E4%BE%9D%E7%B7%A8%E8%99%9F">八、全部 53 種總表（依編號）</a></li>
+<li class="l2"><a href="#%E4%B9%9D%E9%8C%AF%E8%AA%A4%E8%A8%8A%E6%81%AF%E5%B0%8D%E7%85%A7">九、錯誤訊息對照</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%973-gib-%E7%9A%84%E9%99%A3%E5%88%97%E8%AE%93-pc32-%E6%94%BE%E4%B8%8D%E4%B8%8B">實驗：3 GiB 的陣列讓 PC32 放不下</a></li>
+<li class="l2"><a href="#%E5%8D%81%E6%80%8E%E9%BA%BC%E8%87%AA%E5%B7%B1%E6%9F%A5">十、怎麼自己查</a></li>
+<li class="l2"><a href="#%E8%87%AA%E6%88%91%E6%B8%AC%E9%A9%97">自我測驗</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="x86-64-的重定位類型有哪些-r_x86_64_pc32-等全部-53-種各在填什麼">x86-64 的重定位類型有哪些？—— <code>R_X86_64_PC32</code> 等全部 53 種各在填什麼</h1>
+<blockquote>
+<p>課程：<a href="../learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html#linux-%E8%88%87%E7%B3%BB%E7%B5%B1%E7%A8%8B%E5%BC%8F%E7%B3%BB%E7%B5%B1%E5%8C%96%E5%AD%B8%E7%BF%92">Linux 與系統程式系統化學習</a>｜第 ① 站第 7 課・延伸（參考型）<br />
+日期：2026-11-07<br />
+情境：使用者問「<code>R_X86_64_PC32</code>，可以整理一篇所有 relocation type 的意思嗎？」。第 1、6、7 課陸續看過
+<code>PC32</code>、<code>PLT32</code>、<code>32</code>、<code>GLOB_DAT</code>、<code>JUMP_SLOT</code>、<code>COPY</code>，但沒有一份完整清單<br />
+適用範圍：本機 Ubuntu 24.04、x86-64、gcc 13.3、GNU binutils 2.42（<code>as</code>／<code>ld</code>／<code>readelf</code>／<code>objdump</code>）、glibc 2.39。類型清單取自本機 <code>/usr/include/elf.h</code>（41 種）與 binutils 2.42 認得的名字（多 12 種，共 53 種），每一種都用 <code>.reloc</code> 實際組譯過、確認編號<br />
+對應檔案：範例原始碼在 <a href="../../small-project/s1-07-libraries/examples/relocs/"><code>small-project/s1-07-libraries/examples/relocs/</code></a>（會進 git 的正式檔案）<br />
+相關：<a href="hello.c%E6%80%8E%E9%BA%BC%E8%AE%8A%E6%88%90%E8%83%BD%E8%B7%91%E7%9A%84%E7%A8%8B%E5%BC%8F-%E7%B7%A8%E8%AD%AF%E7%9A%84%E5%9B%9B%E5%80%8B%E9%9A%8E%E6%AE%B5.html">hello.c怎麼變成能跑的程式</a>（第 1 課：<code>.o</code> 裡的洞）、
+<a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html">靜態與動態函式庫</a>（第 7 課：GOT、PLT、複製重定位、<code>-fPIC</code>／<code>-fPIE</code>）、
+<a href="readelf%E5%AE%8C%E6%95%B4%E9%81%B8%E9%A0%85%E5%8F%83%E8%80%83.html">readelf完整選項參考</a>（<code>-r</code>）</p>
+</blockquote>
+<blockquote>
+<p><strong>這是「參考型」筆記，不是拿來背的。</strong> 53 種類型沒有人背得起來，也不必背：遇到不認得的名字，回來查第八節的總表就好。<br />
+要記住的只有三件事：<strong>一筆重定位項目長什麼樣（第一節）、名字怎麼拆開讀（第一節〈名字的文法〉）、<code>PC32</code> 那條公式 <code>S + A − P</code> 是怎麼來的（第三節）</strong>。文末自我測驗只考「差別」與「遇到什麼情況會是哪一類」，可以翻著這份筆記作答。</p>
+</blockquote>
+<p><strong>一句話結論：重定位類型就是「這個洞要填什麼數字、填幾個 byte」的公式代號。<code>R_X86_64_PC32</code> ＝「填 4 byte，值是符號位址 S 加上加數 A、再減掉洞自己的位址 P」，也就是「從這裡到那個符號有多遠」；<code>A</code> 通常是 −4，因為 CPU 算 <code>%rip</code> 相對位址時，是從</strong>下一條指令<strong>開始算，而洞剛好是這條指令的最後 4 byte。其他類型只是換了「要的是什麼」（符號本身 S、GOT 那格 G、PLT 跳板 L、執行緒區域變數的偏移…）與「填幾個 byte」（8／16／32／64 位元）。</strong></p>
+<hr />
+<h2 id="目錄">目錄</h2>
+<ul>
+<li><a href="#%E4%B8%80%E5%85%88%E7%9C%8B%E6%87%82%E4%B8%80%E7%AD%86%E9%87%8D%E5%AE%9A%E4%BD%8D%E9%A0%85%E7%9B%AEreadelf--r-%E7%9A%84%E4%BA%94%E6%AC%84%E8%88%87%E5%90%8D%E5%AD%97%E7%9A%84%E6%96%87%E6%B3%95">一、先看懂一筆重定位項目：<code>readelf -r</code> 的五欄與名字的文法</a></li>
+<li><a href="#%E4%BA%8C%E5%85%AC%E5%BC%8F%E8%A3%A1%E7%9A%84%E5%AD%97%E6%AF%8Dsapbggotlz">二、公式裡的字母：S、A、P、B、G、GOT、L、Z</a></li>
+<li><a href="#%E4%B8%89%E5%BE%9E%E9%A0%AD%E7%AE%97%E4%B8%80%E6%AC%A1-r_x86_64_pc32%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-s--a--pa-%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-4">三、從頭算一次 <code>R_X86_64_PC32</code>：為什麼是 S + A − P，A 為什麼是 −4</a></li>
+<li><a href="#%E5%9B%9B%E5%90%8C%E4%B8%80%E8%A1%8C-c%E6%8F%9B%E5%80%8B%E7%B7%A8%E8%AD%AF%E9%81%B8%E9%A0%85%E5%B0%B1%E6%8F%9B%E4%B8%80%E7%A8%AE%E9%A1%9E%E5%9E%8B">四、同一行 C，換個編譯選項就換一種類型</a></li>
+<li><a href="#%E4%BA%94%E5%8B%95%E6%85%8B%E9%87%8D%E5%AE%9A%E4%BD%8Dldso-%E8%BC%89%E5%85%A5%E6%99%82%E6%89%8D%E5%A1%AB%E7%9A%84-6-%E7%A8%AE">五、動態重定位：<code>ld.so</code> 載入時才填的 6 種</a></li>
+<li><a href="#%E5%85%ADtls%E5%9F%B7%E8%A1%8C%E7%B7%92%E5%8D%80%E5%9F%9F%E8%AE%8A%E6%95%B8%E7%9A%84-13-%E7%A8%AE%E7%AC%AC-%E2%91%A3-%E7%AB%99%E7%9A%84%E5%85%A7%E5%AE%B9%E5%85%88%E7%9F%A5%E9%81%93%E6%9C%89%E5%B0%B1%E5%A5%BD">六、TLS（執行緒區域變數）的 13 種：第 ④ 站的內容，先知道有就好</a></li>
+<li><a href="#%E4%B8%83%E6%89%8B%E5%AF%AB%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%89%8D%E7%9C%8B%E5%BE%97%E5%88%B0%E7%9A%84%E9%A1%9E%E5%9E%8B">七、手寫組合語言才看得到的類型</a></li>
+<li><a href="#%E5%85%AB%E5%85%A8%E9%83%A8-53-%E7%A8%AE%E7%B8%BD%E8%A1%A8%E4%BE%9D%E7%B7%A8%E8%99%9F">八、全部 53 種總表（依編號）</a></li>
+<li><a href="#%E4%B9%9D%E9%8C%AF%E8%AA%A4%E8%A8%8A%E6%81%AF%E5%B0%8D%E7%85%A7">九、錯誤訊息對照</a></li>
+<li><a href="#%E5%8D%81%E6%80%8E%E9%BA%BC%E8%87%AA%E5%B7%B1%E6%9F%A5">十、怎麼自己查</a></li>
+<li><a href="#%E8%87%AA%E6%88%91%E6%B8%AC%E9%A9%97">自我測驗</a></li>
+</ul>
+<hr />
+<h2 id="一先看懂一筆重定位項目readelf--r-的五欄與名字的文法">一、先看懂一筆重定位項目：<code>readelf -r</code> 的五欄與名字的文法</h2>
+<p><a href="hello.c%E6%80%8E%E9%BA%BC%E8%AE%8A%E6%88%90%E8%83%BD%E8%B7%91%E7%9A%84%E7%A8%8B%E5%BC%8F-%E7%B7%A8%E8%AD%AF%E7%9A%84%E5%9B%9B%E5%80%8B%E9%9A%8E%E6%AE%B5.html#%E5%9B%9B%E7%B5%84%E8%AD%AF%E6%A9%9F%E5%99%A8%E7%A2%BC%E8%A3%A1%E7%9A%84%E6%B4%9E">第 1 課第四節</a>看過：組譯器遇到「位址還不知道」的地方，先填 <code>00 00 00 00</code>，另外記一筆<strong>重定位項目（relocation entry）</strong>，說「這裡將來要填某某東西」。<strong>重定位類型（relocation type）</strong>就是這筆項目裡的「怎麼填」。</p>
+<h3 id="一筆項目在檔案裡是什麼elf64_rela">一筆項目在檔案裡是什麼：<code>Elf64_Rela</code></h3>
+<p>本機 <code>/usr/include/elf.h</code> 的定義（原文照錄）：</p>
+<pre><code class="language-c"><span class="k">typedef</span><span class="w"> </span><span class="k">struct</span>
+<span class="p">{</span>
+<span class="w">  </span><span class="n">Elf64_Addr</span><span class="w">	</span><span class="n">r_offset</span><span class="p">;</span><span class="w">		</span><span class="cm">/* Address */</span>
+<span class="w">  </span><span class="n">Elf64_Xword</span><span class="w">	</span><span class="n">r_info</span><span class="p">;</span><span class="w">			</span><span class="cm">/* Relocation type and symbol index */</span>
+<span class="w">  </span><span class="n">Elf64_Sxword</span><span class="w">	</span><span class="n">r_addend</span><span class="p">;</span><span class="w">		</span><span class="cm">/* Addend */</span>
+<span class="p">}</span><span class="w"> </span><span class="n">Elf64_Rela</span><span class="p">;</span>
+
+<span class="cp">#define ELF64_R_SYM(i)			((i) &gt;&gt; 32)</span>
+<span class="cp">#define ELF64_R_TYPE(i)			((i) &amp; 0xffffffff)</span>
+</code></pre>
+<p>三個欄位，每個 8 byte：</p>
+<table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>r_offset</code></td>
+<td><strong>洞在哪</strong>：<code>.o</code> 裡是「從區段開頭算第幾 byte」；執行檔與 <code>.so</code> 裡是虛擬位址</td>
+</tr>
+<tr>
+<td><code>r_info</code></td>
+<td>一個 64 位元數字裝兩樣東西：<strong>高 32 位元是符號表的第幾個符號、低 32 位元是類型編號</strong></td>
+</tr>
+<tr>
+<td><code>r_addend</code></td>
+<td><strong>加數（addend）</strong>，一個有號整數，填值時要加上去（第三節會看到它為什麼通常是 −4）</td>
+</tr>
+</tbody>
+</table>
+<p>x86-64 一律用帶加數的 <code>Rela</code>（區段名 <code>.rela.text</code>、<code>.rela.dyn</code>），所以洞本身全填 0、加數放在項目裡。（32 位元的 i386 用不帶加數的 <code>Rel</code>，加數直接寫在洞裡。）</p>
+<h3 id="readelf--rw-的五欄"><code>readelf -rW</code> 的五欄</h3>
+<p>用第三節的 <code>main.c</code>（完整原始碼在<a href="#%E4%B8%89%E5%BE%9E%E9%A0%AD%E7%AE%97%E4%B8%80%E6%AC%A1-r_x86_64_pc32%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-s--a--pa-%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-4">第三節</a>）編出的 <code>main.o</code>：</p>
+<pre><code>$ readelf -rW main.o    # 列出 main.o 的所有重定位項目
+Relocation section '.rela.text' at offset 0x1c0 contains 3 entries:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+000000000000000a  0000000500000002 R_X86_64_PC32          0000000000000000 counter - 4
+0000000000000011  0000000300000002 R_X86_64_PC32          0000000000000000 .LC0 - 4
+0000000000000020  0000000600000004 R_X86_64_PLT32         0000000000000000 __printf_chk - 4
+
+Relocation section '.rela.eh_frame' at offset 0x208 contains 1 entry:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000000020  0000000200000002 R_X86_64_PC32          0000000000000000 .text + 0
+</code></pre>
+<ul>
+<li><code>Offset</code>：就是 <code>r_offset</code>。第 1 行的 <code>0xa</code>：<code>.text</code> 第 <code>0xa</code> byte 開始的 4 byte 是洞。</li>
+<li><code>Info</code>：就是 <code>r_info</code>。第 1 行的 <code>0000000500000002</code> 拆成高 32 位元 <code>5</code>（符號表第 5 個符號）與低 32 位元 <code>2</code>（類型 2 ＝ <code>PC32</code>）。
+<code>readelf -sW main.o</code> 的第 5 個符號正是 <code>5: ... UND counter</code>。</li>
+<li><code>Type</code>：類型編號翻成名字。</li>
+<li><code>Symbol's Value</code>：那個符號在這個檔案裡的值；<code>counter</code> 還沒定義（<code>UND</code>），所以是 0。</li>
+<li><code>Symbol's Name + Addend</code>：符號名字與 <code>r_addend</code>。<code>counter - 4</code> ＝ 符號 <code>counter</code>、加數 −4。</li>
+<li>最後一節 <code>.rela.eh_frame</code>：連 <code>.eh_frame</code>（堆疊回溯用的資料）裡也有洞，也用 <code>PC32</code>，對象是區段符號 <code>.text</code>、加數 0。重定位不只出現在程式碼裡。</li>
+</ul>
+<p><code>objdump -dr</code> 把同樣的資訊印在指令下面，寫成 <code>a: R_X86_64_PC32 counter-0x4</code>（<code>位移: 類型 符號+加數</code>），第 1 課起一直用的就是這個。</p>
+<h3 id="名字的文法">名字的文法</h3>
+<p><code>R_X86_64_&lt;要的是什麼&gt;&lt;怎麼算&gt;&lt;幾位元&gt;</code>，前綴 <code>R_</code> 是 relocation、<code>X86_64</code> 是架構（ARM64 的叫 <code>R_AARCH64_…</code>，各架構各有一套）。後面的字拆開讀：</p>
+<table>
+<thead>
+<tr>
+<th>名字裡的字</th>
+<th>意思</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（沒寫）</td>
+<td>要的是<strong>符號本身的位址</strong> S</td>
+<td><code>R_X86_64_64</code>、<code>R_X86_64_32</code></td>
+</tr>
+<tr>
+<td><code>PC</code></td>
+<td><strong>相對於洞自己</strong>（減掉 P）：「從這裡到那裡多遠」。PC（Program Counter，程式計數器）在 x86-64 就是 <code>%rip</code></td>
+<td><code>PC32</code>、<code>PC64</code></td>
+</tr>
+<tr>
+<td><code>PLT</code></td>
+<td>要的是這個函式的 <strong>PLT 跳板</strong> L（<a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html#4-plt-%E5%AD%98%E5%87%BD%E5%BC%8F%E4%BD%8D%E5%9D%80got-%E5%AD%98%E8%AE%8A%E6%95%B8%E4%BD%8D%E5%9D%80%E5%97%8Eplt-%E6%98%AF%E8%B7%B3%E6%9D%BF%E4%BB%A5%E5%8F%8A%E5%BB%B6%E9%81%B2%E7%B6%81%E5%AE%9A">第 7 課第九節第 4 章</a>）</td>
+<td><code>PLT32</code>、<code>PLTOFF64</code></td>
+</tr>
+<tr>
+<td><code>GOT</code></td>
+<td>跟 <strong>GOT</strong>（Global Offset Table，全域偏移表）有關：要 GOT 那一格 G，或 GOT 的開頭</td>
+<td><code>GOTPCREL</code>、<code>GOT32</code>、<code>GOTPC32</code></td>
+</tr>
+<tr>
+<td><code>OFF</code></td>
+<td>「到某個基準的距離」：<code>GOTOFF</code> 是到 GOT 開頭、<code>TPOFF</code> 是到執行緒指標、<code>DTPOFF</code> 是到模組的 TLS 區塊開頭</td>
+<td><code>GOTOFF64</code>、<code>TPOFF32</code></td>
+</tr>
+<tr>
+<td><code>S</code>（接在位元數後面）</td>
+<td>32 位元的值會被 CPU <strong>符號擴展</strong>（sign-extend）成 64 位元，所以要檢查它在 ±2 GiB 內</td>
+<td><code>32S</code></td>
+</tr>
+<tr>
+<td><code>X</code></td>
+<td>可以<strong>放鬆</strong>（relax）：連結器發現符號就在本檔，可以把「從 GOT 讀位址」改寫成「直接算位址」（第四節）</td>
+<td><code>GOTPCRELX</code></td>
+</tr>
+<tr>
+<td><code>REX_</code></td>
+<td>這條指令有 REX 前綴（用到 64 位元暫存器或 <code>%r8</code>～<code>%r15</code>），放鬆時要知道</td>
+<td><code>REX_GOTPCRELX</code></td>
+</tr>
+<tr>
+<td><code>CODE_4_</code>／<code>5_</code>／<code>6_</code></td>
+<td>洞前面還有 4／5／6 byte 的指令碼（新的 APX 指令前綴比較長），放鬆時要知道從哪裡改</td>
+<td><code>CODE_4_GOTPCRELX</code></td>
+</tr>
+<tr>
+<td>數字 <code>8</code>／<code>16</code>／<code>32</code>／<code>64</code></td>
+<td>洞有幾個<strong>位元</strong>（1／2／4／8 byte）</td>
+<td><code>PC8</code>、<code>16</code>、<code>64</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>注意</strong>：沒有前綴的 <code>R_X86_64_32</code> 與 <code>R_X86_64_64</code> 也照「沒寫 → 符號本身」讀，只是填的寬度不同。</p>
+</blockquote>
+<hr />
+<h2 id="二公式裡的字母sapbggotlz">二、公式裡的字母：S、A、P、B、G、GOT、L、Z</h2>
+<p>ABI 規格（x86-64 psABI，System V Application Binary Interface AMD64 Architecture Processor Supplement，第 4.4 節）用這幾個字母寫每種類型的計算方式，第八節的總表也照用：</p>
+<table>
+<thead>
+<tr>
+<th>字母</th>
+<th>意思</th>
+<th>本篇哪裡實際算過</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>S</strong></td>
+<td>符號（symbol）的值，也就是它最後的位址</td>
+<td>第三節：<code>counter</code> 在 <code>0x404018</code></td>
+</tr>
+<tr>
+<td><strong>A</strong></td>
+<td>加數（addend），<code>r_addend</code></td>
+<td>第三節：−4、−5</td>
+</tr>
+<tr>
+<td><strong>P</strong></td>
+<td>洞（place）自己的位址</td>
+<td>第三節：<code>0x401140</code></td>
+</tr>
+<tr>
+<td><strong>B</strong></td>
+<td><code>.so</code>（或 PIE）被載入到的<strong>基底位址</strong>（base）</td>
+<td>第五節 <code>RELATIVE</code></td>
+</tr>
+<tr>
+<td><strong>G</strong></td>
+<td>這個符號在 GOT 裡那一格，距離 GOT 開頭多遠</td>
+<td>第四節 <code>GOT64</code>（未算數字）</td>
+</tr>
+<tr>
+<td><strong>GOT</strong></td>
+<td>GOT 的開頭位址（符號 <code>_GLOBAL_OFFSET_TABLE_</code>）</td>
+<td>第四節 <code>GOTPC64</code></td>
+</tr>
+<tr>
+<td><strong>L</strong></td>
+<td>這個函式的 PLT 跳板的位址</td>
+<td>第三節 <code>PLT32</code>：<code>0x401040</code></td>
+</tr>
+<tr>
+<td><strong>Z</strong></td>
+<td>符號的大小（size，<code>readelf -s</code> 的 <code>Size</code> 欄）</td>
+<td>第七節 <code>SIZE32</code></td>
+</tr>
+</tbody>
+</table>
+<p>公式算出來的值，最後照<strong>欄位寬度</strong>寫進洞裡（小端序，<a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E4%B8%89%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8Fendianness">第 2 課第三節</a>），放不下就報 <code>relocation truncated to fit</code>（第九節）。</p>
+<hr />
+<h2 id="三從頭算一次-r_x86_64_pc32為什麼是-s--a--pa-為什麼是-4">三、從頭算一次 <code>R_X86_64_PC32</code>：為什麼是 S + A − P，A 為什麼是 −4</h2>
+<h3 id="實驗mainc-讀別的檔案的-counter">實驗：<code>main.c</code> 讀別的檔案的 <code>counter</code></h3>
+<p><code>main.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/pc32/main.c"><code>main.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* main.c：讀別的檔案的 counter，看 R_X86_64_PC32 最後填了什麼 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">extern</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">counter</span><span class="p">;</span><span class="w">          </span><span class="cm">/* 定義在 counter.c */</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">counter</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><code>counter.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/pc32/counter.c"><code>counter.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* counter.c：定義 counter */</span>
+<span class="kt">int</span><span class="w"> </span><span class="n">counter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">42</span><span class="p">;</span>
+</code></pre>
+<p><strong>① 連結前：<code>main.o</code> 裡的洞</strong></p>
+<pre><code>$ gcc -O1 -c main.c counter.c    # 編出 main.o、counter.o
+$ objdump -dr main.o             # 反組譯，並把重定位項目印在指令下面
+0000000000000000 &lt;main&gt;:
+   0:	f3 0f 1e fa          	endbr64
+   4:	48 83 ec 08          	sub    $0x8,%rsp
+   8:	8b 15 00 00 00 00    	mov    0x0(%rip),%edx        # e &lt;main+0xe&gt;
+			a: R_X86_64_PC32	counter-0x4
+   e:	48 8d 35 00 00 00 00 	lea    0x0(%rip),%rsi        # 15 &lt;main+0x15&gt;
+			11: R_X86_64_PC32	.LC0-0x4
+  15:	bf 02 00 00 00       	mov    $0x2,%edi
+  1a:	b8 00 00 00 00       	mov    $0x0,%eax
+  1f:	e8 00 00 00 00       	call   24 &lt;main+0x24&gt;
+			20: R_X86_64_PLT32	__printf_chk-0x4
+  24:	b8 00 00 00 00       	mov    $0x0,%eax
+  29:	48 83 c4 08          	add    $0x8,%rsp
+  2d:	c3                   	ret
+</code></pre>
+<ul>
+<li>第 3 條 <code>mov 0x0(%rip),%edx</code> 就是「讀 <code>counter</code>」：<code>8b 15</code> 是指令碼（<code>mov</code> 到 <code>%edx</code>、記憶體運算元用 <code>%rip</code> 相對），後面 4 個 <code>00</code> 是洞，從 <code>0x8 + 2 = 0xa</code> 開始，所以項目寫 <code>a:</code>。</li>
+<li><code>-O1</code> 把 <code>printf</code> 換成了加強檢查的 <code>__printf_chk</code>（Ubuntu 預設 <code>-D_FORTIFY_SOURCE</code>），跟本篇無關。</li>
+</ul>
+<p><strong>② 連結後：洞被填成 <code>d4 2e 00 00</code></strong></p>
+<pre><code>$ gcc -no-pie main.o counter.o -o pc32 &amp;&amp; ./pc32    # 連成非 PIE 執行檔（位址固定，好算）並執行
+42
+</code></pre>
+<pre><code>$ objdump -d pc32 | sed -n '/&lt;main&gt;:/,/ret/p'    # 看連結後的 main
+0000000000401136 &lt;main&gt;:
+  401136:	f3 0f 1e fa          	endbr64
+  40113a:	48 83 ec 08          	sub    $0x8,%rsp
+  40113e:	8b 15 d4 2e 00 00    	mov    0x2ed4(%rip),%edx        # 404018 &lt;counter&gt;
+  401144:	48 8d 35 b9 0e 00 00 	lea    0xeb9(%rip),%rsi        # 402004 &lt;_IO_stdin_used+0x4&gt;
+  40114b:	bf 02 00 00 00       	mov    $0x2,%edi
+  401150:	b8 00 00 00 00       	mov    $0x0,%eax
+  401155:	e8 e6 fe ff ff       	call   401040 &lt;__printf_chk@plt&gt;
+  40115a:	b8 00 00 00 00       	mov    $0x0,%eax
+  40115f:	48 83 c4 08          	add    $0x8,%rsp
+  401163:	c3                   	ret
+</code></pre>
+<pre><code>$ nm pc32 | grep -w counter    # counter 最後的位址
+0000000000404018 D counter
+</code></pre>
+<ul>
+<li>第 3 行的洞變成 <code>d4 2e 00 00</code>，小端序讀成 <code>0x00002ed4</code>，<code>objdump</code> 也翻成 <code>0x2ed4(%rip)</code>。</li>
+<li><code>nm</code> 說 <code>counter</code> 在 <code>0x404018</code>。</li>
+</ul>
+<p><strong>③ 用公式驗算：S + A − P</strong></p>
+<table>
+<thead>
+<tr>
+<th>字母</th>
+<th>值</th>
+<th>從哪來</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S</td>
+<td><code>0x404018</code></td>
+<td><code>nm</code> 的 <code>counter</code></td>
+</tr>
+<tr>
+<td>A</td>
+<td><code>-4</code></td>
+<td>項目的 <code>counter-0x4</code></td>
+</tr>
+<tr>
+<td>P</td>
+<td><code>0x401136 + 0xa = 0x401140</code></td>
+<td><code>main</code> 從 <code>0x401136</code> 開始，洞在第 <code>0xa</code> byte</td>
+</tr>
+<tr>
+<td>S + A − P</td>
+<td><code>0x404018 − 4 − 0x401140 = 0x2ed4</code></td>
+<td>正是填進去的值</td>
+</tr>
+</tbody>
+</table>
+<p><code>PLT32</code> 照同一個樣子算（公式是 L + A − P，L 換成 PLT 跳板）：L ＝ <code>0x401040</code>（<code>call 401040 &lt;__printf_chk@plt&gt;</code>），
+P ＝ <code>0x401136 + 0x20 = 0x401156</code>，<code>0x401040 − 4 − 0x401156 = −0x11a</code>，32 位元二補數是 <code>0xfffffee6</code>，小端序寫成 <code>e6 fe ff ff</code>——跟上面 <code>call</code> 的機器碼一樣。</p>
+<h3 id="為什麼要減-p加數為什麼是-4">為什麼要減 P、加數為什麼是 −4</h3>
+<p><a href="x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html#%E4%B8%89%E6%8C%87%E4%BB%A4%E7%9A%84%E6%96%87%E6%B3%95%E5%8A%A9%E6%86%B6%E7%AC%A6%E5%A4%A7%E5%B0%8F%E5%BE%8C%E7%B6%B4%E9%81%8B%E7%AE%97%E5%85%83">第 4 課第三節</a>〈上表其他五列〉教過：<code>D(%rip)</code> 的位址 ＝ <strong>下一條指令的位址</strong> ＋ D。
+CPU 要的 D 是「從下一條指令到 <code>counter</code> 的距離」，所以：</p>
+<pre><code class="language-text">            P（洞的開頭）          下一條指令 = P + 4
+            │                      │
+  40113e:   8b 15 │ d4 2e 00 00 │  48 8d 35 ...
+                  └──── 洞 ────┘
+                  ◀── 4 byte ──▶
+
+  CPU 要的 D  = counter − 下一條指令
+             = S − (P + 4)
+             = S + (−4) − P          ← 所以 A = −4，公式寫成 S + A − P
+</code></pre>
+<ul>
+<li>公式裡只有 P（洞在哪），沒有「下一條指令在哪」；連結器不懂指令，只知道洞。所以組譯器把「洞到下一條指令差幾 byte」折進加數 A。</li>
+<li>洞剛好是這條指令的最後 4 byte 時，差 4，A ＝ −4。這就是 <code>objdump -dr</code> 裡 <code>PC32</code>、<code>PLT32</code> 幾乎都是 <code>-0x4</code> 的原因。</li>
+</ul>
+<p><strong>洞後面還有東西時，A 就不是 −4</strong></p>
+<p><code>cmp.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/pc32/cmp.c"><code>cmp.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* cmp.c：洞後面還有別的位元組時，加數就不是 -4 */</span>
+<span class="k">extern</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">counter</span><span class="p">;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">is_five</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">counter</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code>$ gcc -O1 -c cmp.c &amp;&amp; objdump -dr cmp.o | sed -n '/&lt;is_five&gt;:/,$p'    # 看 counter == 5 的那條 cmp
+0000000000000000 &lt;is_five&gt;:
+   0:	f3 0f 1e fa          	endbr64
+   4:	83 3d 00 00 00 00 05 	cmpl   $0x5,0x0(%rip)        # b &lt;is_five+0xb&gt;
+			6: R_X86_64_PC32	counter-0x5
+   b:	0f 94 c0             	sete   %al
+   e:	0f b6 c0             	movzbl %al,%eax
+  11:	c3                   	ret
+</code></pre>
+<ul>
+<li><code>cmpl $0x5,0x0(%rip)</code> 的機器碼是 <code>83 3d</code>＋4 byte 洞＋立即值 <code>05</code>：洞後面還有 1 byte，下一條指令在 P ＋ 5，所以加數是 <code>-0x5</code>。</li>
+<li>結論：<strong>A 是組譯器替連結器算好的「洞與 <code>%rip</code> 的落差」</strong>，不是固定的 −4。</li>
+</ul>
+<h3 id="pc32-跟-plt32-差在哪"><code>PC32</code> 跟 <code>PLT32</code> 差在哪</h3>
+<p>兩個都是「4 byte、相對於洞」，差在<strong>要的是什麼</strong>：<code>PC32</code> 要符號本身（S），<code>PLT32</code> 要函式的 PLT 跳板（L）。
+<code>call</code> 外部函式時，編譯器不知道函式最後在本檔、別的 <code>.o</code>，還是 <code>.so</code>，一律寫 <code>PLT32</code>；連結器發現函式就在執行檔裡時，直接把 L 換成函式本身（不做跳板），所以靜態連結的 <code>call</code> 也是 <code>PLT32</code>（<a href="%E5%A4%9A%E6%AA%94%E6%A1%88%E7%9A%84C%E7%A8%8B%E5%BC%8F-%E6%A8%99%E9%A0%AD%E6%AA%94%E3%80%81static%E8%88%87extern%E3%80%81%E9%80%A3%E7%B5%90%E9%8C%AF%E8%AA%A4%E8%88%87make.html#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E7%B7%A8%E8%AD%AF%E5%99%A8%E4%B8%80%E6%AC%A1%E5%8F%AA%E7%9C%8B%E4%B8%80%E5%80%8B-c">第 6 課第一節</a>的 <code>twice-0x4</code>）。</p>
+<hr />
+<h2 id="四同一行-c換個編譯選項就換一種類型">四、同一行 C，換個編譯選項就換一種類型</h2>
+<h3 id="實驗usec-用六種選項編">實驗：<code>use.c</code> 用六種選項編</h3>
+<p><code>use.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/use/use.c"><code>use.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* use.c：同一份程式，用不同的 gcc 選項編，看重定位類型怎麼變 */</span>
+<span class="k">extern</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">g</span><span class="p">;</span><span class="w">            </span><span class="cm">/* 別的檔案定義的變數 */</span>
+<span class="k">extern</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">arr</span><span class="p">[];</span><span class="w">        </span><span class="cm">/* 別的檔案定義的陣列 */</span>
+<span class="k">extern</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">f</span><span class="p">(</span><span class="kt">void</span><span class="p">);</span><span class="w">     </span><span class="cm">/* 別的檔案定義的函式 */</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="o">*</span><span class="n">gp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">&amp;</span><span class="n">g</span><span class="p">;</span><span class="w">            </span><span class="cm">/* 資料裡放一個位址 */</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">read_g</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">g</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">        </span><span class="cm">/* 讀變數的值 */</span>
+<span class="kt">int</span><span class="w"> </span><span class="o">*</span><span class="nf">addr_g</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="o">&amp;</span><span class="n">g</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">       </span><span class="cm">/* 拿變數的位址 */</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">index_arr</span><span class="p">(</span><span class="kt">long</span><span class="w"> </span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">arr</span><span class="p">[</span><span class="n">i</span><span class="p">];</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="cm">/* 用索引讀陣列 */</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">call_f</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">f</span><span class="p">();</span><span class="w"> </span><span class="p">}</span><span class="w">             </span><span class="cm">/* 呼叫函式 */</span>
+</code></pre>
+<p>編譯指令都是 <code>gcc -O1 &lt;選項&gt; -c use.c</code>，再用 <code>objdump -dr --no-show-raw-insn use.o</code> 看。結果先整理成表（實際輸出在表後）：</p>
+<table>
+<thead>
+<tr>
+<th>選項</th>
+<th><code>return g</code></th>
+<th><code>return &amp;g</code></th>
+<th><code>arr[i]</code></th>
+<th><code>f()</code></th>
+<th><code>int *gp = &amp;g</code>（<code>.data</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-fno-pie</code>（非 PIE，small 模型）</td>
+<td><code>PC32</code></td>
+<td><code>32</code></td>
+<td><code>32S</code></td>
+<td><code>PLT32</code></td>
+<td><code>64</code></td>
+</tr>
+<tr>
+<td><code>-fno-pie -mcmodel=kernel</code></td>
+<td><code>PC32</code></td>
+<td><code>32S</code></td>
+<td><code>32S</code></td>
+<td><code>PLT32</code></td>
+<td><code>64</code></td>
+</tr>
+<tr>
+<td><code>-fPIE</code>（Ubuntu 預設）</td>
+<td><code>PC32</code></td>
+<td><code>PC32</code></td>
+<td><code>PC32</code></td>
+<td><code>PLT32</code></td>
+<td><code>64</code></td>
+</tr>
+<tr>
+<td><code>-fPIC</code></td>
+<td><code>REX_GOTPCRELX</code></td>
+<td><code>REX_GOTPCRELX</code></td>
+<td><code>REX_GOTPCRELX</code></td>
+<td><code>PLT32</code></td>
+<td><code>64</code></td>
+</tr>
+<tr>
+<td><code>-fPIC -Wa,-mrelax-relocations=no</code></td>
+<td><code>GOTPCREL</code></td>
+<td><code>GOTPCREL</code></td>
+<td><code>GOTPCREL</code></td>
+<td><code>PLT32</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>-fPIC -fno-plt</code></td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td><code>GOTPCRELX</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>-fno-pie -mcmodel=large</code></td>
+<td><code>64</code></td>
+<td><code>64</code></td>
+<td><code>64</code></td>
+<td><code>64</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>-fPIC -mcmodel=large</code></td>
+<td><code>GOTPC64</code>＋<code>GOT64</code></td>
+<td><code>GOTPC64</code>＋<code>GOT64</code></td>
+<td><code>GOTPC64</code>＋<code>GOT64</code></td>
+<td><code>GOTPC64</code>＋<code>PLTOFF64</code></td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>逐列讀這張表：</p>
+<ul>
+<li><strong><code>-fno-pie</code></strong>：程式固定放在低位址（<code>0x400000</code> 附近），位址可以當成 32 位元常數。<code>return &amp;g</code> 寫成 <code>mov $0x0,%eax</code>（把位址當立即值放進 32 位元暫存器，CPU 自動補 0 到 64 位元）→ <code>32</code>，連結器要檢查位址 &lt; 4 GiB；<code>arr[i]</code> 寫成 <code>mov 0x0(,%rdi,4),%eax</code>（第 4 課的 <code>D(,I,S)</code>），<code>D</code> 會被 CPU <strong>符號擴展</strong> → <code>32S</code>，要檢查在 ±2 GiB 內。</li>
+<li><strong><code>-mcmodel=kernel</code></strong>：Linux kernel 就用這個模型編（kernel 放在位址空間最上面的 2 GiB，位址的高位全是 1）。<code>return &amp;g</code> 改成 <code>mov $0x0,%rax</code>（32 位元立即值符號擴展成 64 位元）→ <code>32S</code>。以後讀 kernel 的 <code>objdump -dr</code> 會看到大量 <code>32S</code>，原因就在這。</li>
+<li><strong><code>-fPIE</code></strong>：程式每次載入位址不同（<a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html#17--fpie-%E8%B7%9F--fpic-fno-pie-%E5%B7%AE%E5%9C%A8%E5%93%AA%E8%A6%81%E4%B8%8D%E8%A6%81%E6%8F%90%E9%98%B2%E7%AC%A6%E8%99%9F%E6%8F%92%E5%85%A5%E4%BB%A5%E5%8F%8A-pie-%E6%98%AF%E7%82%BA%E4%BA%86-aslr">第 7 課第九節第 17 章</a>），位址不能寫死，全部改成 <code>%rip</code> 相對 → <code>PC32</code>。
+<code>g</code> 是外部變數也照樣直接讀：PIE 的編譯器假設它最後會在執行檔裡（真的在 <code>.so</code> 裡時，靠第五節的 <code>COPY</code> 搬進來）。</li>
+<li><strong><code>-fPIC</code></strong>：<code>.so</code> 裡的全域變數可能被別人的同名符號蓋掉（符號插入，第 7 課第四節），只能經 GOT 拿位址：<code>mov 0x0(%rip),%rax</code> 讀 GOT 那格 → <code>REX_GOTPCRELX</code>（<code>%rax</code> 是 64 位元暫存器，指令有 REX 前綴）。</li>
+<li><strong><code>-Wa,-mrelax-relocations=no</code></strong>：叫 <code>as</code> 不要產生可放鬆的版本，就變回舊的 <code>GOTPCREL</code>。兩者要填的值一樣（G + GOT + A − P），差別在連結器<strong>可以改寫到什麼程度</strong>（下一小節）。</li>
+<li><strong><code>-fno-plt</code></strong>：不經 PLT 跳板，直接 <code>call *0x0(%rip)</code> 從 GOT 讀函式位址再呼叫 → <code>GOTPCRELX</code>（<code>call</code> 沒有 REX 前綴，所以沒有 <code>REX_</code>）。</li>
+<li><strong><code>-mcmodel=large</code></strong>：程式或資料可能超過 2 GiB，32 位元的距離放不下，全部改成 8 byte。非 PIC 用 <code>movabs</code> 放 64 位元絕對位址 → <code>64</code>；PIC 先用 <code>GOTPC64</code> 算出 GOT 開頭、再加 <code>GOT64</code>（那格離 GOT 開頭多遠），函式則用 <code>PLTOFF64</code>（跳板離 GOT 開頭多遠）。</li>
+<li><strong><code>.data</code> 裡的 <code>int *gp = &amp;g</code></strong>：資料裡的指標是完整的 8 byte 位址，不管哪種選項都是 <code>64</code>。</li>
+</ul>
+<h3 id="各選項的實際輸出">各選項的實際輸出</h3>
+<p>上表每一格都來自下面的 <code>objdump -dr --no-show-raw-insn use.o</code>（已刪掉每個函式開頭的 <code>endbr64</code>）。</p>
+<p><code>gcc -O1 -fno-pie -c use.c</code>：</p>
+<pre><code>0000000000000000 &lt;read_g&gt;:
+   4:	mov    0x0(%rip),%eax        # a &lt;read_g+0xa&gt;
+			6: R_X86_64_PC32	g-0x4
+   a:	ret
+
+000000000000000b &lt;addr_g&gt;:
+   f:	mov    $0x0,%eax
+			10: R_X86_64_32	g
+  14:	ret
+
+0000000000000015 &lt;index_arr&gt;:
+  19:	mov    0x0(,%rdi,4),%eax
+			1c: R_X86_64_32S	arr
+  20:	ret
+
+0000000000000021 &lt;call_f&gt;:
+  25:	sub    $0x8,%rsp
+  29:	call   2e &lt;call_f+0xd&gt;
+			2a: R_X86_64_PLT32	f-0x4
+  2e:	add    $0x8,%rsp
+  32:	ret
+</code></pre>
+<p><code>readelf -rW use.o</code> 的 <code>.data</code> 那段（<code>-fPIE</code>／<code>-fPIC</code> 時區段名是 <code>.rela.data.rel</code>，類型一樣）：</p>
+<pre><code>Relocation section '.rela.data' at offset 0x2d8 contains 1 entry:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000000000  0000000400000001 R_X86_64_64            0000000000000000 g + 0
+</code></pre>
+<p><code>gcc -O1 -fno-pie -mcmodel=kernel -c use.c</code>：</p>
+<pre><code>0000000000000000 &lt;read_g&gt;:
+   4:	mov    0x0(%rip),%eax        # a &lt;read_g+0xa&gt;
+			6: R_X86_64_PC32	g-0x4
+   a:	ret
+
+000000000000000b &lt;addr_g&gt;:
+   f:	mov    $0x0,%rax
+			12: R_X86_64_32S	g
+  16:	ret
+
+0000000000000017 &lt;index_arr&gt;:
+  1b:	mov    0x0(,%rdi,4),%eax
+			1e: R_X86_64_32S	arr
+  22:	ret
+</code></pre>
+<p><code>gcc -O1 -fPIE -c use.c</code>：</p>
+<pre><code>0000000000000000 &lt;read_g&gt;:
+   4:	mov    0x0(%rip),%eax        # a &lt;read_g+0xa&gt;
+			6: R_X86_64_PC32	g-0x4
+   a:	ret
+
+000000000000000b &lt;addr_g&gt;:
+   f:	lea    0x0(%rip),%rax        # 16 &lt;addr_g+0xb&gt;
+			12: R_X86_64_PC32	g-0x4
+  16:	ret
+
+0000000000000017 &lt;index_arr&gt;:
+  1b:	lea    0x0(%rip),%rax        # 22 &lt;index_arr+0xb&gt;
+			1e: R_X86_64_PC32	arr-0x4
+  22:	mov    (%rax,%rdi,4),%eax
+  25:	ret
+
+0000000000000026 &lt;call_f&gt;:
+  2a:	sub    $0x8,%rsp
+  2e:	call   33 &lt;call_f+0xd&gt;
+			2f: R_X86_64_PLT32	f-0x4
+  33:	add    $0x8,%rsp
+  37:	ret
+</code></pre>
+<p><code>gcc -O1 -fPIC -c use.c</code>：</p>
+<pre><code>0000000000000000 &lt;read_g&gt;:
+   4:	mov    0x0(%rip),%rax        # b &lt;read_g+0xb&gt;
+			7: R_X86_64_REX_GOTPCRELX	g-0x4
+   b:	mov    (%rax),%eax
+   d:	ret
+
+000000000000000e &lt;addr_g&gt;:
+  12:	mov    0x0(%rip),%rax        # 19 &lt;addr_g+0xb&gt;
+			15: R_X86_64_REX_GOTPCRELX	g-0x4
+  19:	ret
+
+000000000000001a &lt;index_arr&gt;:
+  1e:	mov    0x0(%rip),%rax        # 25 &lt;index_arr+0xb&gt;
+			21: R_X86_64_REX_GOTPCRELX	arr-0x4
+  25:	mov    (%rax,%rdi,4),%eax
+  28:	ret
+
+0000000000000029 &lt;call_f&gt;:
+  2d:	sub    $0x8,%rsp
+  31:	call   36 &lt;call_f+0xd&gt;
+			32: R_X86_64_PLT32	f-0x4
+  36:	add    $0x8,%rsp
+  3a:	ret
+</code></pre>
+<p><code>gcc -O1 -fPIC -Wa,-mrelax-relocations=no -c use.c</code>（只列 <code>read_g</code>，其他兩個函式同樣從 <code>REX_GOTPCRELX</code> 變成 <code>GOTPCREL</code>）：</p>
+<pre><code>0000000000000000 &lt;read_g&gt;:
+   4:	mov    0x0(%rip),%rax        # b &lt;read_g+0xb&gt;
+			7: R_X86_64_GOTPCREL	g-0x4
+   b:	mov    (%rax),%eax
+   d:	ret
+</code></pre>
+<p><code>gcc -O1 -fPIC -fno-plt -c use.c</code>（只列 <code>call_f</code>）：</p>
+<pre><code>0000000000000029 &lt;call_f&gt;:
+  29:	endbr64
+  2d:	sub    $0x8,%rsp
+  31:	call   *0x0(%rip)        # 37 &lt;call_f+0xe&gt;
+			33: R_X86_64_GOTPCRELX	f-0x4
+  37:	add    $0x8,%rsp
+  3b:	ret
+</code></pre>
+<p><code>gcc -O1 -fno-pie -mcmodel=large -c use.c</code>：</p>
+<pre><code>0000000000000000 &lt;read_g&gt;:
+   4:	movabs 0x0,%eax
+			5: R_X86_64_64	g
+   d:	ret
+
+000000000000000e &lt;addr_g&gt;:
+  12:	movabs $0x0,%rax
+			14: R_X86_64_64	g
+  1c:	ret
+
+000000000000001d &lt;index_arr&gt;:
+  21:	movabs $0x0,%rax
+			23: R_X86_64_64	arr
+  2b:	mov    (%rax,%rdi,4),%eax
+  2e:	ret
+
+000000000000002f &lt;call_f&gt;:
+  33:	sub    $0x8,%rsp
+  37:	movabs $0x0,%rax
+			39: R_X86_64_64	f
+  41:	call   *%rax
+  43:	add    $0x8,%rsp
+  47:	ret
+</code></pre>
+<p><code>gcc -O1 -fPIC -mcmodel=large -c use.c</code>（只列 <code>read_g</code> 與 <code>call_f</code>）：</p>
+<pre><code>0000000000000000 &lt;read_g&gt;:
+   4:	lea    -0x7(%rip),%rax        # 4 &lt;read_g+0x4&gt;
+   b:	movabs $0x0,%r11
+			d: R_X86_64_GOTPC64	_GLOBAL_OFFSET_TABLE_+0x9
+  15:	add    %r11,%rax
+  18:	movabs $0x0,%rdx
+			1a: R_X86_64_GOT64	g
+  22:	mov    (%rax,%rdx,1),%rax
+  26:	mov    (%rax),%eax
+  28:	ret
+
+000000000000007a &lt;call_f&gt;:
+  7e:	push   %r15
+  80:	lea    -0x7(%rip),%r15        # 80 &lt;call_f+0x6&gt;
+  87:	movabs $0x0,%r11
+			89: R_X86_64_GOTPC64	_GLOBAL_OFFSET_TABLE_+0x9
+  91:	add    %r11,%r15
+  94:	movabs $0x0,%rax
+			96: R_X86_64_PLTOFF64	f
+  9e:	add    %r15,%rax
+  a1:	call   *%rax
+  a3:	pop    %r15
+  a5:	ret
+</code></pre>
+<p><code>read_g</code> 的 large PIC 版逐行（中文說明）：</p>
+<pre><code class="language-asm"><span class="nf">lea</span><span class="w">    </span><span class="mi">-0</span><span class="no">x7</span><span class="p">(</span><span class="nv">%rip</span><span class="p">),</span><span class="nv">%rax</span><span class="w">          </span><span class="c1"># %rax = 這條 lea 自己的位址（0x4）：下一條 0xb 減 7</span>
+<span class="nf">movabs</span><span class="w"> </span><span class="no">$0x0</span><span class="p">,</span><span class="nv">%r11</span><span class="w">                </span><span class="c1"># %r11 = GOTPC64 填的 GOT − P + A；P = 0xd、A = 9，所以 = GOT − 0x4</span>
+<span class="nf">add</span><span class="w">    </span><span class="nv">%r11</span><span class="p">,</span><span class="nv">%rax</span><span class="w">                </span><span class="c1"># %rax = 0x4 + (GOT − 0x4) = GOT 的開頭</span>
+<span class="nf">movabs</span><span class="w"> </span><span class="no">$0x0</span><span class="p">,</span><span class="nv">%rdx</span><span class="w">                </span><span class="c1"># %rdx = GOT64 填的 G：g 那格離 GOT 開頭多遠</span>
+<span class="nf">mov</span><span class="w">    </span><span class="p">(</span><span class="nv">%rax</span><span class="p">,</span><span class="nv">%rdx</span><span class="p">,</span><span class="mi">1</span><span class="p">),</span><span class="nv">%rax</span><span class="w">       </span><span class="c1"># 讀 GOT 那格 → g 的位址</span>
+<span class="nf">mov</span><span class="w">    </span><span class="p">(</span><span class="nv">%rax</span><span class="p">),</span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># 讀 g 的值</span>
+</code></pre>
+<p><code>GOTPC64</code> 的加數是 <code>+9</code> 而不是 −4：洞在 <code>0xd</code>，用來當基準的位址卻是 <code>lea</code> 那條的 <code>0x4</code>，差 9，所以加 9 才剛好抵掉——跟第三節「A 是落差」是同一個道理。</p>
+<h3 id="連結器的放鬆gotpcrelx-為什麼要多一個-x">連結器的「放鬆」：<code>GOTPCRELX</code> 為什麼要多一個 X</h3>
+<p><code>GOTPCREL</code> 與 <code>GOTPCRELX</code> 填的值一樣，<code>X</code> 是給連結器的許可：「如果最後發現符號就在執行檔裡，你可以把這條讀 GOT 的指令改寫掉」。實測把 <code>-fPIC</code> 的 <code>use.o</code> 連進執行檔：</p>
+<p><code>defs.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/use/defs.c"><code>defs.c</code></a>）與 <code>main.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/use/main.c"><code>main.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* defs.c：定義 use.c 用到的 g、arr、f */</span>
+<span class="kt">int</span><span class="w"> </span><span class="n">g</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span>
+<span class="kt">int</span><span class="w"> </span><span class="n">arr</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="mi">20</span><span class="p">,</span><span class="w"> </span><span class="mi">30</span><span class="p">,</span><span class="w"> </span><span class="mi">40</span><span class="p">};</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">f</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{}</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* main.c：空的 main，只是讓 use.c 和 defs.c 能連成執行檔 */</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code>$ gcc -O1 -fPIC -c use.c &amp;&amp; gcc -O1 -c defs.c main.c &amp;&amp; gcc main.o use.o defs.o -o relax    # use.o 用 -fPIC 編，但連成執行檔
+$ objdump -d --no-show-raw-insn relax | sed -n '/&lt;read_g&gt;:/,/&lt;call_f&gt;:/p' | grep -v endbr    # 看 use.o 那幾個函式連結後的樣子
+0000000000001133 &lt;read_g&gt;:
+    1137:	lea    0x2ef2(%rip),%rax        # 4030 &lt;g&gt;
+    113e:	mov    (%rax),%eax
+    1140:	ret
+
+0000000000001141 &lt;addr_g&gt;:
+    1145:	lea    0x2ee4(%rip),%rax        # 4030 &lt;g&gt;
+    114c:	ret
+
+000000000000114d &lt;index_arr&gt;:
+    1151:	lea    0x2ec8(%rip),%rax        # 4020 &lt;arr&gt;
+    1158:	mov    (%rax,%rdi,4),%eax
+    115b:	ret
+
+000000000000115c &lt;call_f&gt;:
+</code></pre>
+<ul>
+<li><code>.o</code> 裡的 <code>mov 0x0(%rip),%rax</code>（讀 GOT 那格）連結後變成 <code>lea 0x2ef2(%rip),%rax</code>（直接算出 <code>g</code> 的位址）：<code>ld</code> 發現 <code>g</code> 就在執行檔裡、不會被別人蓋掉，GOT 那格多餘，就把 <code>mov</code> 的指令碼改成 <code>lea</code>，GOT 那格也不用做。</li>
+<li><code>mov</code> 改 <code>lea</code> 長度一樣（都是 7 byte），所以不必移動其他指令。要改哪個 byte，連結器得知道指令從哪裡開始、有沒有 REX 前綴——這就是名字裡 <code>REX_</code>、<code>CODE_4_</code> 要告訴它的事。</li>
+</ul>
+<p><strong>那沒有 <code>X</code> 的 <code>GOTPCREL</code> 呢？只能做最保守的那一種。</strong> 實測用 <code>-Wa,-mrelax-relocations=no</code> 編同一份 <code>use.c</code>、一樣連成執行檔，<code>read_g</code> <strong>也</strong>變成 <code>lea 0x2ef2(%rip),%rax</code>：
+<code>ld</code> 2.42 對舊的 <code>GOTPCREL</code> 也會做「<code>mov</code> 讀 GOT → <code>lea</code>」。<code>X</code> 版多允許的是其他更大的改寫，下面兩個實驗看得出差別（都加 <code>-fno-plt</code>，讓 <code>call_f</code> 也經 GOT 呼叫）：</p>
+<pre><code>$ gcc -O1 -fPIC -fno-plt -Wa,-mrelax-relocations=yes -c use.c -o c_yes.o    # 可放鬆版：call 那筆是 GOTPCRELX
+$ gcc -O1 -fPIC -fno-plt -Wa,-mrelax-relocations=no  -c use.c -o c_no.o     # 舊版：call 那筆是 GOTPCREL
+$ gcc main.o c_yes.o defs.o -o c_yes &amp;&amp; objdump -d c_yes | sed -n '/&lt;call_f&gt;:/,/ret/p' | grep call    # 連成 PIE，看 call_f
+000000000000115c &lt;call_f&gt;:
+    1164:	67 e8 05 00 00 00    	addr32 call 116f &lt;f&gt;
+</code></pre>
+<pre><code>$ gcc main.o c_no.o defs.o -o c_no &amp;&amp; objdump -d c_no | sed -n '/&lt;call_f&gt;:/,/ret/p' | grep call    # 同樣連成 PIE，舊版
+000000000000115c &lt;call_f&gt;:
+    1164:	ff 15 76 2e 00 00    	call   *0x2e76(%rip)        # 3fe0 &lt;_GLOBAL_OFFSET_TABLE_+0x28&gt;
+</code></pre>
+<ul>
+<li><code>GOTPCRELX</code>：<code>call *GOT那格</code>（<code>ff 15</code> ＋ 4 byte，共 6 byte）被改成直接 <code>call f</code>（<code>e8</code> ＋ 4 byte 只有 5 byte，前面補一個沒作用的 <code>67</code> 前綴 <code>addr32</code> 湊回 6 byte）。</li>
+<li><code>GOTPCREL</code>：照舊從 GOT 讀位址再呼叫，多一次記憶體讀取，GOT 那格也得留著。</li>
+</ul>
+<pre><code>$ gcc -no-pie main.o c_yes.o defs.o -o n_yes &amp;&amp; objdump -d --no-show-raw-insn n_yes | sed -n '/&lt;read_g&gt;:/,/&lt;index_arr&gt;/p' | grep -E 'mov|lea'    # 連成非 PIE，可放鬆版
+  401114:	mov    $0x404030,%rax
+  40111b:	mov    (%rax),%eax
+  401122:	mov    $0x404030,%rax
+</code></pre>
+<pre><code>$ gcc -no-pie main.o c_no.o defs.o -o n_no &amp;&amp; objdump -d --no-show-raw-insn n_no | sed -n '/&lt;read_g&gt;:/,/&lt;index_arr&gt;/p' | grep -E 'mov|lea'    # 連成非 PIE，舊版
+  401114:	lea    0x2f15(%rip),%rax        # 404030 &lt;g&gt;
+  40111b:	mov    (%rax),%eax
+  401122:	lea    0x2f07(%rip),%rax        # 404030 &lt;g&gt;
+</code></pre>
+<ul>
+<li>非 PIE 的位址固定，<code>REX_GOTPCRELX</code> 的 <code>mov</code> 被改成把位址當<strong>立即值</strong>（<code>mov $0x404030,%rax</code>，等於把洞換成 <code>32S</code>）；舊的 <code>GOTPCREL</code> 只到 <code>lea</code> 為止。</li>
+<li>結論：<strong><code>X</code> 是組譯器的保證「這條指令就是規格列出的那幾種格式，你可以放心改寫」</strong>。舊的 <code>GOTPCREL</code> 沒有這個保證（可能是手寫組語的怪寫法），連結器只敢做最安全的 <code>mov → lea</code>。</li>
+</ul>
+<hr />
+<h2 id="五動態重定位ldso-載入時才填的-6-種">五、動態重定位：<code>ld.so</code> 載入時才填的 6 種</h2>
+<p>前面的類型都在 <code>.o</code> 裡，由 <code>ld</code> 連結時填完。執行檔與 <code>.so</code> 裡還有一批洞要等<strong>執行時</strong>位址才知道，記在 <code>.rela.dyn</code>、<code>.rela.plt</code>，由 <code>ld.so</code> 載入時填（<a href="hello.c%E6%80%8E%E9%BA%BC%E8%AE%8A%E6%88%90%E8%83%BD%E8%B7%91%E7%9A%84%E7%A8%8B%E5%BC%8F-%E7%B7%A8%E8%AD%AF%E7%9A%84%E5%9B%9B%E5%80%8B%E9%9A%8E%E6%AE%B5.html#%E4%BA%94%E9%80%A3%E7%B5%90%E6%8A%8A%E6%B4%9E%E6%8E%A5%E4%B8%8A%E4%BD%86-puts-%E9%82%84%E6%98%AF%E6%B2%92%E6%8E%A5%E5%AE%8C">第 1 課第五節</a>）。</p>
+<h3 id="實驗libdynso-與-app">實驗：<code>libdyn.so</code> 與 <code>app</code></h3>
+<p><code>lib.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/dyn/lib.c"><code>lib.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* lib.c：做成 libdyn.so，看動態重定位（ld.so 載入時才填的洞） */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="n">shared_var</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span><span class="p">;</span><span class="w">                 </span><span class="cm">/* 給主程式用的變數 */</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">local_var</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">           </span><span class="cm">/* 只有這個檔案看得到 */</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="o">*</span><span class="n">p_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">&amp;</span><span class="n">local_var</span><span class="p">;</span><span class="w">          </span><span class="cm">/* 存「自己檔案裡」的位址 */</span>
+<span class="kt">int</span><span class="w"> </span><span class="o">*</span><span class="n">p_shared</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">&amp;</span><span class="n">shared_var</span><span class="p">;</span><span class="w">        </span><span class="cm">/* 存「可能被別人蓋掉」的符號的位址 */</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">read_shared</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">shared_var</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="cm">/* 經 GOT 讀 */</span>
+
+<span class="kt">void</span><span class="w"> </span><span class="nf">hello</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">puts</span><span class="p">(</span><span class="s">&quot;hello from lib&quot;</span><span class="p">);</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="cm">/* 呼叫 libc 的 puts */</span>
+</code></pre>
+<p><code>app.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/dyn/app.c"><code>app.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* app.c：用 libdyn.so 的變數和函式，用 -fno-pie 編，看 COPY 與 JUMP_SLOT */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">extern</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">shared_var</span><span class="p">;</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">hello</span><span class="p">(</span><span class="kt">void</span><span class="p">);</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">hello</span><span class="p">();</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">shared_var</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><strong>① <code>libdyn.so</code> 的動態重定位</strong></p>
+<pre><code>$ gcc -O1 -fPIC -shared lib.c -o libdyn.so &amp;&amp; readelf -rW libdyn.so    # 做 .so 並列出它的重定位
+Relocation section '.rela.dyn' at offset 0x508 contains 10 entries:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000003df0  0000000000000008 R_X86_64_RELATIVE                         1110
+0000000000003df8  0000000000000008 R_X86_64_RELATIVE                         10d0
+0000000000004008  0000000000000008 R_X86_64_RELATIVE                         4008
+0000000000004020  0000000000000008 R_X86_64_RELATIVE                         4010
+0000000000003fc0  0000000100000006 R_X86_64_GLOB_DAT      0000000000000000 _ITM_deregisterTMCloneTable + 0
+0000000000003fc8  0000000300000006 R_X86_64_GLOB_DAT      0000000000000000 __gmon_start__ + 0
+0000000000003fd0  0000000900000006 R_X86_64_GLOB_DAT      0000000000004014 shared_var + 0
+0000000000004018  0000000900000001 R_X86_64_64            0000000000004014 shared_var + 0
+0000000000003fd8  0000000400000006 R_X86_64_GLOB_DAT      0000000000000000 _ITM_registerTMCloneTable + 0
+0000000000003fe0  0000000500000006 R_X86_64_GLOB_DAT      0000000000000000 __cxa_finalize@GLIBC_2.2.5 + 0
+
+Relocation section '.rela.plt' at offset 0x5f8 contains 1 entry:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000004000  0000000200000007 R_X86_64_JUMP_SLOT     0000000000000000 puts@GLIBC_2.2.5 + 0
+</code></pre>
+<p>這些 <code>Offset</code> 對到什麼，用 <code>nm</code> 與 <code>readelf -S</code> 查：</p>
+<pre><code>$ nm libdyn.so | grep -E 'local_var|shared_var|p_local|p_shared|__dso_handle|frame_dummy|do_global'    # 查洞與加數各是誰
+00000000000010d0 t __do_global_dtors_aux
+0000000000003df8 d __do_global_dtors_aux_fini_array_entry
+0000000000004008 d __dso_handle
+0000000000001110 t frame_dummy
+0000000000003df0 d __frame_dummy_init_array_entry
+0000000000004010 d local_var
+0000000000004020 D p_local
+0000000000004018 D p_shared
+0000000000004014 D shared_var
+</code></pre>
+<pre><code>$ readelf -SW libdyn.so | grep -E 'init_array|fini_array|\.got|\.data '    # 查 GOT 在哪
+  [12] .plt.got          PROGBITS        0000000000001040 001040 000010 10  AX  0   0 16
+  [19] .init_array       INIT_ARRAY      0000000000003df0 002df0 000008 08  WA  0   0  8
+  [20] .fini_array       FINI_ARRAY      0000000000003df8 002df8 000008 08  WA  0   0  8
+  [22] .got              PROGBITS        0000000000003fc0 002fc0 000028 08  WA  0   0  8
+  [23] .got.plt          PROGBITS        0000000000003fe8 002fe8 000020 08  WA  0   0  8
+  [24] .data             PROGBITS        0000000000004008 003008 000020 00  WA  0   0  8
+</code></pre>
+<pre><code>$ objdump -d --no-show-raw-insn libdyn.so | sed -n '/&lt;read_shared&gt;:/,/ret/p'    # read_shared 讀的是哪一格
+0000000000001119 &lt;read_shared&gt;:
+    1119:	endbr64
+    111d:	mov    0x2eac(%rip),%rax        # 3fd0 &lt;shared_var@@Base-0x44&gt;
+    1124:	mov    (%rax),%eax
+    1126:	ret
+</code></pre>
+<p>逐種解釋：</p>
+<ul>
+<li><strong><code>R_X86_64_RELATIVE</code>（B + A）</strong>：第 4 行 <code>0x4020</code> 是 <code>p_local</code>，加數 <code>0x4010</code> 是 <code>local_var</code> 在檔案裡的位址。<code>local_var</code> 是 <code>static</code>，不可能被別人蓋掉，所以 <code>ld</code> 已經知道答案「<code>.so</code> 開頭 ＋ <code>0x4010</code>」，只差 <code>.so</code> 載入到哪（B）。<code>ld.so</code> 只要做一次加法，<strong>不用查符號表</strong>，是最便宜的動態重定位。前 3 行也是同一種：<code>0x3df0</code>／<code>0x3df8</code> 是 <code>.init_array</code>／<code>.fini_array</code> 裡指向 <code>frame_dummy</code>（<code>0x1110</code>）、<code>__do_global_dtors_aux</code>（<code>0x10d0</code>）的指標，<code>0x4008</code> 是 <code>__dso_handle</code> 指向自己。</li>
+<li><strong><code>R_X86_64_64</code>（S + A）</strong>：<code>0x4018</code> 是 <code>p_shared</code>。<code>shared_var</code> 是全域符號，執行時可能被主程式的同名符號蓋掉（第 7 課的符號插入），
+<code>ld.so</code> 得<strong>照名字查</strong>最後是誰的 <code>shared_var</code>，所以不能用 <code>RELATIVE</code>，要用帶符號的 <code>64</code>。</li>
+<li><strong><code>R_X86_64_GLOB_DAT</code>（S）</strong>：<code>0x3fd0</code> 落在 <code>.got</code>（<code>0x3fc0</code> 起），就是 <code>read_shared</code> 讀的那格（<code>mov 0x2eac(%rip)</code> → <code># 3fd0</code>）。
+<code>ld.so</code> 照名字查到 <code>shared_var</code> 的位址，填進 GOT 那格（<a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html#1-0x2ec8-%E5%92%8C-0x3fd0-%E5%90%84%E6%98%AF%E4%BB%80%E9%BA%BCmov-0x2ec8riprax-%E7%9A%84%E5%85%A9%E5%80%8B%E6%95%B8%E5%AD%97">第 7 課第九節第 1 章</a>）。它跟 <code>64</code> 填的值一樣，差在用途：<code>GLOB_DAT</code> 專門填 GOT，<code>64</code> 是一般資料裡的指標。</li>
+<li><strong><code>R_X86_64_JUMP_SLOT</code>（S）</strong>：在 <code>.rela.plt</code>，<code>0x4000</code> 落在 <code>.got.plt</code>。是 PLT 跳板用的格子，可以<strong>延遲綁定</strong>——第一次呼叫 <code>puts</code> 才去查（<a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html#4-plt-%E5%AD%98%E5%87%BD%E5%BC%8F%E4%BD%8D%E5%9D%80got-%E5%AD%98%E8%AE%8A%E6%95%B8%E4%BD%8D%E5%9D%80%E5%97%8Eplt-%E6%98%AF%E8%B7%B3%E6%9D%BF%E4%BB%A5%E5%8F%8A%E5%BB%B6%E9%81%B2%E7%B6%81%E5%AE%9A">第 7 課第九節第 4 章</a>）。
+<code>GLOB_DAT</code> 一定在載入時就填好。</li>
+</ul>
+<p><strong>② <code>app</code>（非 PIE）的動態重定位</strong></p>
+<pre><code>$ gcc -O1 -fno-pie -no-pie app.c -L. -ldyn -Wl,-rpath,. -o app &amp;&amp; ./app &amp;&amp; readelf -rW app    # 連 libdyn.so、執行、列重定位
+hello from lib
+7
+
+Relocation section '.rela.dyn' at offset 0x518 contains 3 entries:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000403fd8  0000000100000006 R_X86_64_GLOB_DAT      0000000000000000 __libc_start_main@GLIBC_2.34 + 0
+0000000000403fe0  0000000300000006 R_X86_64_GLOB_DAT      0000000000000000 __gmon_start__ + 0
+0000000000404020  0000000500000005 R_X86_64_COPY          0000000000404020 shared_var + 0
+
+Relocation section '.rela.plt' at offset 0x560 contains 2 entries:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000404000  0000000200000007 R_X86_64_JUMP_SLOT     0000000000000000 hello + 0
+0000000000404008  0000000400000007 R_X86_64_JUMP_SLOT     0000000000000000 __printf_chk@GLIBC_2.3.4 + 0
+</code></pre>
+<pre><code>$ objdump -d --no-show-raw-insn app | sed -n '/&lt;main&gt;:/,/ret/p'    # main 怎麼讀 shared_var
+0000000000401156 &lt;main&gt;:
+  401156:	endbr64
+  40115a:	sub    $0x8,%rsp
+  40115e:	call   401050 &lt;hello@plt&gt;
+  401163:	mov    0x2eb7(%rip),%edx        # 404020 &lt;shared_var@@Base&gt;
+  401169:	mov    $0x402004,%esi
+  40116e:	mov    $0x2,%edi
+  401173:	mov    $0x0,%eax
+  401178:	call   401060 &lt;__printf_chk@plt&gt;
+  40117d:	mov    $0x0,%eax
+  401182:	add    $0x8,%rsp
+  401186:	ret
+</code></pre>
+<ul>
+<li><strong><code>R_X86_64_COPY</code></strong>：<code>app.o</code> 讀 <code>shared_var</code> 用的是第三節那種 <code>PC32</code>（<code>objdump -dr app.o</code> 顯示 <code>f: R_X86_64_PC32 shared_var-0x4</code>），假設它就在執行檔裡、距離固定。可是 <code>shared_var</code> 其實在 <code>libdyn.so</code>。<code>ld</code> 的解法：在執行檔的 <code>.bss</code> 留一份空位（<code>0x404020</code>），記一筆 <code>COPY</code>，叫 <code>ld.so</code> 載入時<strong>把 <code>.so</code> 裡的初值（7）複製過來</strong>；之後連 <code>.so</code> 自己的 <code>GLOB_DAT</code> 也會指向執行檔這一份。<code>main</code> 的 <code>mov 0x2eb7(%rip)</code> 讀的就是 <code># 404020</code>（<a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html#3-%E4%B8%BB%E7%A8%8B%E5%BC%8F%E5%8F%AA%E5%AF%AB-extern-int-counter%E8%AE%8A%E6%95%B8%E6%94%BE%E9%80%B2%E5%9F%B7%E8%A1%8C%E6%AA%94%E8%A4%87%E8%A3%BD%E9%87%8D%E5%AE%9A%E4%BD%8D">第 7 課第九節第 3 章</a>）。
+<code>COPY</code> 只會出現在執行檔裡；Ubuntu 預設的 PIE 也一樣（本機 <code>gcc -O1 app.c ...</code> 連出來的 <code>app_pie</code> 同樣有 <code>R_X86_64_COPY shared_var</code>）。</li>
+<li>執行檔自己用的 libc 函式（<code>__libc_start_main</code>）同樣用 <code>GLOB_DAT</code>、<code>JUMP_SLOT</code>。</li>
+</ul>
+<h3 id="實驗irelative載入時呼叫一個函式來決定位址">實驗：<code>IRELATIVE</code>——載入時呼叫一個函式來決定位址</h3>
+<p>GNU 間接函式（ifunc，indirect function）：同一個函式名字有好幾個版本，<strong>載入時</strong>才依 CPU 選一個（glibc 的 <code>memcpy</code>、<code>strlen</code> 就這樣挑 AVX2／SSE 版）。</p>
+<p><code>ifunc.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/ifunc/ifunc.c"><code>ifunc.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* ifunc.c：GNU ifunc，執行時才決定 fast() 用哪個版本，看 R_X86_64_IRELATIVE */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">fast_v1</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">fast_v2</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+
+<span class="cm">/* 解析函式（resolver）：ld.so 載入時呼叫它，回傳值就是 fast 的位址 */</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">resolve_fast</span><span class="p">(</span><span class="kt">void</span><span class="p">))(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">fast_v2</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="n">fast</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="n">__attribute__</span><span class="p">((</span><span class="n">ifunc</span><span class="p">(</span><span class="s">&quot;resolve_fast&quot;</span><span class="p">)));</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;fast() = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">());</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code>$ gcc -O1 ifunc.c -o ifunc &amp;&amp; ./ifunc &amp;&amp; readelf -rW ifunc | grep -B2 -A1 IREL    # 編、執行、找 IRELATIVE
+fast() = 2
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000003fd0  0000000400000007 R_X86_64_JUMP_SLOT     0000000000000000 __printf_chk@GLIBC_2.3.4 + 0
+0000000000003fc8  0000000000000025 R_X86_64_IRELATIVE                        1173
+</code></pre>
+<pre><code>$ nm ifunc | grep -E 'fast|resolve'    # 加數 0x1173 是誰
+0000000000001173 i fast
+0000000000001169 t fast_v2
+0000000000001173 t resolve_fast
+</code></pre>
+<ul>
+<li>第 2 行輸出的 <code>R_X86_64_IRELATIVE</code>（類型 <code>0x25</code> ＝ 37）沒有符號，加數 <code>0x1173</code> 是 <code>resolve_fast</code>（<code>nm</code> 的 <code>i</code> 表示 ifunc 符號）。</li>
+<li><code>ld.so</code> 算出 B + A（<code>resolve_fast</code> 的真正位址），<strong>呼叫它</strong>，把回傳值（<code>fast_v2</code> 的位址）填進 <code>0x3fc8</code>。公式寫成 indirect(B + A)。</li>
+<li><code>fast_v1</code> 沒被用到，<code>-O1</code> 直接把它刪了，所以 <code>nm</code> 沒有它。</li>
+<li><code>gcc -static</code> 的執行檔沒有 <code>ld.so</code>，同樣的工作由啟動碼做：本機 <code>gcc -O1 -static ifunc.c</code> 的 <code>.rela.plt</code> 有 23 筆 <code>IRELATIVE</code>（大多是 glibc 的字串函式）。</li>
+</ul>
+<hr />
+<h2 id="六tls執行緒區域變數的-13-種第-④-站的內容先知道有就好">六、TLS（執行緒區域變數）的 13 種：第 ④ 站的內容，先知道有就好</h2>
+<blockquote>
+<p><strong>範圍提醒</strong>：執行緒是<a href="../learning/Linux%E8%88%87%E7%B3%BB%E7%B5%B1%E7%A8%8B%E5%BC%8F%E7%9A%84%E7%B3%BB%E7%B5%B1%E5%8C%96%E5%AD%B8%E7%BF%92%E8%B7%AF%E7%B7%9A.html#%E4%BA%8C%E4%B8%BB%E7%B7%9A%E5%85%AD%E7%AB%99">第 ④ 站</a>的內容，這一節只為了讓總表完整，現在看不懂沒關係，<strong>不在目前的作業或測驗範圍內</strong>。</p>
+</blockquote>
+<p><code>__thread</code>（C11 寫 <code>_Thread_local</code>）宣告的變數，<strong>每個執行緒各有一份</strong>。CPU 用 <code>%fs</code> 暫存器指向「目前這個執行緒的區塊」（執行緒指標，TP，thread pointer），變數的位址是「TP ＋ 偏移」。偏移怎麼求，依「變數在哪、程式碼在哪」分成四種<strong>存取模型（access model）</strong>，每種用不同的重定位：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>什麼時候用</th>
+<th>指令長怎樣</th>
+<th>重定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local Exec（LE，本地執行）</td>
+<td>執行檔存取<strong>自己</strong>定義的 TLS 變數：偏移連結時就定了</td>
+<td><code>mov %fs:偏移,%eax</code></td>
+<td><code>TPOFF32</code></td>
+</tr>
+<tr>
+<td>Initial Exec（IE，初始執行）</td>
+<td>執行檔存取<strong>載入時就存在</strong>的 <code>.so</code> 的 TLS 變數：偏移載入時才定，放在 GOT</td>
+<td>讀 GOT 那格，再 <code>%fs:(%rax)</code></td>
+<td><code>GOTTPOFF</code>（＋動態的 <code>TPOFF64</code>）</td>
+</tr>
+<tr>
+<td>General Dynamic（GD，一般動態）</td>
+<td><code>.so</code> 存取任何 TLS 變數（可能是 <code>dlopen</code> 後才載入的模組）：呼叫 <code>__tls_get_addr</code></td>
+<td><code>lea</code> ＋ <code>call __tls_get_addr</code></td>
+<td><code>TLSGD</code>（＋動態的 <code>DTPMOD64</code>、<code>DTPOFF64</code>）</td>
+</tr>
+<tr>
+<td>Local Dynamic（LD，本地動態）</td>
+<td><code>.so</code> 存取<strong>自己</strong>的 <code>static</code> TLS 變數：模組的區塊開頭查一次，之後加固定偏移</td>
+<td>一次 <code>call</code>，之後 <code>0x0(%rax)</code></td>
+<td><code>TLSLD</code> ＋ <code>DTPOFF32</code></td>
+</tr>
+<tr>
+<td>TLS 描述子（TLSDESC，<code>-mtls-dialect=gnu2</code>）</td>
+<td>GD／LD 的改良版：用一個「描述子」代替 <code>__tls_get_addr</code>，快路徑不用真的呼叫函式</td>
+<td><code>lea</code> ＋ <code>call *(%rax)</code></td>
+<td><code>GOTPC32_TLSDESC</code> ＋ <code>TLSDESC_CALL</code>（＋動態的 <code>TLSDESC</code>）</td>
+</tr>
+</tbody>
+</table>
+<p><code>tls.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/tls/tls.c"><code>tls.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* tls.c：執行緒區域變數（__thread），看 TLS 存取模型各用哪種重定位 */</span>
+<span class="n">__thread</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">mine</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">          </span><span class="cm">/* 這個檔案定義、別人也看得到的 TLS 變數 */</span>
+<span class="k">static</span><span class="w"> </span><span class="n">__thread</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">hidden</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span><span class="w"> </span><span class="cm">/* 只有這個檔案看得到的 TLS 變數 */</span>
+<span class="k">extern</span><span class="w"> </span><span class="n">__thread</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">theirs</span><span class="p">;</span><span class="w">     </span><span class="cm">/* 別的檔案（或 .so）定義的 TLS 變數 */</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">get_mine</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">mine</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">bump_hidden</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="o">++</span><span class="n">hidden</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">   </span><span class="cm">/* 有寫入，編譯器才不會把它當常數 */</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">get_theirs</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">theirs</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+</code></pre>
+<p><strong>① <code>-fno-pie</code>（<code>-fPIE</code> 結果相同）：LE 與 IE</strong></p>
+<pre><code>$ gcc -O1 -fno-pie -c tls.c &amp;&amp; objdump -dr --no-show-raw-insn tls.o | grep -v endbr    # 執行檔的寫法
+0000000000000000 &lt;get_mine&gt;:
+   4:	mov    %fs:0x0,%eax
+			8: R_X86_64_TPOFF32	mine
+   c:	ret
+
+000000000000000d &lt;bump_hidden&gt;:
+  11:	mov    %fs:0x0,%eax
+			15: R_X86_64_TPOFF32	hidden
+  19:	add    $0x1,%eax
+  1c:	mov    %eax,%fs:0x0
+			20: R_X86_64_TPOFF32	hidden
+  24:	ret
+
+0000000000000025 &lt;get_theirs&gt;:
+  29:	mov    0x0(%rip),%rax        # 30 &lt;get_theirs+0xb&gt;
+			2c: R_X86_64_GOTTPOFF	theirs-0x4
+  30:	mov    %fs:(%rax),%eax
+  33:	ret
+</code></pre>
+<ul>
+<li><code>mine</code>、<code>hidden</code> 在本檔：直接 <code>%fs:偏移</code> → <code>TPOFF32</code>（填「變數相對於 TP 的偏移」，x86-64 上是負數）。</li>
+<li><code>theirs</code> 不知道在哪：從 GOT 那格讀偏移（<code>GOTTPOFF</code>，<code>%rip</code> 相對，加數 −4，跟 <code>PC32</code> 同樣的道理），再 <code>%fs:(%rax)</code>。</li>
+</ul>
+<p><strong>② <code>-fPIC</code>：GD 與 LD</strong></p>
+<pre><code>$ gcc -O1 -fPIC -c tls.c &amp;&amp; objdump -dr --no-show-raw-insn tls.o | grep -v endbr    # .so 的寫法
+0000000000000000 &lt;get_mine&gt;:
+   4:	sub    $0x8,%rsp
+   8:	data16 lea 0x0(%rip),%rdi        # 10 &lt;get_mine+0x10&gt;
+			c: R_X86_64_TLSGD	mine-0x4
+  10:	data16 data16 rex.W call 18 &lt;get_mine+0x18&gt;
+			14: R_X86_64_PLT32	__tls_get_addr-0x4
+  18:	mov    (%rax),%eax
+  1a:	add    $0x8,%rsp
+  1e:	ret
+
+000000000000001f &lt;bump_hidden&gt;:
+  23:	push   %rbp
+  24:	push   %rbx
+  25:	sub    $0x8,%rsp
+  29:	lea    0x0(%rip),%rdi        # 30 &lt;bump_hidden+0x11&gt;
+			2c: R_X86_64_TLSLD	hidden-0x4
+  30:	call   35 &lt;bump_hidden+0x16&gt;
+			31: R_X86_64_PLT32	__tls_get_addr-0x4
+  35:	mov    %rax,%rbp
+  38:	mov    0x0(%rax),%eax
+			3a: R_X86_64_DTPOFF32	hidden
+  3e:	lea    0x1(%rax),%ebx
+  41:	mov    %ebx,0x0(%rbp)
+			43: R_X86_64_DTPOFF32	hidden
+  47:	mov    %ebx,%eax
+  49:	add    $0x8,%rsp
+  4d:	pop    %rbx
+  4e:	pop    %rbp
+  4f:	ret
+
+0000000000000050 &lt;get_theirs&gt;:
+  54:	sub    $0x8,%rsp
+  58:	data16 lea 0x0(%rip),%rdi        # 60 &lt;get_theirs+0x10&gt;
+			5c: R_X86_64_TLSGD	theirs-0x4
+  60:	data16 data16 rex.W call 68 &lt;get_theirs+0x18&gt;
+			64: R_X86_64_PLT32	__tls_get_addr-0x4
+  68:	mov    (%rax),%eax
+  6a:	add    $0x8,%rsp
+  6e:	ret
+</code></pre>
+<ul>
+<li><code>mine</code>、<code>theirs</code>：<code>lea</code> 算出 GOT 裡一對格子（模組編號、偏移）的位址當參數，<code>call __tls_get_addr</code> 拿到變數位址 → <code>TLSGD</code>。
+<code>data16</code>、<code>rex.W</code> 是故意塞的無用前綴，讓這段剛好是固定長度，連結器之後可以把整段改寫成較快的模型（放鬆）。</li>
+<li><code>hidden</code> 是 <code>static</code>：先 <code>TLSLD</code> 求「這個模組的 TLS 區塊開頭」，再用 <code>DTPOFF32</code>（變數在區塊裡的偏移）存取。同一個函式碰好幾個 <code>static</code> TLS 變數時，只要呼叫一次。</li>
+</ul>
+<p><strong>③ <code>-fPIC -mtls-dialect=gnu2</code>：TLS 描述子</strong></p>
+<pre><code>$ gcc -O1 -fPIC -mtls-dialect=gnu2 -c tls.c &amp;&amp; objdump -dr --no-show-raw-insn tls.o | sed -n '/&lt;get_mine&gt;/,/ret/p' | grep -v endbr    # 只看 get_mine
+0000000000000000 &lt;get_mine&gt;:
+   4:	sub    $0x8,%rsp
+   8:	lea    0x0(%rip),%rax        # f &lt;get_mine+0xf&gt;
+			b: R_X86_64_GOTPC32_TLSDESC	mine-0x4
+   f:	call   *(%rax)
+			f: R_X86_64_TLSDESC_CALL	mine
+  11:	mov    %fs:(%rax),%eax
+  14:	add    $0x8,%rsp
+  18:	ret
+</code></pre>
+<ul>
+<li><code>GOTPC32_TLSDESC</code>：到 GOT 裡那個描述子（兩格：一個函式、一個參數）的 <code>%rip</code> 相對距離。</li>
+<li><code>TLSDESC_CALL</code>：<strong>不填任何東西</strong>，只是個標記，告訴連結器「這條 <code>call</code> 屬於上面那個描述子」，放鬆時可以一起改寫。</li>
+<li><code>bump_hidden</code>、<code>get_theirs</code> 也是同樣兩種（這個寫法下 <code>static</code> 的 <code>hidden</code> 也走描述子）。</li>
+</ul>
+<p><strong>④ 動態的 TLS 重定位</strong></p>
+<p><code>theirs.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/tls/theirs.c"><code>theirs.c</code></a>）與 <code>tlsmain.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/tls/tlsmain.c"><code>tlsmain.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* theirs.c：定義 theirs，跟 tls.c 一起做成 .so */</span>
+<span class="n">__thread</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">theirs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* tlsmain.c：主程式讀 .so 裡的 TLS 變數 mine */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">extern</span><span class="w"> </span><span class="n">__thread</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">mine</span><span class="p">;</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">get_theirs</span><span class="p">(</span><span class="kt">void</span><span class="p">);</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">mine</span><span class="p">,</span><span class="w"> </span><span class="n">get_theirs</span><span class="p">());</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code>$ gcc -O1 -fPIC -shared tls.c theirs.c -o libtls.so &amp;&amp; readelf -rW libtls.so | grep -E 'TPOFF|DTP|TLS'    # GD／LD 的 .so
+0000000000003f98  0000000000000010 R_X86_64_DTPMOD64                         0
+0000000000003fb8  0000000a00000010 R_X86_64_DTPMOD64      0000000000000008 theirs + 0
+0000000000003fc0  0000000a00000011 R_X86_64_DTPOFF64      0000000000000008 theirs + 0
+0000000000003fd0  0000000700000010 R_X86_64_DTPMOD64      0000000000000004 mine + 0
+0000000000003fd8  0000000700000011 R_X86_64_DTPOFF64      0000000000000004 mine + 0
+</code></pre>
+<ul>
+<li>每個 GD 變數在 GOT 佔一對格子：<code>DTPMOD64</code>（這個變數屬於第幾個模組，<code>ld.so</code> 載入時編號）＋<code>DTPOFF64</code>（在那個模組的 TLS 區塊裡的偏移）。</li>
+<li>第 1 行沒有符號的 <code>DTPMOD64</code> 是 LD 用的（<code>hidden</code> 只需要「本模組的編號」）。</li>
+</ul>
+<pre><code>$ gcc -O1 -fPIC -mtls-dialect=gnu2 -shared tls.c theirs.c -o libtls2.so &amp;&amp; readelf -rW libtls2.so | grep -E 'TPOFF|DTP|TLS'    # 描述子版的 .so
+0000000000004020  0000000600000024 R_X86_64_TLSDESC       0000000000000004 mine + 0
+0000000000004000  0000000000000024 R_X86_64_TLSDESC                          0
+0000000000004010  0000000900000024 R_X86_64_TLSDESC       0000000000000008 theirs + 0
+</code></pre>
+<ul>
+<li><code>TLSDESC</code> 一筆填兩格（16 byte）：<code>ld.so</code> 決定用哪個解析函式、參數是什麼。</li>
+</ul>
+<pre><code>$ gcc -O1 tlsmain.c -L. -ltls -Wl,-rpath,. -o tlsmain &amp;&amp; ./tlsmain &amp;&amp; readelf -rW tlsmain | grep -E 'TPOFF|DTP|TLS'    # 執行檔用 IE 讀 .so 的 mine
+1 3
+0000000000003fe0  0000000300000012 R_X86_64_TPOFF64       0000000000000000 mine + 0
+</code></pre>
+<ul>
+<li>執行檔用 IE 模型讀 <code>mine</code>：<code>ld.so</code> 載入時算出 <code>mine</code> 相對於 TP 的偏移，填進 GOT 那格 → <code>TPOFF64</code>。</li>
+</ul>
+<p><strong>⑤ 連結器的 TLS 放鬆</strong></p>
+<p><code>allmain.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/tls/allmain.c"><code>allmain.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* allmain.c：把 tls.c、theirs.c 全部連進同一個執行檔，看連結器把 TLS 存取「放鬆」 */</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">get_mine</span><span class="p">(</span><span class="kt">void</span><span class="p">);</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">bump_hidden</span><span class="p">(</span><span class="kt">void</span><span class="p">);</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">get_theirs</span><span class="p">(</span><span class="kt">void</span><span class="p">);</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">get_mine</span><span class="p">()</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">bump_hidden</span><span class="p">()</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">get_theirs</span><span class="p">();</span><span class="w">   </span><span class="cm">/* 1 + 3 + 3 = 7 */</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code>$ gcc -O1 -fPIE -c tls.c &amp;&amp; gcc -O1 -c theirs.c allmain.c &amp;&amp; gcc allmain.o tls.o theirs.o -o allexe; ./allexe; echo &quot;exit=$?&quot;    # 全部連進執行檔
+exit=7
+</code></pre>
+<pre><code>$ objdump -d --no-show-raw-insn allexe | sed -n '/&lt;get_theirs&gt;:/,/ret/p'    # .o 裡是 GOTTPOFF，連結後呢
+000000000000116a &lt;get_theirs&gt;:
+    116a:	endbr64
+    116e:	mov    $0xfffffffffffffffc,%rax
+    1175:	mov    %fs:(%rax),%eax
+    1178:	ret
+</code></pre>
+<ul>
+<li><code>tls.o</code> 的 <code>get_theirs</code> 原本是「從 GOT 讀偏移」（<code>GOTTPOFF</code>，IE）。連結時 <code>ld</code> 發現 <code>theirs</code> 就在這個執行檔裡，偏移已知（−4），就把 <code>mov 0x0(%rip),%rax</code> 改寫成 <code>mov $0xfffffffffffffffc,%rax</code>（IE → LE），GOT 那格也不要了；<code>readelf -rW allexe</code> 裡一筆 TLS 重定位都沒有。</li>
+</ul>
+<hr />
+<h2 id="七手寫組合語言才看得到的類型">七、手寫組合語言才看得到的類型</h2>
+<p>剩下幾種，C 編譯器平常不產生，要用組合語言的<strong>運算子</strong>（<code>@SIZE</code>、<code>@GOT</code>…）或<strong>指示詞</strong>（<code>.byte</code>、<code>.word</code>、<code>.reloc</code>）才做得出來。</p>
+<p><code>odd.S</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/asm/odd.S"><code>odd.S</code></a>；<code>.S</code> 大寫表示先經 C 前處理器，所以可以用 <code>/* */</code> 註解）：</p>
+<pre><code class="language-asm"><span class="cm">/* odd.S：C 編譯器平常不會產生、要手寫組合語言才看得到的重定位類型 */</span>
+<span class="w">	</span><span class="na">.data</span>
+<span class="w">	</span><span class="na">.globl</span><span class="w">	</span><span class="no">ext_sym</span><span class="w">            </span><span class="cm">/* 不在這個檔案定義，當成外部符號 */</span>
+<span class="nl">small:</span><span class="w">	</span><span class="na">.byte</span><span class="w">	</span><span class="no">ext_sym</span><span class="w">            </span><span class="cm">/* R_X86_64_8：填 1 byte 的絕對位址 */</span>
+<span class="w">	</span><span class="na">.byte</span><span class="w">	</span><span class="no">ext_sym</span><span class="w"> </span><span class="p">-</span><span class="w"> </span><span class="p">.</span><span class="w">        </span><span class="cm">/* R_X86_64_PC8：1 byte 的相對距離 */</span>
+<span class="w">	</span><span class="na">.word</span><span class="w">	</span><span class="no">ext_sym</span><span class="w">            </span><span class="cm">/* R_X86_64_16 */</span>
+<span class="w">	</span><span class="na">.word</span><span class="w">	</span><span class="no">ext_sym</span><span class="w"> </span><span class="p">-</span><span class="w"> </span><span class="p">.</span><span class="w">        </span><span class="cm">/* R_X86_64_PC16 */</span>
+<span class="w">	</span><span class="na">.quad</span><span class="w">	</span><span class="no">ext_sym</span><span class="w"> </span><span class="p">-</span><span class="w"> </span><span class="p">.</span><span class="w">        </span><span class="cm">/* R_X86_64_PC64：8 byte 的相對距離 */</span>
+<span class="w">	</span><span class="na">.long</span><span class="w">	</span><span class="no">ext_sym@SIZE</span><span class="w">       </span><span class="cm">/* R_X86_64_SIZE32：符號的大小（32 位元） */</span>
+<span class="w">	</span><span class="na">.quad</span><span class="w">	</span><span class="no">ext_sym@SIZE</span><span class="w">       </span><span class="cm">/* R_X86_64_SIZE64：符號的大小（64 位元） */</span>
+<span class="w">	</span><span class="na">.quad</span><span class="w">	</span><span class="no">ext_sym@GOTOFF</span><span class="w">     </span><span class="cm">/* R_X86_64_GOTOFF64：符號到 GOT 開頭的距離 */</span>
+<span class="w">	</span><span class="na">.quad</span><span class="w">	</span><span class="no">ext_sym@GOTPCREL</span><span class="w">   </span><span class="cm">/* R_X86_64_GOTPCREL64 */</span>
+<span class="w">	</span><span class="na">.quad</span><span class="w">	</span><span class="no">ext_sym@GOTPLT</span><span class="w">     </span><span class="cm">/* R_X86_64_GOTPLT64 */</span>
+<span class="w">	</span><span class="na">.reloc</span><span class="w">	</span><span class="p">.,</span><span class="w"> </span><span class="no">R_X86_64_NONE</span><span class="p">,</span><span class="w"> </span><span class="no">ext_sym</span><span class="w">  </span><span class="cm">/* R_X86_64_NONE：什麼都不做 */</span>
+
+<span class="w">	</span><span class="na">.text</span>
+<span class="w">	</span><span class="na">.globl</span><span class="w">	</span><span class="no">odd</span>
+<span class="nl">odd:</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">ext_sym@GOT</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">                       </span><span class="cm">/* R_X86_64_GOT32：GOT 那格到 GOT 開頭的距離 */</span>
+<span class="w">	</span><span class="nf">leaq</span><span class="w">	</span><span class="no">_GLOBAL_OFFSET_TABLE_</span><span class="p">(</span><span class="nv">%rip</span><span class="p">),</span><span class="w"> </span><span class="nv">%rbx</span><span class="w">       </span><span class="cm">/* R_X86_64_GOTPC32：到 GOT 開頭的 %rip 相對距離 */</span>
+<span class="w">	</span><span class="nf">ret</span>
+</code></pre>
+<p>這份組合語言在做什麼（中文逐行）：</p>
+<ul>
+<li><code>.data</code> 之後：在資料區段裡依序放 1、1、2、2、8、4、8、8、8、8 byte 的資料，每一筆的值都跟 <code>ext_sym</code> 有關，組譯器不知道 <code>ext_sym</code> 在哪，只好每筆都留洞、記一筆重定位。
+<code>ext_sym - .</code> 的 <code>.</code> 是「目前這個位置」，所以 <code>ext_sym - .</code> 就是「從這裡到 <code>ext_sym</code> 多遠」——PC 相對。</li>
+<li><code>.reloc ., R_X86_64_NONE, ext_sym</code>：直接指定「在這裡記一筆某類型的重定位」，不管有沒有洞。第一節拿編號時就是用它把 53 種名字一個一個組譯出來。</li>
+<li><code>movl ext_sym@GOT, %eax</code>：把「<code>ext_sym</code> 那格離 GOT 開頭多遠」當成 32 位元的值放進 <code>%eax</code>。</li>
+<li><code>leaq _GLOBAL_OFFSET_TABLE_(%rip), %rbx</code>：算出 GOT 開頭的位址放進 <code>%rbx</code>。</li>
+</ul>
+<pre><code>$ gcc -c odd.S -o odd.o &amp;&amp; readelf -rW odd.o    # 組譯並列出重定位
+Relocation section '.rela.text' at offset 0x130 contains 2 entries:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000000003  0000000200000003 R_X86_64_GOT32         0000000000000000 ext_sym + 0
+000000000000000a  000000030000001a R_X86_64_GOTPC32       0000000000000000 _GLOBAL_OFFSET_TABLE_ - 4
+
+Relocation section '.rela.data' at offset 0x160 contains 11 entries:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000000000  000000020000000e R_X86_64_8             0000000000000000 ext_sym + 0
+0000000000000001  000000020000000f R_X86_64_PC8           0000000000000000 ext_sym + 0
+0000000000000002  000000020000000c R_X86_64_16            0000000000000000 ext_sym + 0
+0000000000000004  000000020000000d R_X86_64_PC16          0000000000000000 ext_sym + 0
+0000000000000006  0000000200000018 R_X86_64_PC64          0000000000000000 ext_sym + 0
+000000000000000e  0000000200000020 R_X86_64_SIZE32        0000000000000000 ext_sym + 0
+0000000000000012  0000000200000021 R_X86_64_SIZE64        0000000000000000 ext_sym + 0
+000000000000001a  0000000200000019 R_X86_64_GOTOFF64      0000000000000000 ext_sym + 0
+0000000000000022  000000020000001c R_X86_64_GOTPCREL64    0000000000000000 ext_sym + 0
+000000000000002a  000000020000001e R_X86_64_GOTPLT64      0000000000000000 ext_sym + 0
+0000000000000032  0000000200000000 R_X86_64_NONE          0000000000000000 ext_sym + 0
+</code></pre>
+<ul>
+<li><code>Offset</code> 欄一路是 0、1、2、4、6、0xe…，正好是上面每筆資料的大小累加，對得上「每筆資料一個洞」。</li>
+<li><code>.data</code> 裡的 <code>PC8</code>／<code>PC16</code>／<code>PC64</code> 加數是 0：資料不是指令，沒有「下一條指令」的落差要補。<code>.text</code> 裡的 <code>GOTPC32</code> 用在 <code>%rip</code> 相對的 <code>leaq</code>，加數就又是 −4。</li>
+<li>這裡只看 <code>.o</code> 的項目，沒有連結驗證填進去的值（<code>ext_sym</code> 沒定義，連不起來）。</li>
+</ul>
+<p><strong>其他做不出來或只在特殊環境出現的：</strong></p>
+<ul>
+<li>
+<p><code>R_X86_64_PC32_BND</code>、<code>R_X86_64_PLT32_BND</code>（39、40）：給 Intel MPX（Memory Protection Extensions，記憶體保護延伸）的 <code>bnd</code> 前綴用。MPX 已被 Intel 放棄、gcc 9 起移除支援；本機 <code>as</code> 組譯 <code>bnd call ext</code> 得到的是一般的 <code>R_X86_64_PLT32</code>，<strong>不會再產生這兩種</strong>。本機 <code>elf.h</code> 也已經沒有它們的定義。</p>
+</li>
+<li>
+<p><code>R_X86_64_RELATIVE64</code>（38）：只用在 x32 ABI（在 x86-64 上用 32 位元指標的變體）裡「64 位元欄位的 <code>RELATIVE</code>」。本機用 <code>as --x32</code> 試，<code>ld</code> 產生的是 <code>RELATIVE</code>，<strong>未實測成功</strong>。</p>
+</li>
+<li>
+<p><code>R_X86_64_CODE_4_GOTPCRELX</code> 等 9 種（43～51）：給 APX（Advanced Performance Extensions，進階效能延伸，新增 <code>%r16</code>～<code>%r31</code> 暫存器）的長指令前綴用。本機 <code>as</code> 已經認得：</p>
+<pre><code>$ printf '\tmovq ext@GOTPCREL(%%rip), %%r16\n\tmovq ext@gottpoff(%%rip), %%r17\n' &gt; apx.s    # 用到 APX 的新暫存器 %r16、%r17
+$ as apx.s -o apx.o &amp;&amp; readelf -rW apx.o | tail -2
+0000000000000004  000000020000002b R_X86_64_CODE_4_GOTPCRELX 0000000000000000 ext - 4
+000000000000000c  000000020000002c R_X86_64_CODE_4_GOTTPOFF 0000000000000000 ext - 4
+</code></pre>
+<ul>
+<li><code>Offset</code> 是 4：洞前面有 4 byte 指令碼（2 byte 的 REX2 前綴＋<code>mov</code> 的指令碼與 ModRM），名字的 <code>CODE_4</code> 就是在講這個。本機 CPU 不一定能執行 APX 指令，這裡只組譯、沒執行。</li>
+</ul>
+</li>
+<li>
+<p><code>R_X86_64_GNU_VTINHERIT</code>、<code>R_X86_64_GNU_VTENTRY</code>（250、251）：早期 g++ 的 <code>-fvtable-gc</code>（刪除沒用到的 C++ 虛擬函式）用的，不填任何值，只是給連結器的資訊。本機 gcc 13 對 <code>-fvtable-gc</code> 回 <code>warning: switch '-fvtable-gc' is no longer supported</code>；用組合語言的 <code>.vtable_inherit</code>／<code>.vtable_entry</code> 還做得出來：</p>
+<pre><code>$ printf '\t.data\nfoo: .quad 0\n\t.vtable_inherit foo, bar\n\t.vtable_entry foo, 8\n' &gt; vt.s    # 手寫兩個 vtable 指示詞
+$ as vt.s -o vt.o &amp;&amp; readelf -rW vt.o | tail -2
+0000000000000000  00000002000000fa R_X86_64_GNU_VTINHERIT 0000000000000000 bar + 0
+0000000000000008  00000001000000fb R_X86_64_GNU_VTENTRY   0000000000000000 foo + 8
+</code></pre>
+<ul>
+<li><code>Info</code> 低 32 位元的 <code>fa</code>、<code>fb</code> 就是 250、251。它們是 GNU 自己加的，不在 ABI 規格裡，所以編號跳得很遠。</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h2 id="八全部-53-種總表依編號">八、全部 53 種總表（依編號）</h2>
+<ul>
+<li><strong>來源</strong>：0～42 的名字與編號在本機 <code>/usr/include/elf.h</code>（其中 39、40 已被刪掉，共 41 種）；43～51 與 250、251 只在 binutils 2.42 裡（共 12 種），合計 53 種。編號全部用 <code>.reloc</code> 逐一組譯、讀 <code>Info</code> 欄確認（第七節）。</li>
+<li><strong>公式</strong>照 x86-64 psABI 的寫法，字母見<a href="#%E4%BA%8C%E5%85%AC%E5%BC%8F%E8%A3%A1%E7%9A%84%E5%AD%97%E6%AF%8Dsapbggotlz">第二節</a>。「寬度」是洞的位元數；<code>word64</code> 寫成 64。</li>
+<li><strong>出現在</strong>：<code>.o</code> ＝連結時由 <code>ld</code> 填；動態 ＝在執行檔／<code>.so</code> 的 <code>.rela.dyn</code>／<code>.rela.plt</code>，由 <code>ld.so</code> 載入時填。</li>
+<li><strong>本篇</strong>：本篇哪一節實際做出來過。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>編號</th>
+<th>名字</th>
+<th>寬度</th>
+<th>公式</th>
+<th>意思</th>
+<th>出現在／什麼時候</th>
+<th>本篇</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>NONE</code></td>
+<td>—</td>
+<td>不填</td>
+<td>什麼都不做（佔位，或告訴連結器「兩個區段有關係，別刪」）</td>
+<td><code>.o</code></td>
+<td>七</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>64</code></td>
+<td>64</td>
+<td>S + A</td>
+<td>符號的 8 byte 絕對位址</td>
+<td><code>.o</code>：資料裡的指標、large 模型；動態：<code>.so</code> 裡指向全域符號的指標</td>
+<td>四、五</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>PC32</code></td>
+<td>32</td>
+<td>S + A − P</td>
+<td>從洞到符號的距離（<code>%rip</code> 相對）</td>
+<td><code>.o</code>：讀寫全域變數、取位址（PIE）、<code>.eh_frame</code></td>
+<td>三、四</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>GOT32</code></td>
+<td>32</td>
+<td>G + A</td>
+<td>符號的 GOT 那格離 GOT 開頭多遠</td>
+<td><code>.o</code>，手寫組語（<code>@GOT</code>）</td>
+<td>七</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>PLT32</code></td>
+<td>32</td>
+<td>L + A − P</td>
+<td>從洞到函式 PLT 跳板的距離；函式在執行檔裡就直接到函式</td>
+<td><code>.o</code>：<code>call</code>／<code>jmp</code> 外部函式</td>
+<td>三、四</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>COPY</code></td>
+<td>—</td>
+<td>複製</td>
+<td>把 <code>.so</code> 裡變數的初值複製到執行檔的那一份</td>
+<td>動態，只在執行檔</td>
+<td>五</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>GLOB_DAT</code></td>
+<td>64</td>
+<td>S</td>
+<td>把符號位址填進 GOT 那格（載入時就填）</td>
+<td>動態</td>
+<td>五</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>JUMP_SLOT</code></td>
+<td>64</td>
+<td>S</td>
+<td>把函式位址填進 <code>.got.plt</code> 那格（可延遲綁定）</td>
+<td>動態</td>
+<td>五</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>RELATIVE</code></td>
+<td>64</td>
+<td>B + A</td>
+<td>基底位址加固定偏移，不查符號表</td>
+<td>動態：PIE／<code>.so</code> 裡指向自己內部的指標</td>
+<td>五</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>GOTPCREL</code></td>
+<td>32</td>
+<td>G + GOT + A − P</td>
+<td>從洞到符號 GOT 那格的距離（舊版：連結器只敢把 <code>mov</code> 改成 <code>lea</code>）</td>
+<td><code>.o</code>，<code>-Wa,-mrelax-relocations=no</code></td>
+<td>四</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>32</code></td>
+<td>32</td>
+<td>S + A</td>
+<td>符號的絕對位址，零擴展成 64 位元（要 &lt; 4 GiB）</td>
+<td><code>.o</code>：非 PIE 把位址放進 32 位元暫存器</td>
+<td>四</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>32S</code></td>
+<td>32</td>
+<td>S + A</td>
+<td>符號的絕對位址，符號擴展成 64 位元（要在 ±2 GiB 內）</td>
+<td><code>.o</code>：非 PIE 的 <code>D(,I,S)</code> 位移、<code>-mcmodel=kernel</code></td>
+<td>四</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>16</code></td>
+<td>16</td>
+<td>S + A</td>
+<td>2 byte 絕對位址</td>
+<td><code>.o</code>，手寫組語 <code>.word</code></td>
+<td>七</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>PC16</code></td>
+<td>16</td>
+<td>S + A − P</td>
+<td>2 byte 相對距離</td>
+<td><code>.o</code>，手寫組語</td>
+<td>七</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>8</code></td>
+<td>8</td>
+<td>S + A</td>
+<td>1 byte 絕對位址</td>
+<td><code>.o</code>，手寫組語 <code>.byte</code></td>
+<td>七</td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>PC8</code></td>
+<td>8</td>
+<td>S + A − P</td>
+<td>1 byte 相對距離</td>
+<td><code>.o</code>，手寫組語</td>
+<td>七</td>
+</tr>
+<tr>
+<td>16</td>
+<td><code>DTPMOD64</code></td>
+<td>64</td>
+<td>—</td>
+<td>TLS 變數所屬模組的編號</td>
+<td>動態（GD／LD）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>17</td>
+<td><code>DTPOFF64</code></td>
+<td>64</td>
+<td>—</td>
+<td>TLS 變數在模組區塊裡的偏移</td>
+<td>動態（GD）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>TPOFF64</code></td>
+<td>64</td>
+<td>—</td>
+<td>TLS 變數相對於執行緒指標的偏移</td>
+<td>動態（IE）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>19</td>
+<td><code>TLSGD</code></td>
+<td>32</td>
+<td>—</td>
+<td>從洞到 GOT 裡（模組編號、偏移）那對格子的距離</td>
+<td><code>.o</code>（GD）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>20</td>
+<td><code>TLSLD</code></td>
+<td>32</td>
+<td>—</td>
+<td>從洞到 GOT 裡「本模組編號」那格的距離</td>
+<td><code>.o</code>（LD）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>21</td>
+<td><code>DTPOFF32</code></td>
+<td>32</td>
+<td>—</td>
+<td>TLS 變數在模組區塊裡的偏移（32 位元）</td>
+<td><code>.o</code>（LD）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>22</td>
+<td><code>GOTTPOFF</code></td>
+<td>32</td>
+<td>—</td>
+<td>從洞到「放 TP 偏移的 GOT 那格」的距離</td>
+<td><code>.o</code>（IE）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>23</td>
+<td><code>TPOFF32</code></td>
+<td>32</td>
+<td>—</td>
+<td>TLS 變數相對於執行緒指標的偏移（32 位元）</td>
+<td><code>.o</code>（LE）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>24</td>
+<td><code>PC64</code></td>
+<td>64</td>
+<td>S + A − P</td>
+<td>8 byte 相對距離</td>
+<td><code>.o</code>，手寫組語 <code>.quad sym - .</code></td>
+<td>七</td>
+</tr>
+<tr>
+<td>25</td>
+<td><code>GOTOFF64</code></td>
+<td>64</td>
+<td>S + A − GOT</td>
+<td>符號離 GOT 開頭多遠</td>
+<td><code>.o</code>：medium／large PIC 存取本檔的大資料</td>
+<td>七、九</td>
+</tr>
+<tr>
+<td>26</td>
+<td><code>GOTPC32</code></td>
+<td>32</td>
+<td>GOT + A − P</td>
+<td>從洞到 GOT 開頭的距離</td>
+<td><code>.o</code>：medium PIC、手寫組語</td>
+<td>七、九</td>
+</tr>
+<tr>
+<td>27</td>
+<td><code>GOT64</code></td>
+<td>64</td>
+<td>G + A</td>
+<td>符號的 GOT 那格離 GOT 開頭多遠（64 位元）</td>
+<td><code>.o</code>：large PIC</td>
+<td>四</td>
+</tr>
+<tr>
+<td>28</td>
+<td><code>GOTPCREL64</code></td>
+<td>64</td>
+<td>G + GOT − P + A</td>
+<td>從洞到 GOT 那格的距離（64 位元）</td>
+<td><code>.o</code>，手寫組語</td>
+<td>七</td>
+</tr>
+<tr>
+<td>29</td>
+<td><code>GOTPC64</code></td>
+<td>64</td>
+<td>GOT − P + A</td>
+<td>從洞到 GOT 開頭的距離（64 位元）</td>
+<td><code>.o</code>：large PIC</td>
+<td>四</td>
+</tr>
+<tr>
+<td>30</td>
+<td><code>GOTPLT64</code></td>
+<td>64</td>
+<td>G + A</td>
+<td>同 <code>GOT64</code>，另外表示需要 PLT 跳板</td>
+<td><code>.o</code>，手寫組語</td>
+<td>七</td>
+</tr>
+<tr>
+<td>31</td>
+<td><code>PLTOFF64</code></td>
+<td>64</td>
+<td>L − GOT + A</td>
+<td>函式的 PLT 跳板離 GOT 開頭多遠</td>
+<td><code>.o</code>：large PIC 呼叫函式</td>
+<td>四</td>
+</tr>
+<tr>
+<td>32</td>
+<td><code>SIZE32</code></td>
+<td>32</td>
+<td>Z + A</td>
+<td>符號的大小</td>
+<td><code>.o</code>，手寫組語 <code>@SIZE</code></td>
+<td>七</td>
+</tr>
+<tr>
+<td>33</td>
+<td><code>SIZE64</code></td>
+<td>64</td>
+<td>Z + A</td>
+<td>符號的大小（64 位元）</td>
+<td><code>.o</code>，手寫組語</td>
+<td>七</td>
+</tr>
+<tr>
+<td>34</td>
+<td><code>GOTPC32_TLSDESC</code></td>
+<td>32</td>
+<td>—</td>
+<td>從洞到 GOT 裡 TLS 描述子的距離</td>
+<td><code>.o</code>（<code>-mtls-dialect=gnu2</code>）</td>
+<td>六</td>
+</tr>
+<tr>
+<td>35</td>
+<td><code>TLSDESC_CALL</code></td>
+<td>—</td>
+<td>不填</td>
+<td>標記「這條 <code>call</code> 屬於 TLS 描述子」，給放鬆用</td>
+<td><code>.o</code></td>
+<td>六</td>
+</tr>
+<tr>
+<td>36</td>
+<td><code>TLSDESC</code></td>
+<td>64×2</td>
+<td>—</td>
+<td>填 TLS 描述子的兩格（解析函式、參數）</td>
+<td>動態</td>
+<td>六</td>
+</tr>
+<tr>
+<td>37</td>
+<td><code>IRELATIVE</code></td>
+<td>64</td>
+<td>indirect(B + A)</td>
+<td>呼叫 B + A 那個解析函式，把回傳值填進來（ifunc）</td>
+<td>動態；<code>-static</code> 時由啟動碼處理</td>
+<td>五</td>
+</tr>
+<tr>
+<td>38</td>
+<td><code>RELATIVE64</code></td>
+<td>64</td>
+<td>B + A</td>
+<td>x32 ABI 裡 64 位元欄位的 <code>RELATIVE</code></td>
+<td>動態，x32</td>
+<td>未實測</td>
+</tr>
+<tr>
+<td>39</td>
+<td><code>PC32_BND</code></td>
+<td>32</td>
+<td>S + A − P</td>
+<td><code>PC32</code> 加 MPX 的 <code>bnd</code> 前綴；已廢棄</td>
+<td>已不產生</td>
+<td>七</td>
+</tr>
+<tr>
+<td>40</td>
+<td><code>PLT32_BND</code></td>
+<td>32</td>
+<td>L + A − P</td>
+<td><code>PLT32</code> 加 MPX 的 <code>bnd</code> 前綴；已廢棄</td>
+<td>已不產生</td>
+<td>七</td>
+</tr>
+<tr>
+<td>41</td>
+<td><code>GOTPCRELX</code></td>
+<td>32</td>
+<td>G + GOT + A − P</td>
+<td>同 <code>GOTPCREL</code>，可放鬆；指令沒有 REX 前綴</td>
+<td><code>.o</code>：<code>-fno-plt</code> 的 <code>call *</code>、32 位元暫存器</td>
+<td>四</td>
+</tr>
+<tr>
+<td>42</td>
+<td><code>REX_GOTPCRELX</code></td>
+<td>32</td>
+<td>G + GOT + A − P</td>
+<td>同上，指令有 REX 前綴</td>
+<td><code>.o</code>：<code>-fPIC</code> 讀全域變數（最常見）</td>
+<td>四</td>
+</tr>
+<tr>
+<td>43</td>
+<td><code>CODE_4_GOTPCRELX</code></td>
+<td>32</td>
+<td>G + GOT + A − P</td>
+<td>同上，洞前有 4 byte 指令碼（APX 的 REX2 前綴）</td>
+<td><code>.o</code>，APX</td>
+<td>七</td>
+</tr>
+<tr>
+<td>44</td>
+<td><code>CODE_4_GOTTPOFF</code></td>
+<td>32</td>
+<td>—</td>
+<td><code>GOTTPOFF</code> 的 APX 版</td>
+<td><code>.o</code>，APX</td>
+<td>七</td>
+</tr>
+<tr>
+<td>45</td>
+<td><code>CODE_4_GOTPC32_TLSDESC</code></td>
+<td>32</td>
+<td>—</td>
+<td><code>GOTPC32_TLSDESC</code> 的 APX 版</td>
+<td><code>.o</code>，APX</td>
+<td>—</td>
+</tr>
+<tr>
+<td>46</td>
+<td><code>CODE_5_GOTPCRELX</code></td>
+<td>32</td>
+<td>G + GOT + A − P</td>
+<td><code>GOTPCRELX</code>，洞前有 5 byte（APX 的 EVEX 前綴）</td>
+<td><code>.o</code>，APX</td>
+<td>—</td>
+</tr>
+<tr>
+<td>47</td>
+<td><code>CODE_5_GOTPC32_TLSDESC</code></td>
+<td>32</td>
+<td>—</td>
+<td><code>GOTPC32_TLSDESC</code> 的 5 byte 版</td>
+<td><code>.o</code>，APX</td>
+<td>—</td>
+</tr>
+<tr>
+<td>48</td>
+<td><code>CODE_5_GOTTPOFF</code></td>
+<td>32</td>
+<td>—</td>
+<td><code>GOTTPOFF</code> 的 5 byte 版</td>
+<td><code>.o</code>，APX</td>
+<td>—</td>
+</tr>
+<tr>
+<td>49</td>
+<td><code>CODE_6_GOTPCRELX</code></td>
+<td>32</td>
+<td>G + GOT + A − P</td>
+<td><code>GOTPCRELX</code>，洞前有 6 byte</td>
+<td><code>.o</code>，APX</td>
+<td>—</td>
+</tr>
+<tr>
+<td>50</td>
+<td><code>CODE_6_GOTTPOFF</code></td>
+<td>32</td>
+<td>—</td>
+<td><code>GOTTPOFF</code> 的 6 byte 版</td>
+<td><code>.o</code>，APX</td>
+<td>—</td>
+</tr>
+<tr>
+<td>51</td>
+<td><code>CODE_6_GOTPC32_TLSDESC</code></td>
+<td>32</td>
+<td>—</td>
+<td><code>GOTPC32_TLSDESC</code> 的 6 byte 版</td>
+<td><code>.o</code>，APX</td>
+<td>—</td>
+</tr>
+<tr>
+<td>250</td>
+<td><code>GNU_VTINHERIT</code></td>
+<td>—</td>
+<td>不填</td>
+<td>C++ 虛擬函式表的繼承關係（<code>-fvtable-gc</code>，已不支援）</td>
+<td><code>.o</code></td>
+<td>七</td>
+</tr>
+<tr>
+<td>251</td>
+<td><code>GNU_VTENTRY</code></td>
+<td>—</td>
+<td>不填</td>
+<td>C++ 虛擬函式表用到哪一格</td>
+<td><code>.o</code></td>
+<td>七</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>47、48 的順序是照本機 binutils 2.42 實際組譯出的編號（<code>CODE_5_GOTPC32_TLSDESC</code> 是 47、<code>CODE_5_GOTTPOFF</code> 是 48），跟 4 與 6 的排法不一樣，不是筆誤。
+TLS 類那幾列公式寫「—」：它們填的是 TLS 區塊的編號或偏移，psABI 另外用一章說明，不是用上面那套字母算的。</p>
+</blockquote>
+<p><strong>怎麼讀這張表</strong>：拿 <code>objdump -dr</code> 看到的 <code>R_X86_64_REX_GOTPCRELX g-0x4</code> 當例子——查 42 列，公式 G + GOT + A − P ＝「g 那格 GOT 的位址（GOT + G）減去洞的位址、再補上 −4 的落差」，所以這條 <code>mov 0x0(%rip),%rax</code> 讀進來的是<strong>GOT 那格的內容</strong>（<code>g</code> 的位址），不是 <code>g</code> 的值；「可放鬆」表示連結器發現 <code>g</code> 在本檔時，會改成 <code>lea</code>（第四節〈連結器的「放鬆」〉）。</p>
+<hr />
+<h2 id="九錯誤訊息對照">九、錯誤訊息對照</h2>
+<p>重定位出問題時，錯誤訊息一定會寫出類型名字，從名字就能反推原因：</p>
+<table>
+<thead>
+<tr>
+<th>訊息</th>
+<th>原因</th>
+<th>怎麼辦</th>
+<th>本篇／別篇</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>relocation truncated to fit: R_X86_64_PC32 against symbol 'after'</code></td>
+<td>32 位元的距離放不下（相距超過 2 GiB）</td>
+<td>改用 <code>-mcmodel=medium</code>（大資料用 64 位元存取）或 <code>large</code></td>
+<td>下方實驗</td>
+</tr>
+<tr>
+<td><code>relocation R_X86_64_32 against symbol 'g' can not be used when making a PIE object; recompile with -fPIE</code></td>
+<td><code>-fno-pie</code> 的 <code>.o</code> 把位址寫死成常數，PIE 會被搬家</td>
+<td>用 <code>-fPIE</code> 重編，或連成 <code>-no-pie</code></td>
+<td><a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html#17--fpie-%E8%B7%9F--fpic-fno-pie-%E5%B7%AE%E5%9C%A8%E5%93%AA%E8%A6%81%E4%B8%8D%E8%A6%81%E6%8F%90%E9%98%B2%E7%AC%A6%E8%99%9F%E6%8F%92%E5%85%A5%E4%BB%A5%E5%8F%8A-pie-%E6%98%AF%E7%82%BA%E4%BA%86-aslr">第 7 課第九節第 17 章</a></td>
+</tr>
+<tr>
+<td><code>relocation R_X86_64_PC32 against symbol 'counter' can not be used when making a shared object; recompile with -fPIC</code></td>
+<td><code>-fPIE</code>（或預設）的 <code>.o</code> 直接讀全域變數，<code>.so</code> 裡它可能被別人蓋掉</td>
+<td>用 <code>-fPIC</code> 重編</td>
+<td><a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html#%E5%9B%9B%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-shared-%E8%88%87--fpic">第 7 課第四節</a>〈為什麼一定要 <code>-fPIC</code>〉</td>
+</tr>
+<tr>
+<td><code>warning: relocation against 'g' in read-only section '.text'</code></td>
+<td><code>.text</code> 裡還有要在載入時改的洞（<code>TEXTREL</code>），<code>.text</code> 就不能唯讀共用</td>
+<td>同上，通常跟上一條一起出現</td>
+<td>第 7 課第九節第 17 章</td>
+</tr>
+</tbody>
+</table>
+<h3 id="實驗3-gib-的陣列讓-pc32-放不下">實驗：3 GiB 的陣列讓 <code>PC32</code> 放不下</h3>
+<p><code>big.c</code>、<code>after.c</code>、<code>main.c</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/relocs/far/big.c"><code>big.c</code></a>、<a href="../../small-project/s1-07-libraries/examples/relocs/far/after.c"><code>after.c</code></a>、<a href="../../small-project/s1-07-libraries/examples/relocs/far/main.c"><code>main.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cm">/* big.c：3 GiB 的陣列，放在 .bss */</span>
+<span class="kt">char</span><span class="w"> </span><span class="n">big</span><span class="p">[</span><span class="mi">3UL</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">30</span><span class="p">];</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* after.c：一個普通的變數，連結時排在 big 後面（.bss 照 .o 的順序排） */</span>
+<span class="kt">int</span><span class="w"> </span><span class="n">after</span><span class="p">;</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* main.c：讀 after，它離程式碼超過 2 GiB */</span>
+<span class="k">extern</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">after</span><span class="p">;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">after</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><strong>① 預設（small 模型）：連結失敗</strong></p>
+<pre><code>$ gcc -O1 -c big.c after.c main.c &amp;&amp; gcc main.o big.o after.o -o far    # big.o 寫在 after.o 前面
+main.o: in function `main':
+main.c:(.text+0x6): relocation truncated to fit: R_X86_64_PC32 against symbol `after' defined in .bss section in after.o
+collect2: error: ld returned 1 exit status
+</code></pre>
+<ul>
+<li><code>main.c:(.text+0x6)</code> 就是 <code>return after</code> 那個 <code>mov 0x0(%rip),%eax</code> 的洞。<code>after</code> 被排在 3 GiB 的 <code>big</code> 後面，距離超過 32 位元有號整數的範圍（±2 GiB），
+S + A − P 算出來塞不進 4 byte，<code>ld</code> 只能報錯。<strong>「truncated to fit」就是「要截斷才放得進去」</strong>。</li>
+</ul>
+<p><strong>② <code>-mcmodel=medium</code>：連結成功</strong></p>
+<pre><code>$ gcc -O1 -mcmodel=medium -c main.c big.c after.c &amp;&amp; gcc main.o big.o after.o -o farm &amp;&amp; ./farm; echo &quot;exit=$?&quot;    # 三個都用 medium 重編
+exit=0
+</code></pre>
+<pre><code>$ objdump -dr --no-show-raw-insn main.o | sed -n '/&lt;main&gt;/,$p'    # medium 版的 main.o
+0000000000000000 &lt;main&gt;:
+   0:	endbr64
+   4:	mov    0x0(%rip),%eax        # a &lt;main+0xa&gt;
+			6: R_X86_64_PC32	after-0x4
+   a:	ret
+</code></pre>
+<ul>
+<li>
+<p><code>main.o</code> 的寫法完全沒變，還是 <code>PC32</code>。改變的是 <code>big.c</code>：medium 模型把超過門檻（本機 <code>gcc -Q --help=target -mcmodel=medium</code> 顯示 <code>-mlarge-data-threshold=65536</code>）的 <code>big</code> 放進另一個區段 <code>.lbss</code>（large bss），排到一般資料的後面，
+<code>after</code> 就留在近處，<code>PC32</code> 放得下了。實測如下：</p>
+<pre><code>$ readelf -SW big.o | grep bss    # medium 版 big.o 的 bss 區段
+  [ 3] .bss              NOBITS          0000000000000000 000040 000000 00  WA  0   0  1
+  [ 4] .lbss             NOBITS          0000000000000000 000040 c0000000 00 WAl  0   0 32
+</code></pre>
+<pre><code>$ nm -n farm | grep -E ' after| big'    # 連結後誰在前面
+0000000000004014 B after
+0000000000004020 B big
+</code></pre>
+<ul>
+<li><code>big</code> 在 <code>.lbss</code>（大小 <code>c0000000</code> ＝ 3 GiB，旗標多一個 <code>l</code> ＝ large），<code>.bss</code> 是空的；連結後 <code>after</code>（<code>0x4014</code>）反而排在 <code>big</code>（<code>0x4020</code>）前面。</li>
+</ul>
+</li>
+<li>
+<p>程式碼存取 <code>big</code> 本身時，medium 改用 64 位元的 <code>GOTOFF64</code>（本機另一個實驗 <code>big[sizeof(big) - 1] = 1;</code> 用 <code>-mcmodel=medium</code> 編，看到 <code>GOTPC32</code> ＋ <code>GOTOFF64</code>），所以大陣列再遠也到得了。</p>
+</li>
+</ul>
+<hr />
+<h2 id="十怎麼自己查">十、怎麼自己查</h2>
+<table>
+<thead>
+<tr>
+<th>想知道</th>
+<th>怎麼查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>這個 <code>.o</code>／執行檔／<code>.so</code> 有哪些重定位</td>
+<td><code>readelf -rW 檔案</code>（<a href="readelf%E5%AE%8C%E6%95%B4%E9%81%B8%E9%A0%85%E5%8F%83%E8%80%83.html">readelf完整選項參考</a>第二節 2.4）；只看動態的用 <code>readelf -rW</code> 裡的 <code>.rela.dyn</code>／<code>.rela.plt</code>，或 <code>objdump -R</code></td>
+</tr>
+<tr>
+<td>某個洞在哪條指令</td>
+<td><code>objdump -dr 檔案.o</code>（項目印在指令下面）</td>
+</tr>
+<tr>
+<td>類型編號 ↔ 名字</td>
+<td><code>grep R_X86_64_ /usr/include/elf.h</code>；較新的名字（APX）要看 <code>strings $(which readelf) | grep R_X86_64_</code></td>
+</tr>
+<tr>
+<td>某一種怎麼算、什麼時候用</td>
+<td>x86-64 psABI 第 4 章〈Object Files〉的 Relocation 一節（有一張 Relocation Types 表）與 TLS 那一章；原文在 <code>gitlab.com/x86-psABIs/x86-64-ABI</code></td>
+</tr>
+<tr>
+<td>執行時 <code>ld.so</code> 做了多少重定位</td>
+<td><code>LD_DEBUG=statistics ./程式</code>（<code>LD_DEBUG</code> 全部選項見<a href="hello.c%E6%80%8E%E9%BA%BC%E8%AE%8A%E6%88%90%E8%83%BD%E8%B7%91%E7%9A%84%E7%A8%8B%E5%BC%8F-%E7%B7%A8%E8%AD%AF%E7%9A%84%E5%9B%9B%E5%80%8B%E9%9A%8E%E6%AE%B5.html#%E5%8D%81%E4%B8%89%E5%80%8B%E5%90%8D%E5%AD%97%E5%BE%88%E5%83%8F%E7%9A%84%E6%AA%94%E6%A1%88ldld-linux-x86-64so2libcso6">第 1 課第十節</a>〈5. 實驗四：看工頭實際接線〉、<a href="%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html#%E4%B8%83%E6%9C%AC%E8%AA%B2%E7%94%A8%E5%88%B0%E7%9A%84%E5%B7%A5%E5%85%B7%E9%81%B8%E9%A0%85%E8%88%87%E5%AE%8C%E6%95%B4%E6%B8%85%E5%96%AE%E5%9C%A8%E5%93%AA">第 7 課第七節</a>）</td>
+</tr>
+<tr>
+<td>自己做出某一種</td>
+<td>寫組合語言 <code>.reloc ., R_X86_64_&lt;名字&gt;, 符號</code>，<code>as</code> 組譯後看 <code>readelf -r</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="自我測驗">自我測驗</h2>
+<blockquote>
+<p>參考答案寫在每題下面（第一次作答批改完才補上）。作答時先遮住答案、自己想過再對照。
+<strong>這是參考型筆記：可以翻著筆記作答</strong>，題目只考差別與判斷，不考類型名字或編號的字面。</p>
+</blockquote>
+<ol>
+<li>
+<p><code>R_X86_64_PC32</code> 和 <code>R_X86_64_32</code> 都是「填 4 byte」，差在哪？為什麼 PIE 程式取全域變數位址時用 <code>PC32</code>、不能用 <code>32</code>？</p>
+</li>
+<li>
+<p>下面兩條指令都用 <code>%rip</code> 相對位址讀 <code>counter</code>，<code>objdump -dr</code> 印出的加數一個是 <code>-0x4</code>、一個是 <code>-0x5</code>。為什麼加數不一樣？加數在公式 S + A − P 裡補的是什麼？</p>
+<pre><code>   8:	8b 15 00 00 00 00    	mov    0x0(%rip),%edx
+			a: R_X86_64_PC32	counter-0x4
+   4:	83 3d 00 00 00 00 05 	cmpl   $0x5,0x0(%rip)
+			6: R_X86_64_PC32	counter-0x5
+</code></pre>
+<p>（來自 <a href="#%E4%B8%89%E5%BE%9E%E9%A0%AD%E7%AE%97%E4%B8%80%E6%AC%A1-r_x86_64_pc32%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-s--a--pa-%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-4">第三節</a> 的 <code>main.c</code> 與 <code>cmp.c</code>：<code>main.c</code> 的 <code>printf(&quot;%d\n&quot;, counter);</code>、<code>cmp.c</code> 的 <code>return counter == 5;</code>，<code>counter</code> 是 <code>extern int</code>，用 <code>gcc -O1 -c</code> 編。）</p>
+</li>
+<li>
+<p>同一個 <code>.so</code> 的 <code>readelf -r</code> 裡同時有 <code>R_X86_64_RELATIVE</code>（加數 <code>4010</code>）與 <code>R_X86_64_64 shared_var</code>，兩筆都在填資料裡的指標。為什麼一筆可以只寫加數、不帶符號，另一筆一定要帶符號名字？哪一筆 <code>ld.so</code> 處理起來比較便宜，為什麼？</p>
+<p>（來自 <a href="#%E4%BA%94%E5%8B%95%E6%85%8B%E9%87%8D%E5%AE%9A%E4%BD%8Dldso-%E8%BC%89%E5%85%A5%E6%99%82%E6%89%8D%E5%A1%AB%E7%9A%84-6-%E7%A8%AE">第五節</a> 的 <code>lib.c</code>：
+<code>int shared_var = 7; static int local_var = 1; int *p_local = &amp;local_var; int *p_shared = &amp;shared_var;</code>，用 <code>gcc -O1 -fPIC -shared lib.c -o libdyn.so</code> 做成 <code>.so</code>。）</p>
+</li>
+<li>
+<p>情境題：你把一個開源專案的 <code>.c</code> 用 <code>gcc -O1 -c</code> 編好（Ubuntu 預設 <code>-fPIE</code>），拿去 <code>gcc -shared</code> 做 <code>.so</code>，<code>ld</code> 報
+<code>relocation R_X86_64_PC32 against symbol 'config' can not be used when making a shared object; recompile with -fPIC</code>。另一次是寫了一個 3 GiB 的全域陣列，連結時報 <code>relocation truncated to fit: R_X86_64_PC32 against symbol ...</code>。兩個錯誤都提到 <code>PC32</code>，各是什麼原因？各要怎麼修？為什麼不能用同一招修？</p>
+</li>
+<li>
+<p><code>-fPIC</code> 編出的 <code>.o</code> 裡，讀全域變數 <code>g</code> 是 <code>mov 0x0(%rip),%rax</code> ＋ <code>R_X86_64_REX_GOTPCRELX g-0x4</code>。把它跟定義 <code>g</code> 的 <code>defs.o</code> 一起連成<strong>執行檔</strong>後，這條指令變成 <code>lea 0x2ef2(%rip),%rax</code>。連結器為什麼可以把讀 GOT 改成 <code>lea</code>？名字裡的 <code>REX_</code> 在告訴連結器什麼？另外，用 <code>-Wa,-mrelax-relocations=no</code> 編（得到不帶 <code>X</code> 的 <code>R_X86_64_GOTPCREL</code>），<code>read_g</code> 連結後<strong>一樣</strong>變成 <code>lea</code>；但加了 <code>-fno-plt</code> 的 <code>call *0x0(%rip)</code>（呼叫 <code>f</code>）連結後，帶 <code>X</code> 的變成直接 <code>call f</code>、不帶 <code>X</code> 的仍然經 GOT 呼叫。
+<code>X</code> 到底多允許了什麼？為什麼不帶 <code>X</code> 的，連結器只敢做 <code>mov → lea</code>？</p>
+<p>（來自 <a href="#%E9%80%A3%E7%B5%90%E5%99%A8%E7%9A%84%E6%94%BE%E9%AC%86gotpcrelx-%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81%E5%A4%9A%E4%B8%80%E5%80%8B-x">第四節</a> 的 <code>use.c</code>：<code>extern int g; extern void f(void); int read_g(void) { return g; } void call_f(void) { f(); }</code>，
+<code>defs.c</code> 定義 <code>int g = 5; void f(void) {}</code>。）</p>
+</li>
+</ol>
+
+</main>
+</div>
+</body>
+</html>
