@@ -99,7 +99,7 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 （書名與作者依公開出版資訊；版本以你拿到的為準。）
 
 **進階、可以之後再決定的**：MIT 6.1810（前身 6.S081）用教學作業系統 xv6 讓你**改核心**——做完主線
-六站、還想知道「系統呼叫在核心那一側長怎樣」時再上。網路協定本身想更深，再補 Kurose & Ross 的
+六站、還想知道「系統呼叫在核心那一側長怎樣」時再上。（2026-11-09：「核心那一側」改由第九節的 K 字尾課程在 Linux 上教；xv6 先不排。）網路協定本身想更深，再補 Kurose & Ross 的
 *Computer Networking: A Top-Down Approach*。
 
 ---
@@ -113,6 +113,8 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 | **C++** | 延後，除非工作需要 | C++ 跟 C、Rust 的重疊太大，三個一起學只會三個都淺。主線要的「看得到底層」C 已經給了，「安全的抽象」Rust 已經給了 |
 
 ---
+
+> 2026-11-09：C++ 排在整條路線的最後（第九節〈AN 段與 C++ 段〉），課數到時依職缺要求再排。
 
 ## 五、每一站的固定節奏
 
@@ -187,8 +189,9 @@ kernel 原始碼根目錄的 `MAINTAINERS` 檔，每個子系統一段，裡面�
 | **K3 選定一個子系統深耕** | 訂閱它的郵件列表、每週讀新 patch 與討論、在自己的環境跑它的測試、開始回覆審查意見 | 維護者開始認得你的名字；你審過的 patch 帶著你的 `Reviewed-by:` 被合進去 |
 | **K4 成為審查者／維護者** | 持續 K3，主動接下沒人管的小區塊（例如某個 `S: Orphan` 的驅動或測試） | `MAINTAINERS` 裡出現你的名字 |
 
-> 2026-11-09 更新：K0 排在第 ② 站之後（前面先上 git、Python 的 T 段）；K1 之前插入**驅動開發（D 段，13 課）**——台灣的 kernel 相關職缺以驅動／BSP 為主，
-> 而驅動需要 ③④⑤ 站的觀念。各段內容見[第九節](#九全課程逐課規劃2026-11-09-重新規劃)。
+> 2026-11-09 更新：K0 與 K1 排在第 ② 站之後（前面先上 git、Python 的 T 段）；K2 改成平行軌道 C（K1 之後每月至少一個 patch），
+> 另有平行軌道 D 每週讀 LWN（現在開始）。第 ⑥ 站之後是嵌入式平台（E 段）與**驅動開發（D 段）**——台灣的 kernel 相關職缺以驅動／BSP 為主。
+> 各段內容見[第九節](#九全課程逐課規劃2026-11-09-重新規劃)。
 
 ### kernel 開發的教材（與第一段分開）
 
@@ -241,6 +244,8 @@ K3 要選一個子系統。選的原則是：**你已經在用、已經有問題
 > 2026-11-09 第 ① 站收尾時重新審視整套課程：舊規劃只有第 ① 站排了逐課內容，而且是憑印象挑主題，漏了「C 語言本身」（第六節的缺口表其實寫了）；
 > 也沒有驅動開發、ARM 與開機流程、面試準備。這次對照台灣大廠的職缺（第十一節）與 CS:APP、OSTEP、K&R、LDD3 的章節（第十節）重排，
 > 每一章都分配到某一課或標明跳過的理由。討論與使用者的回答見[課程重新規劃紀錄](./課程重新規劃紀錄-第一站收尾時的全面審視.md)。
+> 同一天追加：**kernel 那一側的課（K 字尾，約 10 課）**——前面的對照清單沒有一份講 kernel 內部實作，「kernel 自己怎麼做 `fork`、排程、page fault、VFS」整塊漏掉；
+> 補上 *Linux Kernel Development* 當第五份對照清單（第十節）。xv6（MIT 6.1810）使用者決定先不排。
 
 ### 總順序
 
@@ -252,18 +257,25 @@ K3 要選一個子系統。選的原則是：**你已經在用、已經有問題
 | ② | 9＋專案 | 行程與例外控制流（含 Bash 腳本）；專案：迷你 shell |
 | T 段 | 3 | git、Python 兩課 |
 | K0 | 3 | 自己編 kernel、第一個模組、ARM64 與開機流程 |
+| K1 | 2 | 上游工作流程（提早到 K0 之後；之後 K2 改成平行軌道 C） |
+| ②K | 3 | kernel 那一側：系統呼叫、`fork`／`execve`、排程器的實作 |
 | ③ | 6＋專案 | 記憶體；專案：`malloc` |
+| ③K | 3 | kernel 那一側：page fault、buddy 與 slab、page cache |
 | ④ | 6＋專案 | 並行；專案：thread pool |
+| ④K | 1 | kernel 那一側：spinlock、mutex、RCU、per-CPU 的實作 |
 | ⑤ | 5＋專案 | 檔案與 I/O；專案：`ls -l` |
-| ⑥ | 4＋專案 | 網路；專案：echo server |
+| ⑤K | 2 | kernel 那一側：VFS、區塊 I/O 層 |
+| ⑥ | 3＋2＋專案 | 網路（3 課）＋kernel 那一側（⑥K 2 課：`sk_buff`、TCP 在 kernel 裡）；專案：echo server |
+| E 段 | 4 | 嵌入式平台：ARM64 架構、在實體板子上開機、Buildroot／Yocto、讀 datasheet |
 | D 段 | 13＋專案 | 驅動開發；專案：開發板上的 I2C 驅動 |
-| K1／K2 | 2＋持續 | 上游工作流程、第一批 patch |
+| AN 段 | 2 | Android 底層（排在最後） |
+| C++ 段 | 到時再排 | C++（排在最後） |
 | K3／K4 | 以年計 | 選一個子系統深耕（第八節） |
 
-平行軌道 A（資料結構與演算法）從第 ① 站第 12 課學完的那一週開始（每週二、週五）；平行軌道 B（面試準備）從第 ④ 站開始。每站的專案都是 C 版做完再做 Rust 版。
+平行軌道 A（資料結構與演算法）從第 ① 站第 12 課學完的那一週開始（每週二、週五）；平行軌道 B（面試準備）從第 ④ 站開始；
+平行軌道 C（上游 patch，即原本的 K2）從 K1 上完開始；平行軌道 D（社群閱讀：每週讀 LWN）**現在就開始**。每站的專案都是 C 版做完再做 Rust 版。
 
-使用者 2026-11-09 決定**紮實基礎最優先**，不縮減每課的份量。照約每週 1 課估，全部約一年半到兩年；
-跟存款時間（約一年）的關係見[求職規劃第八節](./40歲學底層Linux來得及嗎-一年學習期怎麼接到臺灣大公司的職缺.md#八還沒決定的事)與重新規劃紀錄第八節〈時程〉。
+使用者 2026-11-09 決定**紮實基礎最優先**，不縮減每課的份量；目標只鎖定大廠（使用者：「不成功，便成仁」）。照約每週 1 課估，全部約兩年。
 
 ### 為什麼是這個順序：照依賴關係排
 
@@ -279,11 +291,15 @@ flowchart TD
     M3 --> C4["④ 並行"]
     C4 --> F5["⑤ 檔案與 I/O"]
     F5 --> N6["⑥ 網路"]
-    M3 --> D["D 段：驅動開發"]
+    K0 --> K1["K1 上游流程<br/>→ 軌道 C 每月一個 patch"]
+    N6 --> E["E 段：嵌入式平台"]
+    K0 --> E
+    E --> D["D 段：驅動開發"]
+    M3 --> D
     C4 --> D
     F5 --> D
-    K0 --> D
-    D --> K1["K1／K2 上游貢獻"]
+    D --> AN["AN 段：Android"]
+    AN --> CPP["C++ 段"]
 ```
 
 圖要看的重點：驅動開發（D 段）**同時依賴 ③④⑤ 和 K0**，所以從學習的角度，它要排在 ⑤ 之後：
@@ -291,10 +307,13 @@ flowchart TD
 - **③ → D**：驅動要配置記憶體（`kmalloc` 與 `GFP` 旗標的意思要懂分頁）、做 DMA（要懂虛擬與實體位址）、實作 `mmap`。
 - **④ → D**：中斷處理、spinlock、RCU 都建立在使用者空間的並行觀念上；沒有 ④，kernel 的鎖只能背。
 - **⑤ → D**：字元裝置的 `read`／`write`／`poll`／`mmap` 就是在**實作**第 ⑤ 站從使用者空間**呼叫**的東西（阻塞與非阻塞、等待佇列、`epoll`）。先在外面用過，再進去實作，最順。
+- **kernel 那一側（K 字尾的課）排在每站之後**：先從使用者空間用過，再進自己編的 kernel 讀它的實作（加 `printk`、`ftrace` 追蹤、`gdb` 接 QEMU）。第 ② 站的 ②K 要等 K0 編好 kernel，所以排在 K0 之後；③K～⑥K 緊接在各站後面。
+- **K1 提早到 K0 之後**（2026-11-09 使用者同意）：上游流程只需要會編 kernel 和用 git，不需要等驅動；越早開始送小 patch，貢獻紀錄越早開始累積（maintainer 看的是長期紀錄），也越早熟悉社群。
+- **E 段排在 D 段前面**：寫板子上的驅動之前，要先懂 ARM64 的中斷與 MMU（需要 ③）、能在實體板子上把 kernel 開起來（需要 K0）。
 - **K0 可以早**：K0 只是編 kernel、開機、載入模組，只需要 ① 和 ②。提早做還有一個學習上的好處：③④⑤ 站可以在自己編的 kernel 裡加 `printk`、看 `/proc`，直接觀察 kernel 那一側。
-- **⑥ 不是 D 的前提**（除了網卡驅動），排在 ⑤ 後面是因為它要用到 ④（並行伺服器）和 ⑤（`epoll`）；它在 D 之前或之後都順。建議排在 D 之前：⑥ 第 4 課（kernel 的封包路徑）剛好是進 kernel 內部的過渡，也讓 D 段可以順帶講網卡驅動。
+- **⑥ 不是 D 的前提**（除了網卡驅動），排在 ⑤ 後面是因為它要用到 ④（並行伺服器）和 ⑤（`epoll`）；它在 D 之前或之後都順。建議排在 D 之前：⑥K-1（kernel 的封包路徑）剛好是進 kernel 內部的過渡，也讓 D 段可以順帶講網卡驅動。
 
-所以結論是**回到舊路線的順序（① → ⑥ 再進 kernel）**，只把 K0 提早到 ② 後面、在 ⑥ 和 K1 之間插入 D 段。
+所以結論是**回到舊路線的順序（① → ⑥ 再進 kernel）**，把 K0、K1 提早到 ② 後面，⑥ 之後接 E 段、D 段；Android 與 C++ 排在最後（使用者 2026-11-09 決定）。
 
 ### 逐課內容
 
@@ -351,6 +370,25 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | K0-2 | **第一個核心模組**：Kbuild、`insmod`／`rmmod`／`modinfo`、`printk` 與 `dmesg`、`module_param`、授權與 taint | LDD3 第 2 章 |
 | K0-3 | **ARM64 與開機流程**：交叉編譯（`ARCH=arm64 CROSS_COMPILE=`）、`qemu-system-aarch64 -M virt`、開機流程（ROM → bootloader／U-Boot → kernel → init）、device tree 是什麼（`.dts` → `.dtb`） | Bootlin 的 embedded Linux 教材 |
 
+#### K1：上游工作流程（K0 之後，2026-11-09 提早）
+
+| 課 | 主題與內容 |
+|---|---|
+| K1-1 | `Documentation/process/` 導讀：`submitting-patches.rst`、`coding-style.rst`；`checkpatch.pl`、`get_maintainer.pl` |
+| K1-2 | `git format-patch`／`send-email`、`b4`、在 lore.kernel.org 讀討論；寄給自己的測試信箱走一次 |
+
+原本的 K2（第一批 patch）改成平行軌道 C，從 K1 上完開始。
+
+#### ②K：kernel 那一側——行程（K1 之後）
+
+用 K0 編好的 kernel：讀原始碼、加 `printk`、用 `ftrace` 追蹤、`qemu -s -S` 加 `gdb` 一步一步走。
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| ②K-1 | **系統呼叫的實作**：`entry_64.S` 的進入點、系統呼叫表、`SYSCALL_DEFINE` 巨集；**自己加一個系統呼叫**，從使用者程式呼叫它 | LKD 第 5 章；`arch/x86/entry/` |
+| ②K-2 | **`task_struct` 與 `fork`／`execve` 的實作**：`copy_process` 複製了什麼、`execve` 在 kernel 裡怎麼載入 ELF（接回第 ① 站第 1 課） | LKD 第 3 章；`kernel/fork.c`、`fs/exec.c`、`fs/binfmt_elf.c` |
+| ②K-3 | **排程器的實作**：排程類別（`sched_class`）、EEVDF、run queue、context switch 的 `switch_to` | LKD 第 4 章（CFS 時代，觀念可用）；`kernel/sched/`、`Documentation/scheduler/` |
+
 #### 第 ③ 站：記憶體
 
 | 課 | 主題與內容 | 教材 |
@@ -362,6 +400,14 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 5 | **`malloc` 怎麼來的**：`brk`／`mmap`、隱式與顯式空閒串列、分割與合併、glibc 的 arena | CS:APP 9.9；OSTEP 第 17 章 |
 | 6 | **換頁與回收**：swap、page cache 預告、overcommit、OOM killer | OSTEP 第 21～22 章 |
 | 專案 | **自己的 `malloc`**（C 版）；Rust 版練 `unsafe`、原始指標與 `GlobalAlloc` | CS:APP malloc lab |
+
+#### ③K：kernel 那一側——記憶體
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| ③K-1 | **page fault 的處理路徑**：`exc_page_fault` → `handle_mm_fault`、`mm_struct` 與 VMA、寫入時複製在 kernel 裡怎麼做 | LKD 第 15 章；`mm/memory.c`、`arch/x86/mm/fault.c` |
+| ③K-2 | **實體記憶體的配置**：zone、buddy allocator、slab（SLUB）；`/proc/buddyinfo`、`/proc/slabinfo` | LKD 第 12 章；`mm/page_alloc.c`、`mm/slub.c` |
+| ③K-3 | **page cache 與回寫**：`address_space`、髒頁、writeback、`drop_caches` 實驗 | LKD 第 16 章；`mm/filemap.c` |
 
 #### 第 ④ 站：並行
 
@@ -375,6 +421,12 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 6 | **執行緒安全與可重入**：`strtok` 與 `strtok_r`、signal 與執行緒、per-CPU 與 RCU 的觀念 | CS:APP 12.7 |
 | 專案 | **thread pool＋會出競態的計數器**：先重現 bug 再修（C 版）；Rust 版練 `Send`／`Sync`、`Arc`／`Mutex`、atomic | *Rust Atomics and Locks* |
 
+#### ④K：kernel 那一側——並行
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| ④K | **kernel 鎖的實作**：spinlock（qspinlock）、mutex 的快慢路徑、RCU 的原理（grace period）、per-CPU 變數；為什麼中斷裡不能睡 | LKD 第 9～10 章；`kernel/locking/`、`Documentation/RCU/whatisRCU.rst` |
+
 #### 第 ⑤ 站：檔案與 I/O
 
 | 課 | 主題與內容 | 教材 |
@@ -386,6 +438,13 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 5 | 阻塞與非阻塞、`select`／`poll`／`epoll`、`io_uring` 簡介 | TLPI 第 63 章 |
 | 專案 | 自己的 `ls -l`（C 版＋Rust 版）；有無緩衝寫檔的效能比較 | — |
 
+#### ⑤K：kernel 那一側——檔案與 I/O
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| ⑤K-1 | **VFS**：superblock、inode、dentry、file 四種物件；路徑查找；`read` 怎麼從 VFS 轉給 ext4 | LKD 第 13 章；`fs/`、`Documentation/filesystems/vfs.rst` |
+| ⑤K-2 | **區塊 I/O 層**：`bio`、request queue、I/O 排程器（mq-deadline 等）；用 `blktrace` 觀察 | LKD 第 14 章；`block/` |
+
 #### 第 ⑥ 站：網路
 
 | 課 | 主題與內容 | 教材 |
@@ -393,12 +452,24 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 1 | socket API、TCP 的 client 與 server（echo） | CS:APP 11.4；Beej |
 | 2 | TCP 交握與狀態機、backlog；用 `tcpdump`、`ss` 觀察 | TLPI 第 61 章 |
 | 3 | 並行伺服器：多行程、多執行緒、`epoll` 三種版本比較 | CS:APP 12.1～12.2 |
-| 4 | kernel 的封包路徑概觀：`sk_buff`、NAPI、網卡驅動在哪裡、netfilter hook（接回 `linux/` 的舊筆記） | `Documentation/networking/` |
+| ⑥K-1 | **kernel 那一側：封包的路徑**：`sk_buff`、NAPI、網卡驅動在哪裡、netfilter hook（接回 `linux/` 的舊筆記）；用 `ftrace` 追一個封包從網卡到 socket | `Documentation/networking/`；`net/core/` |
+| ⑥K-2 | **kernel 那一側：TCP 的實作**：`struct sock`、TCP 狀態機在 kernel 裡的樣子、backlog 的兩個佇列、`tcp_v4_rcv` | `net/ipv4/tcp*.c` |
 | 專案 | echo server 三種版本＋最小 HTTP 伺服器（C 版）；Rust 版用 `std::net` | CS:APP Tiny |
 
-#### D 段：驅動開發（第 ⑥ 站之後）
+#### E 段：嵌入式平台（第 ⑥ 站之後、D 段之前，2026-11-09 新增）
 
-D1～D8 可以在 QEMU 上做；D9 起用實體開發板（使用者 2026-11-09 決定要買，**到 D 段前再查型號與價格**）。
+開發板在 E 段之前買好（使用者 2026-11-09 決定要買；到時再查型號與價格）。
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| E1 | **ARM64 架構**：exception level（EL0～EL3）、例外與中斷向量、GIC 中斷控制器、MMU 與頁表格式、PSCI；讀懂基本的 ARM64 組合語言（對照第 ① 站第 4、5 課的 x86-64） | *Arm Architecture Reference Manual* 導讀、`arch/arm64/` |
+| E2 | **在實體板子上開機**：自己編 U-Boot、kernel 與 DTB；序列埠 console；開不了機時怎麼查（從 bootloader 的輸出到 `earlycon`） | U-Boot 文件；板子的官方文件 |
+| E3 | **Buildroot／Yocto**：交叉工具鏈、root filesystem、映像檔怎麼組出來（兩個都介紹，實作選一個；職缺上哪個常見要先查證） | Buildroot 手冊、Yocto Project 文件 |
+| E4 | **讀 datasheet 與暫存器表**、硬體介面基礎（GPIO、UART、I2C、SPI 的訊號）、用邏輯分析儀看匯流排 | 感測器與 SoC 的 datasheet |
+
+#### D 段：驅動開發（E 段之後）
+
+D1～D8 可以在 QEMU 上做，也可以直接在 E 段準備好的板子上做；D9 起一定用實體開發板。
 
 | 課 | 主題與內容 | 教材 |
 |---|---|---|
@@ -413,17 +484,17 @@ D1～D8 可以在 QEMU 上做；D9 起用實體開發板（使用者 2026-11-09 
 | D9 | **I2C 與 SPI 驅動**、GPIO 與 pinctrl | `Documentation/i2c/`、`Documentation/spi/` |
 | D10 | **MMIO、DMA、PCIe 與 USB 的概念**：`ioremap`、DMA mapping、BAR | LDD3 第 9、12、13、15 章 |
 | D11 | **kernel 除錯**：oops 解讀（`decode_stacktrace.sh`）、`ftrace`／`trace-cmd`、dynamic debug、KASAN／KCSAN、`kgdb`、`kdump` 與 `crash` | `Documentation/dev-tools/`、`Documentation/trace/` |
-| D12 | **電源管理與 Android BSP 概觀**：runtime PM、suspend／resume、Android 的 GKI 與 vendor module | `Documentation/power/`；AOSP kernel 文件 |
+| D12 | **電源管理**：runtime PM、suspend／resume、clock 與 regulator 框架 | `Documentation/power/` |
 | D13 | **Rust for Linux**：kernel 裡的 Rust 抽象層、用 Rust 寫一個簡單模組 | `Documentation/rust/` |
 | 專案 | **在開發板上的 I2C 感測器驅動＋device tree**，放 GitHub 當作品 | — |
 
-#### K1、K2：上游貢獻
+#### AN 段與 C++ 段：排在最後（2026-11-09 使用者決定）
 
 | 課 | 主題與內容 |
 |---|---|
-| K1-1 | `Documentation/process/` 導讀：`submitting-patches.rst`、`coding-style.rst`；`checkpatch.pl`、`get_maintainer.pl` |
-| K1-2 | `git format-patch`／`send-email`、`b4`、在 lore.kernel.org 讀討論；寄給自己的測試信箱走一次 |
-| K2 | 持續：kselftest、KUnit；從 `drivers/staging/`、文件錯誤、編譯警告、syzbot 回報開始送 patch |
+| AN1 | **Android 的 kernel**：AOSP 的 kernel 怎麼建置、GKI 與 vendor module 的分工、`ramdisk` 與分割區 |
+| AN2 | **Android 上除錯**：`adb`、`logcat` 與 `dmesg`、bugreport、Perfetto |
+| C++ | 課數到時再排；以當時職缺的要求為準 |
 
 #### 平行軌道
 
@@ -433,6 +504,12 @@ heap、排序、二分搜尋、圖的 BFS／DFS、動態規劃入門；外加 ke
 
 **B. 面試準備**（從第 ④ 站開始，每週 1 次）：C 語言筆試題型（把各課的觀念整理成考古題形式）、OS 高頻題口頭回答、
 用英文說明自己的作品與 OS 觀念題（外商面試）、履歷與作品集（GitHub）。
+
+**C. 上游 patch**（原本的 K2；K1 上完開始，**每個月至少送一個 patch**）：kselftest、KUnit；從 `drivers/staging/`、文件錯誤、編譯警告、syzbot 回報開始；
+之後隨著 K 字尾的課與 D 段，往有興趣的子系統靠。每個 patch 的來回（審查意見、修改版本）記進進度檔。
+
+**D. 社群閱讀**（**現在就開始**，每週 1 次，2026-11-09 使用者同意）：讀 LWN.net 當週的 kernel 文章（免費版晚一週開放），挑一篇在對話裡講給 Claude 聽或提問；
+K1 之後加上在 lore.kernel.org 追一個子系統的郵件列表。目的是熟悉社群在討論什麼、誰在維護什麼。
 
 ---
 
@@ -488,6 +565,35 @@ heap、排序、二分搜尋、圖的 BFS／DFS、動態規劃入門；外加 ke
 | 7 | 輸入與輸出 | 第 8 課（已上） |
 | 8 | UNIX 系統介面 | 第 ② 站第 4 課 |
 
+### kernel 內部（以 *Linux Kernel Development* 第 3 版的 20 章為清單）
+
+2026-11-09 追加的第五份清單。這本書是 2010 年的（kernel 2.6），觀念還能用，細節以現行原始碼為準。
+
+| 章 | 內容 | 放在哪 |
+|---|---|---|
+| 1 | kernel 簡介 | 第 ① 站延伸筆記〈GNU是什麼〉（已有）、K0-1 |
+| 2 | 取得與編譯 kernel | K0-1 |
+| 3 | 行程管理 | ②K-2 |
+| 4 | 行程排程 | ②K-3 |
+| 5 | 系統呼叫 | ②K-1 |
+| 6 | kernel 的資料結構（list、queue、map、rbtree） | 第 11 課（`list_head`）、平行軌道 A（rbtree 等） |
+| 7、8 | 中斷、下半部 | D5、D6 |
+| 9、10 | 同步的觀念與方法 | ④K、D4 |
+| 11 | 計時器與時間 | D5 |
+| 12 | 記憶體管理 | ③K-2、D3 |
+| 13 | VFS | ⑤K-1 |
+| 14 | 區塊 I/O 層 | ⑤K-2 |
+| 15 | 行程位址空間 | ③K-1 |
+| 16 | page cache 與回寫 | ③K-3 |
+| 17 | 裝置與模組 | K0-2、D7 |
+| 18 | 除錯 | D11 |
+| 19 | 可攜性 | K0-3、E1（ARM64）；**其餘跳過**：用到其他架構時再補 |
+| 20 | patch、開發與社群 | K1、平行軌道 C、D |
+
+### 另外的進階選項
+
+- **xv6（MIT 6.1810）**：教學用的小作業系統，實驗是自己改 kernel。2026-11-09 使用者決定**先不排**；Linux 的 K 字尾課程涵蓋同樣的觀念，之後想更深入再挑幾個實驗做。
+
 ### Linux 驅動（以 LDD3 的章節與 Bootlin 教材為清單）
 
 | 主題 | 放在哪 |
@@ -499,10 +605,11 @@ heap、排序、二分搜尋、圖的 BFS／DFS、動態規劃入門；外加 ke
 | 裝置模型、device tree、平台驅動 | D7、D8 |
 | I2C、SPI、GPIO | D9 |
 | PCI、USB、DMA、MMIO | D10（觀念為主） |
-| 網路驅動 | 第 ⑥ 站第 4 課（觀念）；網通方向再深入 |
+| 網路驅動 | ⑥K-1（觀念）；網通方向再深入 |
 | TTY 驅動、區塊驅動 | **跳過**：職缺少，需要時再補 |
 | 除錯工具 | D11 |
-| 電源管理、Android | D12 |
+| 電源管理 | D12 |
+| Android | AN 段（最後） |
 
 ---
 
@@ -517,21 +624,25 @@ heap、排序、二分搜尋、圖的 BFS／DFS、動態規劃入門；外加 ke
 | C：`static`、`volatile`、`const`、巨集、函式指標 | 第 6、10、12 課 |
 | 變數放在 stack／data／bss 哪裡 | 第 1、6 課（已上）、第 ③ 站第 2 課 |
 | user mode 與 kernel mode、trap、系統呼叫流程 | 第 ② 站第 1 課 |
-| 中斷、context switch | 第 ② 站第 1 課、D6 |
+| 中斷、context switch | 第 ② 站第 1 課、②K-3、D6 |
+| 系統呼叫在 kernel 裡的流程 | ②K-1 |
+| kernel 內部（行程、排程、記憶體、VFS） | ②K、③K、⑤K |
 | 虛擬與實體位址 | 第 ③ 站第 2～3 課 |
 | spinlock、mutex、semaphore、atomic、死結 | 第 ④ 站、D4 |
 | Linux device driver | D1～D10 |
 | I2C、SPI、PCIe、USB | D9、D10 |
-| device tree、U-Boot、board bring-up | K0-3、D8 |
-| ARM 架構 | K0-3（交叉編譯、開機）；指令集只讀觀念 |
+| device tree、U-Boot、board bring-up | K0-3、E2、D8 |
+| ARM 架構 | K0-3（交叉編譯）、E1（exception level、GIC、MMU） |
 | kernel 移植、CVE 修補 | T1（`git`）、K1（找 patch、套 patch）、D11 |
 | 效能與功耗 | 第 ③ 站第 1 課（快取）、D12 |
 | GCC、toolchain | 第 1、6、7 課（已上） |
 | Git | T1、K1 |
 | Python／Bash 腳本 | T2、T3；第 ② 站第 9 課 |
 | TCP/IP、WiFi | 第 ⑥ 站（網通方向要提前） |
-| Linux upstream 貢獻 | K1、K2 |
-| Android BSP | D12（概觀） |
+| Linux upstream 貢獻 | K1、平行軌道 C（每月 patch）、D（社群閱讀） |
+| Android BSP | AN 段（最後） |
+| Buildroot／Yocto、讀 datasheet | E3、E4 |
+| C++ | C++ 段（最後） |
 | 資料結構與演算法 | 平行軌道 A |
 | Rust（加分） | R 段、各站專案的 Rust 版、D13 |
 
