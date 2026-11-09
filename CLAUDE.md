@@ -281,6 +281,7 @@ C／Rust，長期目標是成為 Linux kernel 維護者。路線定義在
 
 - 使用者跑 `python3 tools/serve.py`（只聽 127.0.0.1，預設 port 8000）開 `http://localhost:8000` 作答。`small-project/`、`review/` 頁面上的
   作答框會變成輸入框，按「儲存」（或 Ctrl+S）把內容**寫回 `.md` 同一個作答框**，再自動重建 HTML。不跑伺服器時輸入框是唯讀的。
+  `small-project/`、`review/` 以外，`tools/build_html.py` 的 `ANSWER_FILES` 列出的單一檔案也能作答（2026-11-09 使用者指定：[`learning/課程重新規劃紀錄-第一站收尾時的全面審視.md`](learning/課程重新規劃紀錄-第一站收尾時的全面審視.md) 第七節的問題直接在 HTML 上回答；**不是測驗：不批改、不排複習**）。
 - 所以 **`.md` 仍是唯一的原稿，批改規則全部照舊**：Claude 照樣讀 `.md` 的作答框、在作答框正下方寫批改與參考答案、更新成績表與複習排程，
   改完重跑 `build_html.py`。使用者用 HTML 或直接改 `.md` 作答，結果一樣。
 - 腳本靠**版面**認出作答框，所以出題、建複習檔時要照現有格式，不能變：

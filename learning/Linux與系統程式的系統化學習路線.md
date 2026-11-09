@@ -6,6 +6,8 @@
 > 覺得太零散；想從頭有系統地學 Linux，並把 process、thread、TCP 等 CS 基礎，搭配 C／C++／Rust 一起學
 > 適用範圍：自學規劃；書與課程都是公開、長期被當作標準教材的版本
 > 相關：[學了就忘-如何把知識轉成長期記憶.md](./學了就忘-如何把知識轉成長期記憶.md)（每一站怎麼讀、怎麼複習）
+> 2026-11-09 重新規劃：六站之間插入 C 語言補完、Rust 入門（R 段）、git 與 Python（T 段）、驅動開發（D 段），K0 提早到第 ② 站之後；
+> 全課程的逐課內容見[第九節](#九全課程逐課規劃2026-11-09-重新規劃)，討論經過見[課程重新規劃紀錄](./課程重新規劃紀錄-第一站收尾時的全面審視.md)
 
 **一句話結論：不要「從頭重學 Linux」，而是換一條主線——用「一支程式從寫出來到跑起來、跟別人通訊」
 這條路，依序學編譯與記憶體 → 行程 → 執行緒與同步 → 檔案與 I/O → 網路。這條線同時就是 CS 基礎、
@@ -26,7 +28,9 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 - [六、舊筆記在地圖上的位置與缺口](#六舊筆記在地圖上的位置與缺口)
 - [七、目標是 kernel 維護者：第二段主線](#七目標是-kernel-維護者第二段主線)
 - [八、為什麼建議從 netfilter 切入](#八為什麼建議從-netfilter-切入)
-- [自我測驗](#自我測驗)
+- [九、全課程逐課規劃（2026-11-09 重新規劃）](#九全課程逐課規劃2026-11-09-重新規劃)
+- [十、教材章節對照表](#十教材章節對照表)
+- [十一、職缺需求對照表](#十一職缺需求對照表)
 
 ---
 
@@ -74,6 +78,9 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 | ⑥ | echo server → 多執行緒版 → `epoll` 版 → 最小 HTTP 伺服器；同時用 `tcpdump`／`ss` 看交握 | socket API、TCP 狀態、backlog、並行模型的取捨 |
 
 ⑥ 之後，你既有的 ip rule／nftables／TPROXY 筆記就是「⑦ 核心怎麼處理封包」這一站，已經走了一大段。
+
+> 2026-11-09 更新：六站的順序不變，但之間插入了幾段：① 之後是 Rust 入門（R 段），② 之後是 git、Python（T 段）與 K0，⑥ 之後是驅動開發（D 段）再進 K1。
+> 完整順序、依賴關係圖與逐課內容見[第九節](#九全課程逐課規劃2026-11-09-重新規劃)。
 
 ---
 
@@ -140,6 +147,9 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 **這張表說明了「零散感」的來源**：⑦ 很深，但它依賴的 ②③④⑥ 有大塊空白。
 從 ① 開始往下走，會一站一站把 ⑦ 底下的地基補起來。
 
+> 2026-11-09 檢討：上表第 ① 站的缺口寫了「C 語言本身」，但當初排的第 ① 站 9 課沒有一課在教它（`struct`、位元運算、`malloc`、函式指標都沒排），
+> 到第 ① 站快結束才發現。補在第 ① 站第 9～12 課；為了不再漏，[第十節](#十教材章節對照表)把教材每一章都對到某一課或標明跳過。
+
 ---
 
 ## 七、目標是 kernel 維護者：第二段主線
@@ -176,6 +186,9 @@ kernel 原始碼根目錄的 `MAINTAINERS` 檔，每個子系統一段，裡面�
 | **K2 第一批 patch** | 從風險低的開始：文件錯誤、編譯警告、`drivers/staging/` 的清理、syzbot（Google 的自動 fuzzing 機器人）回報的 bug；同時學會跑測試：kselftest、KUnit | 至少一個 patch 被合進主線（出現在 `git log --author` 裡） |
 | **K3 選定一個子系統深耕** | 訂閱它的郵件列表、每週讀新 patch 與討論、在自己的環境跑它的測試、開始回覆審查意見 | 維護者開始認得你的名字；你審過的 patch 帶著你的 `Reviewed-by:` 被合進去 |
 | **K4 成為審查者／維護者** | 持續 K3，主動接下沒人管的小區塊（例如某個 `S: Orphan` 的驅動或測試） | `MAINTAINERS` 裡出現你的名字 |
+
+> 2026-11-09 更新：K0 排在第 ② 站之後（前面先上 git、Python 的 T 段）；K1 之前插入**驅動開發（D 段，13 課）**——台灣的 kernel 相關職缺以驅動／BSP 為主，
+> 而驅動需要 ③④⑤ 站的觀念。各段內容見[第九節](#九全課程逐課規劃2026-11-09-重新規劃)。
 
 ### kernel 開發的教材（與第一段分開）
 
@@ -217,3 +230,319 @@ K3 要選一個子系統。選的原則是：**你已經在用、已經有問題
 
 （這不是唯一選擇。若之後對檔案系統、排程或驅動更有興趣，換子系統也完全正常——重點是
 選定之後要**長期待在同一個地方**。）
+
+> 2026-11-09 補充：新規劃加了驅動開發（D 段），D 段做完時再決定 K3 要選 netfilter 還是跟驅動工作相關的子系統（例如做過的 I2C、IIO 感測器驅動）。
+
+
+---
+
+## 九、全課程逐課規劃（2026-11-09 重新規劃）
+
+> 2026-11-09 第 ① 站收尾時重新審視整套課程：舊規劃只有第 ① 站排了逐課內容，而且是憑印象挑主題，漏了「C 語言本身」（第六節的缺口表其實寫了）；
+> 也沒有驅動開發、ARM 與開機流程、面試準備。這次對照台灣大廠的職缺（第十一節）與 CS:APP、OSTEP、K&R、LDD3 的章節（第十節）重排，
+> 每一章都分配到某一課或標明跳過的理由。討論與使用者的回答見[課程重新規劃紀錄](./課程重新規劃紀錄-第一站收尾時的全面審視.md)。
+
+### 總順序
+
+| 段 | 課數 | 內容 |
+|---|---|---|
+| ① 第 1～8 課 | 8 | 已上（2026-09-22～10-31） |
+| ① 第 9～12 課 | 4 | C 語言補完 |
+| R 段 | 4 | Rust 入門，最後一課 Rust 重寫 `wc` |
+| ② | 9＋專案 | 行程與例外控制流（含 Bash 腳本）；專案：迷你 shell |
+| T 段 | 3 | git、Python 兩課 |
+| K0 | 3 | 自己編 kernel、第一個模組、ARM64 與開機流程 |
+| ③ | 6＋專案 | 記憶體；專案：`malloc` |
+| ④ | 6＋專案 | 並行；專案：thread pool |
+| ⑤ | 5＋專案 | 檔案與 I/O；專案：`ls -l` |
+| ⑥ | 4＋專案 | 網路；專案：echo server |
+| D 段 | 13＋專案 | 驅動開發；專案：開發板上的 I2C 驅動 |
+| K1／K2 | 2＋持續 | 上游工作流程、第一批 patch |
+| K3／K4 | 以年計 | 選一個子系統深耕（第八節） |
+
+平行軌道 A（資料結構與演算法）現在就開始；平行軌道 B（面試準備）從第 ④ 站開始。每站的專案都是 C 版做完再做 Rust 版。
+
+使用者 2026-11-09 決定**紮實基礎最優先**，不縮減每課的份量。照約每週 1 課估，全部約一年半到兩年；
+跟存款時間（約一年）的關係見[求職規劃第八節](./40歲學底層Linux來得及嗎-一年學習期怎麼接到臺灣大公司的職缺.md#八還沒決定的事)與重新規劃紀錄第八節〈時程〉。
+
+### 為什麼是這個順序：照依賴關係排
+
+純粹以學習來看，最順的排法是**每一課需要的東西都已經在前面教過**。各段之間的依賴：
+
+```mermaid
+flowchart TD
+    C1["① 程式怎麼變成能跑的東西<br/>（含 C 語言補完）"] --> R["Rust 入門"]
+    C1 --> P2["② 行程與例外控制流"]
+    P2 --> T["T 段：git、Python"]
+    T --> K0["K0 自己編 kernel"]
+    P2 --> M3["③ 記憶體"]
+    M3 --> C4["④ 並行"]
+    C4 --> F5["⑤ 檔案與 I/O"]
+    F5 --> N6["⑥ 網路"]
+    M3 --> D["D 段：驅動開發"]
+    C4 --> D
+    F5 --> D
+    K0 --> D
+    D --> K1["K1／K2 上游貢獻"]
+```
+
+圖要看的重點：驅動開發（D 段）**同時依賴 ③④⑤ 和 K0**，所以從學習的角度，它要排在 ⑤ 之後：
+
+- **③ → D**：驅動要配置記憶體（`kmalloc` 與 `GFP` 旗標的意思要懂分頁）、做 DMA（要懂虛擬與實體位址）、實作 `mmap`。
+- **④ → D**：中斷處理、spinlock、RCU 都建立在使用者空間的並行觀念上；沒有 ④，kernel 的鎖只能背。
+- **⑤ → D**：字元裝置的 `read`／`write`／`poll`／`mmap` 就是在**實作**第 ⑤ 站從使用者空間**呼叫**的東西（阻塞與非阻塞、等待佇列、`epoll`）。先在外面用過，再進去實作，最順。
+- **K0 可以早**：K0 只是編 kernel、開機、載入模組，只需要 ① 和 ②。提早做還有一個學習上的好處：③④⑤ 站可以在自己編的 kernel 裡加 `printk`、看 `/proc`，直接觀察 kernel 那一側。
+- **⑥ 不是 D 的前提**（除了網卡驅動），排在 ⑤ 後面是因為它要用到 ④（並行伺服器）和 ⑤（`epoll`）；它在 D 之前或之後都順。建議排在 D 之前：⑥ 第 4 課（kernel 的封包路徑）剛好是進 kernel 內部的過渡，也讓 D 段可以順帶講網卡驅動。
+
+所以結論是**回到舊路線的順序（① → ⑥ 再進 kernel）**，只把 K0 提早到 ② 後面、在 ⑥ 和 K1 之間插入 D 段。
+
+### 逐課內容
+
+每一課照 `CLAUDE.md` 的固定流程：實驗、筆記、作業（寫程式的題目附 good taste 參考解答）、自我測驗、複習。
+「教材」欄寫主要對照的章節；CS:APP 指第 3 版、OSTEP 指線上版的章號、TLPI 指 *The Linux Programming Interface* 的章號、
+LDD3 指 *Linux Device Drivers* 第 3 版（觀念參考，細節以現行 kernel 原始碼與 `Documentation/` 為準）。課程中可以依實際情況拆課或合併，改了就更新這一節。
+
+#### 第 ① 站（續）：C 語言補完
+
+| 課 | 主題與內容 | 教材 | 作業方向 |
+|---|---|---|---|
+| 9 | **位元運算與型別轉換規則**：`&`／`\|`／`^`／`~`／`<<`／`>>`；遮罩的設定、清除、測試、切換；位移的未定義行為（移超過寬度、負數左移）；算術與邏輯右移；整數提升與一般算術轉換（為什麼 `char + char` 是 `int`）；**一節**浮點數 IEEE 754（符號、指數、有效數字，`0.1` 為什麼不精確，kernel 為什麼不用浮點） | CS:APP 2.1.7～2.1.10、2.3、2.4 | 解析權限位元／旗標的小工具；位元技巧題 |
+| 10 | **`struct`、`union`、`enum`、`typedef`、`const`、函式指標**：記憶體版面、對齊與 padding（`offsetof`、`sizeof`、`packed`）；組語怎麼存取 `struct` 欄位與陣列；`union` 看同一段 byte；`const int *` 與 `int *const`；`volatile` 的真正意思與 kernel 為什麼不鼓勵；函式指標、callback（`qsort`）、操作表（`file_operations` 的預告） | CS:APP 3.8～3.9；K&R 第 5～6 章 | 用操作表寫一個可換後端的小程式 |
+| 11 | **動態記憶體與鏈結串列**：`malloc`／`calloc`／`realloc`／`free`；記憶體錯誤五種（洩漏、use-after-free、double free、越界、未初始化）用 ASan／LeakSanitizer／Valgrind 抓；指標的指標；單向鏈結串列（Linus 的 `**pp` 刪節點）；kernel 的嵌入式串列 `list_head` 與 `container_of`；`goto` 集中清理資源 | CS:APP 9.9（只到 API）、9.11；Linux `include/linux/list.h` | 用 `container_of` 寫嵌入式串列 |
+| 12 | **前處理器與安全的 C**：巨集的陷阱（括號、重複求值、`do { } while (0)`、`#`／`##`）、GNU 擴充（`typeof`、statement expression、`__attribute__`）、`#ifdef` 條件編譯（kernel 的 `CONFIG_`）、標頭檔裡的 `static inline`；字串函式的陷阱（`strcpy`／`strncpy`／`strscpy`／`snprintf`／`memcpy`）；緩衝區溢位攻擊與防禦（canary、ASLR、NX） | CS:APP 3.10；kernel `coding-style.rst` 第 12 節 | 讀懂並改寫 kernel 風格的巨集；溢位實驗 |
+
+舊規劃的第 9 課「Rust 重寫 `wc`」改成 R 段第 4 課。
+
+#### R 段：Rust 入門（第 ① 站之後）
+
+使用者 2026-11-09 決定保留 Rust：每站 C 版專案做完後用 Rust 重寫，筆記補一段「C 與 Rust 的差別」（第五節的固定節奏照舊）。
+R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用到的新觀念。
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| R1 | `cargo`、基本語法、所有權與 move | *The Rust Programming Language* 第 1～4 章 |
+| R2 | 借用與生命週期、slice、`String` 與 UTF-8 | 同上第 4、8 章 |
+| R3 | `enum`／`match`、`Result` 與 `?`、trait 入門 | 同上第 6、9、10 章 |
+| R4 | **第 ① 站收尾：Rust 重寫 `wc`**，筆記補「C 與 Rust 的差別」（舊規劃的第 9 課） | — |
+
+#### 第 ② 站：行程與例外控制流
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| 1 | **從使用者態進到核心**：user mode／kernel mode、例外的四種（中斷、trap、fault、abort）、`syscall` 指令與系統呼叫表、vDSO、`strace` 是怎麼辦到的（`ptrace` 預告）、context switch 的概念 | CS:APP 8.1；OSTEP 第 6 章 |
+| 2 | **行程**：PID、`/proc/<pid>/`、`fork`、行程樹、`exit`／`wait`、殭屍與孤兒 | CS:APP 8.2～8.4；OSTEP 第 4～5 章；TLPI 第 24～26 章 |
+| 3 | **`execve` 與程式載入**：接回第 1 課的 ELF 與 `ld.so`、環境變數、新程式的堆疊上放了什麼 | CS:APP 8.4、7.9；TLPI 第 27 章 |
+| 4 | **fd 與重新導向**：fd 表、開啟檔案表、inode 三層；`open`／`read`／`write`／`close` 與 `stdio` 的差別；`dup2`、`O_CLOEXEC` | CS:APP 10.1～10.10；TLPI 第 4～5 章 |
+| 5 | **管線**：`pipe`、兩個行程串起來、`SIGPIPE`、管線的緩衝 | TLPI 第 44 章 |
+| 6 | **signal（一）**：產生、遞送、處理；`sigaction`；async-signal-safe；在 handler 裡保存 `errno` | CS:APP 8.5；TLPI 第 20～22 章 |
+| 7 | **signal（二）與工作控制**：行程群組、session、控制終端、Ctrl-C／Ctrl-Z、前景與背景 | TLPI 第 34 章 |
+| 8 | **CPU 排程**：排程要解決的問題、MLFQ、Linux 的 CFS 與 EEVDF、`nice`、CPU affinity；用 `chrt`、`taskset`、`/proc/<pid>/sched` 觀察 | OSTEP 第 7～10 章 |
+| 9 | **Bash 腳本**：變數與引號、條件與迴圈、函式、`set -euo pipefail`、`trap`；排在學完行程、管線、signal 之後，每個語法都能對回本站的觀念 | `man bash`；*Bash Reference Manual* |
+| 專案 | **迷你 shell**（C 版＋Rust 版）：執行命令、`$?`、`>`／`<` 重新導向、`\|` 管線、Ctrl-C 不殺掉 shell | CS:APP shell lab |
+
+#### T 段與 K0：git、Python 與自己編 kernel（第 ② 站之後）
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| T1 | **git 的資料模型**：blob／tree／commit、分支只是指標、`rebase`、`bisect`（kernel 找出哪個 commit 引入 bug 的標準工具）、`format-patch` | *Pro Git* 第 10 章 |
+| T2 | **Python 入門**（給會 Go／PHP 的人）：型別、容器（`list`／`dict`／`set`）、例外、模組與套件、虛擬環境 | Python 官方教學 |
+| T3 | **Python 自動化**：`subprocess`、正規表示式解析 log、`argparse`、寫測試腳本 | Python 官方文件 |
+| K0-1 | **編譯 kernel 並用 QEMU 開機**：原始碼目錄結構、Kconfig／`make menuconfig`、`make`、用 busybox 做最小 initramfs、`qemu-system-x86_64` 開機 | LFD103；`Documentation/admin-guide/README.rst` |
+| K0-2 | **第一個核心模組**：Kbuild、`insmod`／`rmmod`／`modinfo`、`printk` 與 `dmesg`、`module_param`、授權與 taint | LDD3 第 2 章 |
+| K0-3 | **ARM64 與開機流程**：交叉編譯（`ARCH=arm64 CROSS_COMPILE=`）、`qemu-system-aarch64 -M virt`、開機流程（ROM → bootloader／U-Boot → kernel → init）、device tree 是什麼（`.dts` → `.dtb`） | Bootlin 的 embedded Linux 教材 |
+
+#### 第 ③ 站：記憶體
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| 1 | **記憶體階層與快取**：locality、cache line、命中與失誤；寫程式量測不同步長的速度；false sharing 預告 | CS:APP 第 6 章 |
+| 2 | **位址空間與分頁**：`/proc/<pid>/maps`、虛擬與實體位址、頁表、x86-64 與 ARM64 的四層頁表 | CS:APP 9.1～9.6；OSTEP 第 13、15～20 章 |
+| 3 | **TLB、page fault、寫入時複製**：minor／major fault、demand paging、`fork` 的寫入時複製；第 7 課延到本站的 10-2、10-3 在這課作答 | CS:APP 9.7～9.8；OSTEP 第 19 章 |
+| 4 | **`mmap`**：檔案對映與匿名對映、共享記憶體、`/proc/<pid>/smaps` 的 `Pss` | CS:APP 9.8；TLPI 第 49 章 |
+| 5 | **`malloc` 怎麼來的**：`brk`／`mmap`、隱式與顯式空閒串列、分割與合併、glibc 的 arena | CS:APP 9.9；OSTEP 第 17 章 |
+| 6 | **換頁與回收**：swap、page cache 預告、overcommit、OOM killer | OSTEP 第 21～22 章 |
+| 專案 | **自己的 `malloc`**（C 版）；Rust 版練 `unsafe`、原始指標與 `GlobalAlloc` | CS:APP malloc lab |
+
+#### 第 ④ 站：並行
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| 1 | **執行緒**：跟行程差在哪、`pthread_create`／`join`、共享與不共享的東西 | CS:APP 12.3；OSTEP 第 26～27 章 |
+| 2 | **競態條件**：重現計數器的 bug、從組語看 `i++` 為什麼不是原子操作、ThreadSanitizer | CS:APP 12.4～12.5 |
+| 3 | **mutex 與死結**：臨界區、死結的四個條件、上鎖順序 | OSTEP 第 28～29、32 章 |
+| 4 | **條件變數與 semaphore**：生產者與消費者 | OSTEP 第 30～31 章 |
+| 5 | **原子操作與記憶體順序**：CAS、自己寫 spinlock、memory barrier、C11 `<stdatomic.h>`；為 kernel 的 spinlock、RCU 鋪路 | *Rust Atomics and Locks* 第 1～3 章的觀念（用 C 寫）；`Documentation/memory-barriers.txt` 導讀 |
+| 6 | **執行緒安全與可重入**：`strtok` 與 `strtok_r`、signal 與執行緒、per-CPU 與 RCU 的觀念 | CS:APP 12.7 |
+| 專案 | **thread pool＋會出競態的計數器**：先重現 bug 再修（C 版）；Rust 版練 `Send`／`Sync`、`Arc`／`Mutex`、atomic | *Rust Atomics and Locks* |
+
+#### 第 ⑤ 站：檔案與 I/O
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| 1 | inode、目錄項、硬連結與符號連結、`stat`、權限位元與 `umask` | CS:APP 10.6～10.7；TLPI 第 15、18 章 |
+| 2 | 緩衝的層次：`stdio` 緩衝、page cache、磁碟；`fsync`、`O_DIRECT`；用 `strace` 比較 | TLPI 第 13 章 |
+| 3 | 檔案系統的實作：superblock、bitmap、inode table；ext4 的 extent；VFS 與掛載 | OSTEP 第 39～41 章 |
+| 4 | 崩潰一致性：`fsck` 與 journaling；SSD、eMMC、UFS（BSP 常碰到的儲存裝置） | OSTEP 第 42、44 章 |
+| 5 | 阻塞與非阻塞、`select`／`poll`／`epoll`、`io_uring` 簡介 | TLPI 第 63 章 |
+| 專案 | 自己的 `ls -l`（C 版＋Rust 版）；有無緩衝寫檔的效能比較 | — |
+
+#### 第 ⑥ 站：網路
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| 1 | socket API、TCP 的 client 與 server（echo） | CS:APP 11.4；Beej |
+| 2 | TCP 交握與狀態機、backlog；用 `tcpdump`、`ss` 觀察 | TLPI 第 61 章 |
+| 3 | 並行伺服器：多行程、多執行緒、`epoll` 三種版本比較 | CS:APP 12.1～12.2 |
+| 4 | kernel 的封包路徑概觀：`sk_buff`、NAPI、網卡驅動在哪裡、netfilter hook（接回 `linux/` 的舊筆記） | `Documentation/networking/` |
+| 專案 | echo server 三種版本＋最小 HTTP 伺服器（C 版）；Rust 版用 `std::net` | CS:APP Tiny |
+
+#### D 段：驅動開發（第 ⑥ 站之後）
+
+D1～D8 可以在 QEMU 上做；D9 起用實體開發板（使用者 2026-11-09 決定要買，**到 D 段前再查型號與價格**）。
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| D1 | **字元裝置**：`cdev` 與 `misc` 裝置、`file_operations`、`copy_to_user`／`copy_from_user` 為什麼不能直接用指標 | LDD3 第 3 章 |
+| D2 | **跟使用者空間溝通**：`ioctl`、sysfs、debugfs、procfs，什麼時候用哪個 | LDD3 第 6 章；`Documentation/filesystems/sysfs.rst` |
+| D3 | **kernel 的記憶體配置**：`kmalloc`／`vmalloc`／`GFP_KERNEL` 與 `GFP_ATOMIC`、slab、頁面配置 | LDD3 第 8 章；`Documentation/core-api/memory-allocation.rst` |
+| D4 | **kernel 裡的並行**：spinlock、mutex、atomic、lockdep、RCU 入門 | LDD3 第 5 章；`Documentation/RCU/` |
+| D5 | **時間與延後執行**：jiffies、timer、workqueue、softirq | LDD3 第 7 章 |
+| D6 | **中斷**：`request_irq`、上半部與下半部、threaded IRQ | LDD3 第 10 章 |
+| D7 | **裝置模型**：bus、device、driver、`probe`、platform driver | LDD3 第 14 章；`Documentation/driver-api/driver-model/` |
+| D8 | **device tree**：語法、`compatible`、binding、在驅動裡讀屬性 | `Documentation/devicetree/` |
+| D9 | **I2C 與 SPI 驅動**、GPIO 與 pinctrl | `Documentation/i2c/`、`Documentation/spi/` |
+| D10 | **MMIO、DMA、PCIe 與 USB 的概念**：`ioremap`、DMA mapping、BAR | LDD3 第 9、12、13、15 章 |
+| D11 | **kernel 除錯**：oops 解讀（`decode_stacktrace.sh`）、`ftrace`／`trace-cmd`、dynamic debug、KASAN／KCSAN、`kgdb`、`kdump` 與 `crash` | `Documentation/dev-tools/`、`Documentation/trace/` |
+| D12 | **電源管理與 Android BSP 概觀**：runtime PM、suspend／resume、Android 的 GKI 與 vendor module | `Documentation/power/`；AOSP kernel 文件 |
+| D13 | **Rust for Linux**：kernel 裡的 Rust 抽象層、用 Rust 寫一個簡單模組 | `Documentation/rust/` |
+| 專案 | **在開發板上的 I2C 感測器驅動＋device tree**，放 GitHub 當作品 | — |
+
+#### K1、K2：上游貢獻
+
+| 課 | 主題與內容 |
+|---|---|
+| K1-1 | `Documentation/process/` 導讀：`submitting-patches.rst`、`coding-style.rst`；`checkpatch.pl`、`get_maintainer.pl` |
+| K1-2 | `git format-patch`／`send-email`、`b4`、在 lore.kernel.org 讀討論；寄給自己的測試信箱走一次 |
+| K2 | 持續：kselftest、KUnit；從 `drivers/staging/`、文件錯誤、編譯警告、syzbot 回報開始送 patch |
+
+#### 平行軌道
+
+**A. 資料結構與演算法**（2026-11 起**現在就開始**，每週 2 次；用 C 寫，R 段之後可以改用 Rust 或兩種都寫；使用者要考外商，練越多越好）：陣列與字串、鏈結串列、堆疊與佇列、雜湊表、二元樹與 BST、
+heap、排序、二分搜尋、圖的 BFS／DFS、動態規劃入門；外加 kernel 會用到的 rbtree、bitmap、xarray 的觀念。
+用 LeetCode 練題（用 C 寫）。不排進主線、不擋進度；練習照樣批改，但不排間隔複習（要排的話再決定）。
+
+**B. 面試準備**（從第 ④ 站開始，每週 1 次）：C 語言筆試題型（把各課的觀念整理成考古題形式）、OS 高頻題口頭回答、
+用英文說明自己的作品與 OS 觀念題（外商面試）、履歷與作品集（GitHub）。
+
+---
+
+## 十、教材章節對照表
+
+每一章都要嘛分配到某一課，要嘛標明跳過並寫理由。新增或調整課程時，這張表要跟著改。
+
+### CS:APP（第 3 版）
+
+| 章 | 內容 | 放在哪 |
+|---|---|---|
+| 1 | 系統概覽 | 第 ① 站第 1 課（已上） |
+| 2.1～2.3 | 資訊的儲存、整數的表示與運算 | 第 2 課（已上）；位元運算（2.1.7～2.1.10）補在第 9 課 |
+| 2.4 | 浮點數 | 第 9 課的一節 |
+| 3.1～3.7 | 機器碼、資料移動、算術、控制、函式呼叫 | 第 4、5 課（已上） |
+| 3.8～3.9 | 陣列、`struct`、`union`、對齊 | 第 10 課 |
+| 3.10 | 指標與緩衝區溢位 | 第 3 課（已上，部分）、第 12 課 |
+| 3.11 | 浮點指令 | **跳過**：路線決定不學 SIMD 與浮點指令 |
+| 4 | 處理器架構（Y86） | **跳過**：硬體設計，跟驅動與 kernel 工作關係小 |
+| 5 | 程式效能最佳化 | **跳過，需要時補**：用到 `perf` 時（D11 或工作後）再教 |
+| 6 | 記憶體階層 | 第 ③ 站第 1 課 |
+| 7 | 連結 | 第 1、6、7 課（已上） |
+| 8 | 例外控制流 | 第 ② 站第 1～7 課 |
+| 9 | 虛擬記憶體 | 第 ③ 站第 2～6 課；9.9、9.11 的 API 部分在第 11 課 |
+| 10 | 系統層級 I/O | 第 ② 站第 4 課、第 ⑤ 站 |
+| 11 | 網路程式設計 | 第 ⑥ 站 |
+| 12 | 並行程式設計 | 第 ④ 站、第 ⑥ 站第 3 課 |
+
+### OSTEP
+
+| 部分 | 章 | 放在哪 |
+|---|---|---|
+| 虛擬化 CPU | 4～6 行程、API、limited direct execution | 第 ② 站第 1～2 課 |
+| | 7～10 排程 | 第 ② 站第 8 課 |
+| 虛擬化記憶體 | 13～24 | 第 ③ 站 |
+| 並行 | 26～33 | 第 ④ 站；第 33 章事件驅動在第 ⑤ 站第 5 課 |
+| 持久化 | 36～37 I/O 裝置、硬碟 | D10（裝置與 DMA）、第 ⑤ 站第 4 課 |
+| | 38 RAID | **跳過**：伺服器儲存方向才需要 |
+| | 39～45 檔案系統、崩潰一致性、SSD、資料完整性 | 第 ⑤ 站第 1～4 課（第 43 章 LFS、第 45 章資料完整性只講觀念） |
+| | 47～50 分散式系統 | **跳過**：不在目標職缺範圍 |
+| 安全 | 52～57 | **跳過**：安全相關的部分（溢位、權限）已分散在第 12 課、第 ⑤ 站第 1 課 |
+
+### C 語言（以 K&R 第 2 版章節為清單）
+
+| 章 | 內容 | 放在哪 |
+|---|---|---|
+| 1 | 入門 | 第 1 課（已上） |
+| 2 | 型別、運算子、運算式 | 第 2 課（已上）；位元運算與型別轉換在第 9 課 |
+| 3 | 控制流程 | 第 4 課（從組語的角度，已上）；`goto` 在第 11 課 |
+| 4 | 函式與程式結構、前處理器 | 第 1、6 課（已上）；巨集在第 12 課 |
+| 5 | 指標與陣列 | 第 2、3 課（已上）；指標的指標、函式指標在第 10、11 課 |
+| 6 | 結構 | 第 10、11 課 |
+| 7 | 輸入與輸出 | 第 8 課（已上） |
+| 8 | UNIX 系統介面 | 第 ② 站第 4 課 |
+
+### Linux 驅動（以 LDD3 的章節與 Bootlin 教材為清單）
+
+| 主題 | 放在哪 |
+|---|---|
+| 模組、Kbuild | K0-2 |
+| 字元裝置、`ioctl`、sysfs | D1、D2 |
+| 並行與競爭、時間、記憶體配置 | D3～D5 |
+| 中斷 | D6 |
+| 裝置模型、device tree、平台驅動 | D7、D8 |
+| I2C、SPI、GPIO | D9 |
+| PCI、USB、DMA、MMIO | D10（觀念為主） |
+| 網路驅動 | 第 ⑥ 站第 4 課（觀念）；網通方向再深入 |
+| TTY 驅動、區塊驅動 | **跳過**：職缺少，需要時再補 |
+| 除錯工具 | D11 |
+| 電源管理、Android | D12 |
+
+---
+
+## 十一、職缺需求對照表
+
+2026-11-09 用網路搜尋整理台灣的 Linux kernel 相關職缺（聯發科、NVIDIA、Google、瑞昱、聯詠、高通、AMD 等）與面試心得；各公司的方向與共同點見[課程重新規劃紀錄第一節](./課程重新規劃紀錄-第一站收尾時的全面審視.md#一台灣的-linux-kernel-相關職缺在要什麼)。下表是反方向的對照：每一項要求在哪一課學到。
+
+| 職缺或面試上的要求 | 在哪一課學到 |
+|---|---|
+| C：指標、指標的指標、陣列的指標 | 第 2、3、10、11 課 |
+| C：位元運算 | 第 9 課 |
+| C：`static`、`volatile`、`const`、巨集、函式指標 | 第 6、10、12 課 |
+| 變數放在 stack／data／bss 哪裡 | 第 1、6 課（已上）、第 ③ 站第 2 課 |
+| user mode 與 kernel mode、trap、系統呼叫流程 | 第 ② 站第 1 課 |
+| 中斷、context switch | 第 ② 站第 1 課、D6 |
+| 虛擬與實體位址 | 第 ③ 站第 2～3 課 |
+| spinlock、mutex、semaphore、atomic、死結 | 第 ④ 站、D4 |
+| Linux device driver | D1～D10 |
+| I2C、SPI、PCIe、USB | D9、D10 |
+| device tree、U-Boot、board bring-up | K0-3、D8 |
+| ARM 架構 | K0-3（交叉編譯、開機）；指令集只讀觀念 |
+| kernel 移植、CVE 修補 | T1（`git`）、K1（找 patch、套 patch）、D11 |
+| 效能與功耗 | 第 ③ 站第 1 課（快取）、D12 |
+| GCC、toolchain | 第 1、6、7 課（已上） |
+| Git | T1、K1 |
+| Python／Bash 腳本 | T2、T3；第 ② 站第 9 課 |
+| TCP/IP、WiFi | 第 ⑥ 站（網通方向要提前） |
+| Linux upstream 貢獻 | K1、K2 |
+| Android BSP | D12（概觀） |
+| 資料結構與演算法 | 平行軌道 A |
+| Rust（加分） | R 段、各站專案的 Rust 版、D13 |
+
+**來源**（職缺彙整網站的刊登日期不一，以各公司官網的現行職缺為準）：
+
+- 聯發科：[1111 Linux嵌入式軟體工程師(Kernel)](https://www.1111.com.tw/job/97390313/)、[freehire 嵌入式 Linux 軟體資深工程師／技術經理_新竹](https://freehire.me/jobs/qian-ru-shi-linux-ruan-ti-zi-shen-gong-cheng-shi-ji-shu-jing-li-xin-zhu-lian-fa-ke-ji-gu-fen-you-xian-gong-si-daqp7l6o)、[Dcard 聯發科 GPU 系統軟體工程師](https://www.dcard.tw/f/tech_job/p/260919645)
+- NVIDIA：[Senior Firmware Application Engineer - System Software（台北）](https://www.dreamworkhq.com/job/1d05ed04-e97b-45c5-9cb0-e5a980d32fa3)、[System Software Engineer - GPU and SOC（2027 研替實習）](https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Taiwan-Taipei/System-Software-Engineer---GPU-and-SOC--2027-RDSS-Intern-_JR2023628)、[Senior Systems Software Engineer, Base OS - Kernel](https://jobs.nvidia.com/careers/job/893393655081)
+- Google：[Senior Software Engineer, Kernel and AI Diagnostics, Pixel](https://freehire.me/jobs/senior-software-engineer-kernel-and-ai-diagnostics-pixel-google-mei-shang-ke-gao-guo-ji-you-xian-gong-si-slmbx3jx)、[Software Engineer III, Embedded, Pixel Core USB](https://workopia.io/jobs/84d247c2f6edd4c705ef708b8ddf5836)、[Software Engineer, Embedded Software, Silicon](https://www.google.com/about/careers/applications/jobs/results/81797496413528774)
+- 瑞昱：[Driver/MCU firmware 系統設計開發工程師](https://freehire.me/jobs/driver-mcu-firmware-xi-tong-she-ji-kai-fa-gong-cheng-shi-realtek-dcsu4aud)、[Switch/Router/Gateway 軟韌體設計工程師](https://freehire.me/jobs/switch-router-gatewayruan-ren-ti-she-ji-gong-cheng-shi-realtek-5mjkv45l)、[WiFi 系統設計工程師](https://freehire.me/jobs/wifixi-tong-she-ji-gong-cheng-shi-c2-realtek-vjmf5zrn)
+- 聯詠、研華、緯致：[聯詠 Linux BSP Engineer](https://freehire.me/jobs/linux-bsp-engineer-i6p-lian-yong-ke-ji-gu-fen-you-xian-gong-si-idb4wxh7)、[研華 Linux BSP Engineer](https://workopia.io/jobs/8bc1b5163b51d1fe3987cff63a8806f6)、[緯致 BSP Engineer](https://freehire.me/jobs/s-bsp-engineer-hsinchu-wei-zhi-ke-ji-gu-fen-you-xian-gong-si-y3tlj6ky)
+- 整體行情：[Glassdoor 台灣 linux kernel 職缺](https://www.glassdoor.sg/Job/taiwan-linux-kernel-jobs-SRCH_IL.0,6_IN240_KO7,19.htm)、[智微 Firmware Engineer (SoC)](https://freehire.me/jobs/firmware-engineer-soc-zhi-wei-ke-ji-gu-fen-you-xian-gong-si-op4bc4sb)
+- 面試心得（2016～2022 年，題型可參考）：[聯發科研替面試心得](https://medium.com/hungys-blog/mediatek-rdss-interview-562697e9fc03)、[面試紀錄＆練習（聯發科）](https://hackmd.io/@chiangkd/interview)、[2022 聯發科軟韌體實習面試](https://medium.com/@firmw.life/2022%E8%81%AF%E7%99%BC%E7%A7%91%E8%BB%9F%E9%9F%8C%E9%AB%94%E5%AF%A6%E7%BF%92%E9%9D%A2%E8%A9%A6-a5eef7a908d9)、[PTT 研替面試心得（聯發科）](https://www.ptt.cc/man/Tech_Job/DB04/D72B/DA3E/D98E/DB15/M.1472217025.A.0D8.html)
+
+---

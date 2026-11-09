@@ -26,6 +26,13 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "html"
 SKIP_DIRS = {"tools", "html", ".git"}
 PRACTICE_DIRS = ("small-project", "review")  # 作答區，不是筆記領域
+# 作答區以外、也要能在 HTML 上作答的單一檔案（2026-11-09 使用者指定：課程重新規劃紀錄的問題直接在 HTML 上回答）
+ANSWER_FILES = {"learning/課程重新規劃紀錄-第一站收尾時的全面審視.md"}
+
+
+def answerable(rel):
+    """這個檔案的作答框要不要變成輸入框：作答區資料夾，或 ANSWER_FILES 裡的檔案。"""
+    return rel.parts[0] in PRACTICE_DIRS or rel.as_posix() in ANSWER_FILES
 SKIP_FILES = set()
 ROOT_FILES = {"CLAUDE.md"}  # 根目錄裡也要轉的檔（規則文件）
 LANG_ALIAS = {"asm": "gas", "sh": "bash", "zsh": "bash", "jsonc": "json", "console": "console"}
@@ -222,7 +229,7 @@ def practice_slot(tokens, lines, quote_line):
 
 def mark_answer_boxes(tokens, src_rel, lines):
     """作答區（small-project、review）裡沒標語言的程式碼區塊，前一行是作答框標籤（或正下方是批改）的，換成輸入框；已批改的唯讀。"""
-    if src_rel.parts[0] not in PRACTICE_DIRS:
+    if not answerable(src_rel):
         return 0
     n = 0
     inserts = []

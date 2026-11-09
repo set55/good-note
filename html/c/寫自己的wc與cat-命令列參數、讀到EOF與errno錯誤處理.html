@@ -13,7 +13,7 @@
 <div class="layout">
 <nav class="side">
 <div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">c</a></div>
-<div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleAnswers(true)">展開答案</button><button onclick="toggleAnswers(false)">收起答案</button></div>
 <ul>
 <li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
 <li class="l2"><a href="#%E9%9B%B6%E9%96%8B%E8%AA%B2%E8%A4%87%E7%BF%92%E7%AC%AC-7-%E8%AA%B2%E5%8D%A1%E4%BD%8F%E7%9A%84%E8%A7%80%E5%BF%B5">零、開課複習：第 7 課卡住的觀念</a></li>
@@ -2479,6 +2479,27 @@ exit=1
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>1-1</strong>【<a href="#%E9%8C%AF%E8%AA%A4%E7%A4%BA%E7%AF%84%E7%94%A8-char-%E6%8E%A5-getchar">筆記第三節〈錯誤示範：用 <code>char</code> 接 <code>getchar()</code>〉</a>】核心關鍵：</p>
+<ol>
+<li><code>0xff</code>（255）存進有號 <code>char</code> 變成 <strong>−1</strong>（8 位元 <code>11111111</code> 用二補數讀）。</li>
+<li>比較時 <code>c</code> 升成 <code>int</code> 還是 −1，跟 <code>EOF</code>（−1）相等，迴圈在第 3 個 byte 停下，只數到 <code>A</code>、<code>B</code>。</li>
+</ol>
+<p><strong>詳細說明</strong>：<code>-Wall</code> 不會警告這個錯。純 ASCII 檔不會出事（值都 ≤ 127），中文的 UTF-8 與二進位檔才會出現 ≥ <code>0x80</code> 的 byte。</p>
+<p><strong>1-2</strong>【<a href="#%E9%8C%AF%E8%AA%A4%E7%A4%BA%E7%AF%84%E7%94%A8-char-%E6%8E%A5-getchar">筆記第三節〈錯誤示範：用 <code>char</code> 接 <code>getchar()</code>〉</a>】核心關鍵：</p>
+<ol>
+<li>真的讀到檔尾時，<code>getchar</code> 回傳 <code>EOF</code>（−1），存進<strong>無號</strong> <code>char</code> 變成 <strong>255</strong>。</li>
+<li>比較時 <code>c</code> 升成 <code>int</code> 是 255（0～255 之間），永遠不等於 −1，迴圈停不下來；<code>getchar</code> 之後一直回傳 <code>EOF</code>、一直被當成 255。</li>
+</ol>
+<p><strong>詳細說明</strong>：讀到 <code>0xff</code> 時反而沒事（255 存進無號 <code>char</code> 還是 255）；壞掉的是檔尾那一刻：<code>EOF</code> 一存進 <code>char</code> 就消失了。ARM 上的 Linux 預設 <code>char</code> 就是無號，所以同一支程式換平台會從「提早停」變成「停不下來」。</p>
+<p><strong>1-3</strong>【<a href="#%E4%B8%80%E6%AC%A1%E8%AE%80%E4%B8%80%E5%80%8B-bytegetchargetc">筆記第三節〈一次讀一個 byte：<code>getchar</code>、<code>getc</code>〉</a>】核心關鍵：</p>
+<ol>
+<li><code>getchar</code> 要能回傳 <strong>257 種</strong>值：256 種 byte（0～255）＋ 1 個跟它們都不一樣的 <code>EOF</code>（−1）。</li>
+<li><code>char</code> 只有 8 位元、256 種值，不管有號或無號都裝不下第 257 種；一旦存進 <code>char</code>，「byte 255」和 <code>EOF</code> 是同一個位元樣式 <code>11111111</code>，分不出來。<code>int</code> 放得下 0～255 再加 −1（<code>0x000000ff</code> 與 <code>0xffffffff</code>）。</li>
+</ol>
+<p><strong>詳細說明</strong>：有號 <code>char</code> 的症狀是 1-1（<code>0xff</code> 被當成 <code>EOF</code>，提早停），無號 <code>char</code> 的症狀是 1-2（<code>EOF</code> 被當成 255，停不下來）——兩種都錯，原因是同一個：值的種類比 <code>char</code> 多一個。所以接 <code>getchar</code>／<code>getc</code> 的變數一定要用 <code>int</code>。</p>
+</details>
 </li>
 <li>
 <p>下面的 <code>stale.c</code> 在同一個資料夾執行（<code>ok.txt</code> 存在、<code>nofile.txt</code> 不存在：<code>echo hi &gt; ok.txt</code>），編譯 <code>gcc -Wall stale.c -o stale &amp;&amp; ./stale</code>，第二行印出「成功之後：good = 0x612d78eab2a0, errno = 2 (No such file or directory)」。(1) <code>good</code> 開成功了，<code>errno</code> 為什麼還是 2？(2) 所以要怎麼判斷一個函式有沒有失敗？什麼時候讀 <code>errno</code> 才有意義？(3) 同學把錯誤處理寫成下面第二段那樣：<code>fopen</code> 失敗後先 <code>printf(&quot;開檔失敗\n&quot;);</code> 再 <code>perror(argv[1]);</code>。這樣寫有什麼風險？</p>
@@ -2512,6 +2533,27 @@ exit=1
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>2-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E6%88%90%E5%8A%9F%E7%9A%84%E5%91%BC%E5%8F%AB%E4%B8%8D%E6%9C%83%E6%8A%8A-errno-%E6%B8%85%E6%88%90-0">筆記第四節〈實驗：成功的呼叫不會把 <code>errno</code> 清成 0〉</a>】核心關鍵：</p>
+<ol>
+<li>成功的呼叫<strong>不會</strong>把 <code>errno</code> 清成 0（<code>errno</code> 只在失敗時被設定）。</li>
+<li>所以那個 2（<code>ENOENT</code>）是<strong>前一個</strong> <code>fopen(&quot;nofile.txt&quot;)</code> 失敗時留下的舊值，跟 <code>good</code> 無關。</li>
+</ol>
+<p><strong>詳細說明</strong>：如果寫成「<code>fopen</code> 之後看 <code>errno</code> 是不是 0 來判斷成功」，這裡就會把成功的 <code>good</code> 誤判成失敗。</p>
+<p><strong>2-2</strong>【<a href="#%E9%8C%AF%E8%AA%A4%E5%9B%9E%E5%A0%B1%E7%9A%84%E6%85%A3%E4%BE%8B%E5%9B%9E%E5%82%B3%E5%80%BC%E8%AA%AA%E5%A4%B1%E6%95%97%E4%BA%86errno-%E8%AA%AA%E7%82%BA%E4%BB%80%E9%BA%BC">筆記第四節〈錯誤回報的慣例：回傳值說「失敗了」，<code>errno</code> 說「為什麼」〉</a>與〈實驗：成功的呼叫不會把 <code>errno</code> 清成 0〉】核心關鍵：</p>
+<ol>
+<li>看<strong>回傳值</strong>判斷有沒有失敗：<code>fopen</code> 回 <code>NULL</code>、<code>getc</code> 回 <code>EOF</code>、系統呼叫回 −1（每個函式的失敗值看 man page 的 RETURN VALUE）。</li>
+<li>只有回傳值說失敗了，<strong>之後馬上</strong>讀 <code>errno</code> 才有意義（中間不能再呼叫其他可能改動 <code>errno</code> 的函式）；成功時的 <code>errno</code> 是沒有意義的舊值。</li>
+</ol>
+<p><strong>詳細說明</strong>：<code>errno</code> 是「失敗的原因」，不是「有沒有失敗」。少數函式的回傳值沒有專門表示失敗的值（<code>strtol</code> 回 0 可能是真的 0、<code>LONG_MAX</code> 可能是真的最大值），這時才要先 <code>errno = 0</code> 再呼叫、事後看 <code>errno</code>——本課的 <code>fopen</code>、<code>getc</code> 都不是這種。</p>
+<p><strong>2-3</strong>【<a href="#%E9%8C%AF%E8%AA%A4%E5%9B%9E%E5%A0%B1%E7%9A%84%E6%85%A3%E4%BE%8B%E5%9B%9E%E5%82%B3%E5%80%BC%E8%AA%AA%E5%A4%B1%E6%95%97%E4%BA%86errno-%E8%AA%AA%E7%82%BA%E4%BB%80%E9%BA%BC">筆記第四節〈錯誤回報的慣例：回傳值說「失敗了」，<code>errno</code> 說「為什麼」〉</a>與〈實驗：成功的呼叫不會把 <code>errno</code> 清成 0〉】核心關鍵：</p>
+<ol>
+<li><code>printf</code> 夾在 <code>fopen</code> 失敗和 <code>perror</code> 中間，它（或它內部呼叫的函式）可能改掉 <code>errno</code>。</li>
+<li><code>perror</code> 讀的是<strong>當下</strong>的 <code>errno</code>，所以可能印出錯的原因，不再是 <code>fopen</code> 的錯誤；修法是 <code>perror</code> 緊接在失敗後面，或先把 <code>errno</code> 存進變數再用。</li>
+</ol>
+<p><strong>詳細說明</strong>：成功的函式也可能動 <code>errno</code>（標準只保證「失敗時會設」，沒保證「成功時不動」）。本機 glibc 實測（<code>stdout</code> 接檔案、<code>/dev/null</code>、管線、終端機）<code>perror</code> 都還是印 <code>No such file or directory</code>，沒有重現；但不能依賴這一點。筆記的 <code>openfail.c</code> 先把 <code>errno</code> 存進 <code>saved</code>、印完再放回去，就是這個原因。另一個問題：<code>開檔失敗</code> 印到 <code>stdout</code>、<code>perror</code> 印到 <code>stderr</code>，<code>stdout</code> 被重導向時兩行會分開（第五節）——錯誤訊息應該都寫 <code>stderr</code>。</p>
+</details>
 </li>
 <li>
 <p>下面的 <code>countch.c</code> 數一個檔案裡某個字元有幾個。<code>mkdir adir &amp;&amp; ./countch adir a</code> 印出「<code>adir: Is a directory</code>」、結束狀態 1。(1) 錯誤是在 <code>fopen</code> 那一步還是之後才發生的？為什麼？(2) 如果把 <code>while</code> 迴圈後面的 <code>if (ferror(fp)) { ... }</code> 整段刪掉，<code>./countch adir a</code> 會印出什麼、結束狀態是多少？為什麼這樣是錯的？</p>

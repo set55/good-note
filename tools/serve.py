@@ -2,7 +2,7 @@
 """在本機開 HTML 版筆記，並讓作答框的「儲存」把答案寫回 .md 原稿。
 
 用法：python3 tools/serve.py [port]（預設 8000），然後開 http://localhost:8000
-只聽 127.0.0.1；只接受寫 small-project/ 與 review/ 底下的 .md；寫完會重跑 build_html.py。
+只聽 127.0.0.1；只接受寫 small-project/ 與 review/ 底下的 .md（以及 build_html.ANSWER_FILES 列出的檔案）；寫完會重跑 build_html.py。
 """
 import datetime
 import json
@@ -83,8 +83,8 @@ def save_answer(rel, line, original, content, insert=False, anchor=None):
         rel_path = path.relative_to(ROOT)
     except ValueError:
         raise SaveError(403, "只能寫 repo 裡的檔案")
-    if rel_path.parts[0] not in build_html.PRACTICE_DIRS or path.suffix != ".md" or not path.is_file():
-        raise SaveError(403, "只能寫 small-project/ 與 review/ 底下的 .md")
+    if not build_html.answerable(rel_path) or path.suffix != ".md" or not path.is_file():
+        raise SaveError(403, "只能寫 small-project/、review/ 底下的 .md，以及 ANSWER_FILES 列出的檔案")
 
     text = path.read_text(encoding="utf-8")
     lines = text.split("\n")
