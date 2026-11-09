@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026-11-10 複習：組語、函式庫、C資料、gcc、objdump</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">review</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleBoxes(true)">展開作答框</button><button onclick="toggleBoxes(false)">收起作答框</button></div>
+<ul>
+<li class="l2"><a href="#%E4%BB%8A%E5%A4%A9%E7%9A%84%E9%A1%8C%E7%9B%AE">今天的題目</a></li>
+<li class="l2"><a href="#%E7%B5%84%E8%AA%9Ex86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8mov%E8%88%87leacmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D">組語：x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍</a></li>
+<li class="l3"><a href="#%E7%B5%84%E8%AA%9E-4-%E6%97%97%E6%A8%99%E8%88%87%E6%8C%87%E4%BB%A4%E7%9A%84%E6%8E%92%E5%88%97">組語 4. 旗標與指令的排列</a></li>
+<li class="l3"><a href="#%E7%B5%84%E8%AA%9E-15-%E6%B8%9B%E6%B3%95%E7%9A%84%E5%80%9F%E4%BD%8D%E8%88%87-cf">組語 15. 減法的借位與 CF</a></li>
+<li class="l2"><a href="#%E5%87%BD%E5%BC%8F%E5%BA%AB%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87a-fpic%E8%88%87so%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0so">函式庫：靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so</a></li>
+<li class="l3"><a href="#%E5%87%BD%E5%BC%8F%E5%BA%AB-3--fpic%E5%93%AA%E5%80%8B%E8%AE%8A%E6%95%B8%E5%87%BA%E5%95%8F%E9%A1%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81-got">函式庫 3. -fPIC：哪個變數出問題、為什麼要 GOT</a></li>
+<li class="l3"><a href="#%E5%87%BD%E5%BC%8F%E5%BA%AB-11-%E4%B8%BB%E7%A8%8B%E5%BC%8F%E5%8F%AA%E5%AF%AB-extern%E8%AE%8A%E6%95%B8%E6%94%BE%E5%9C%A8%E5%93%AA%E8%A3%A110-26-%E8%BF%BD%E5%95%8F%E6%96%B0%E5%A2%9E">函式庫 11. 主程式只寫 extern：變數放在哪裡（10-26 追問新增）</a></li>
+<li class="l3"><a href="#%E5%87%BD%E5%BC%8F%E5%BA%AB-1-%E9%9D%9C%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB%E5%93%AA%E4%BA%9B%E5%87%BD%E5%BC%8F%E6%9C%83%E9%80%B2%E5%9F%B7%E8%A1%8C%E6%AA%94">函式庫 1. 靜態函式庫：哪些函式會進執行檔</a></li>
+<li class="l2"><a href="#c%E8%B3%87%E6%96%99c%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E6%8C%87%E6%A8%99%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F">C資料：C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號</a></li>
+<li class="l3"><a href="#c%E8%B3%87%E6%96%99-2-int-x--0x12345678-unsigned-char-b--unsigned-char-x-%E5%9C%A8%E6%9C%AC%E6%A9%9F-b-%E6%98%AF%E5%A4%9A%E5%B0%91%E6%8F%9B%E5%88%B0%E5%A4%A7%E7%AB%AF%E5%BA%8F%E7%9A%84%E6%A9%9F%E5%99%A8%E4%B8%8A%E6%98%AF%E5%A4%9A%E5%B0%91%E5%90%84%E6%98%AF%E7%82%BA%E4%BB%80%E9%BA%BC%E5%8F%A6%E5%A4%96%E7%82%BA%E4%BB%80%E9%BA%BC-int-p--x-%E7%9A%84-p-%E5%9C%A8%E5%85%A9%E7%A8%AE%E6%A9%9F%E5%99%A8%E4%B8%8A%E9%83%BD%E6%98%AF-0x12345678">C資料 2. int x = 0x12345678; unsigned char *b = (unsigned char *)&amp;x; 在本機 *b 是多少？換到大端序的機器上是多少？各是為什麼？另外，為什麼 int *p = &amp;x; 的 *p 在兩種機器上都是 0x12345678？</a></li>
+<li class="l3"><a href="#c%E8%B3%87%E6%96%99-10-long-a---1-unsigned-int-b--1-%E8%88%87-int-c---1-unsigned-long-d--1a--b-%E5%92%8C-c--d-%E5%90%84%E6%98%AF%E7%9C%9F%E9%82%84%E6%98%AF%E5%81%87%E5%85%A9%E9%82%8A%E5%90%84%E8%A2%AB%E8%BD%89%E6%88%90%E4%BB%80%E9%BA%BC%E5%9E%8B%E5%88%A5%E4%BE%9D%E6%93%9A%E7%9A%84%E6%98%AF%E5%93%AA%E4%B8%80%E6%A2%9D%E8%A6%8F%E5%89%87%E7%82%BA%E4%BB%80%E9%BA%BC-gcc-%E5%8F%AA%E5%B0%8D%E5%85%B6%E4%B8%AD%E4%B8%80%E5%80%8B%E7%99%BC%E5%87%BA--wsign-compare-%E8%AD%A6%E5%91%8A">C資料 10. long a = -1; unsigned int b = 1; 與 int c = -1; unsigned long d = 1;，a &lt; b 和 c &lt; d 各是真還是假？兩邊各被轉成什麼型別，依據的是哪一條規則？為什麼 gcc 只對其中一個發出 -Wsign-compare 警告？</a></li>
+<li class="l2"><a href="#gccgcc%E6%9C%80%E4%BD%B3%E5%8C%96%E7%AD%89%E7%B4%9A-o0%E5%88%B0o3%E5%B7%AE%E5%9C%A8%E5%93%AA">gcc：gcc最佳化等級-O0到O3差在哪</a></li>
+<li class="l3"><a href="#gcc-2-%E7%82%BA%E4%BB%80%E9%BA%BC--o0-%E7%9A%84%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%AF%8F%E4%B8%80%E5%9C%88%E9%83%BD%E5%9C%A8%E8%AE%80%E5%AF%AB%E8%A8%98%E6%86%B6%E9%AB%94-4rbp%E8%80%8C--o2-%E4%B8%8D%E6%9C%83%E9%80%99%E5%80%8B%E5%B7%AE%E5%88%A5%E5%B0%8D-gdb-%E6%9C%89%E4%BB%80%E9%BA%BC%E5%BD%B1%E9%9F%BF">gcc 2. 為什麼 -O0 的組合語言每一圈都在讀寫記憶體（-4(%rbp)），而 -O2 不會？這個差別對 gdb 有什麼影響？</a></li>
+<li class="l2"><a href="#objdumpobjdump%E8%83%BD%E4%B8%8D%E8%83%BD%E4%BB%A3%E6%9B%BFldd%E6%89%BE%E4%BE%9D%E8%B3%B4%E5%BA%AB-%E9%9C%80%E6%B1%82%E5%96%AE%E8%88%87%E5%AF%A6%E9%9A%9B%E8%BC%89%E5%85%A5">objdump：objdump能不能代替ldd找依賴庫-需求單與實際載入</a></li>
+<li class="l3"><a href="#objdump-1-objdump--p-usrbincurl-%E5%8F%AA%E5%88%97%E5%87%BA-3-%E5%80%8B-neededldd-%E5%8D%BB%E5%88%97%E5%87%BA-33-%E8%A1%8C%E5%A4%9A%E5%87%BA%E4%BE%86%E7%9A%84%E6%98%AF%E5%93%AA%E5%B9%BE%E9%A1%9E%E6%9D%B1%E8%A5%BF%E7%82%BA%E4%BB%80%E9%BA%BC-objdump-%E7%9C%8B%E4%B8%8D%E5%88%B0">objdump 1. objdump -p /usr/bin/curl 只列出 3 個 NEEDED，ldd 卻列出 33 行。多出來的是哪幾類東西？為什麼 objdump 看不到？</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="2026-11-10-複習組語函式庫c資料gccobjdump">2026-11-10 複習：組語、函式庫、C資料、gcc、objdump</h1>
+<blockquote>
+<p>依<a href="../learning/%E8%A4%87%E7%BF%92%E6%8E%92%E7%A8%8B.html">複習排程</a>出 2026-11-10 到期的全部題目（每天出完所有到期題），共 <strong>9 題、17 個小題</strong>（17 個作答框），沒有過期的。2026-11-09 應使用者要求提前建立。
+<strong>2026-11-09 起每個小題各自排程</strong>（使用者指定）：組語 4 只考 4-3（4-1 下次 12-09）；其餘 8 題還是 11-09 以前的整題列，這次全部小題都考，批改後拆成小題各一列、各自升降。組語 4-3 是 11-09 錯的（回盒子 1）；函式庫 3、函式庫 11、C資料 2 在盒子 2（11-07 作答）；函式庫 1、gcc 2、objdump 1、C資料 10、組語 15 在盒子 3（11-03 作答）。題目依筆記分節（盒子小的筆記排前面）；每題照原題複製，用到的程式碼都附在題目裡，「過去的作答」連到之前每一次作答（含批改與參考答案）。
+<strong>補問「為什麼」</strong>：組語 15-1 原題只問「需不需要往外借、CF 是多少」，核心關鍵卻要「4 &lt; 9（無號）」這個理由，這次補問「為什麼？」（筆記〈自我測驗〉第 15 題同步改寫）。目前在第 8 課作業第 4 題（<code>tohex</code>），到期題跟第 8 課沒有直接關係，所以照盒子排。</p>
+<p><strong>怎麼寫</strong>：闔上筆記，每題寫 1～2 句關鍵句就好。可以分幾次寫，寫完一部分就可以先說「幫我批改」。複習不重答，批改會直接附參考答案。已拆小題的題目，每個小題一個作答框，每個小題各自排程。</p>
+</blockquote>
+<h2 id="今天的題目">今天的題目</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>題目</th>
+<th>盒子</th>
+<th>原本該考的日期</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>組語 4-3</td>
+<td>1</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td>2</td>
+<td>組語 15（3 小題）</td>
+<td>3</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td>3</td>
+<td>函式庫 3（3 小題）</td>
+<td>2</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td>4</td>
+<td>函式庫 11（4 小題）</td>
+<td>2</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td>5</td>
+<td>函式庫 1（2 小題）</td>
+<td>3</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td>6</td>
+<td>C資料 2</td>
+<td>2</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td>7</td>
+<td>C資料 10</td>
+<td>3</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td>8</td>
+<td>gcc 2</td>
+<td>3</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td>9</td>
+<td>objdump 1</td>
+<td>3</td>
+<td>2026-11-10</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="組語x86-64組合語言入門-暫存器mov與leacmp與條件跳躍">組語：<a href="../c/x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html">x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍</a></h2>
+<h3 id="組語-4-旗標與指令的排列">組語 4. 旗標與指令的排列</h3>
+<blockquote>
+<p>4-3 盒子 1｜過去的作答：<a href="../small-project/s1-04-asm-basics/quiz.html#4-%E6%97%97%E6%A8%99%E8%88%87%E6%8C%87%E4%BB%A4%E7%9A%84%E6%8E%92%E5%88%97">s1-04 quiz.md 第 4 題</a>、<a href="2026-10-19-interp-GNU-C%E8%B3%87%E6%96%99-ELF-objdump-%E7%B5%84%E8%AA%9E.html">10-19 複習</a>、<a href="2026-10-26-hello-GNU-interp-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#%E7%B5%84%E8%AA%9E-4-%E6%97%97%E6%A8%99%E8%88%87%E6%8C%87%E4%BB%A4%E7%9A%84%E6%8E%92%E5%88%97">10-26 複習</a>、<a href="2026-11-09-%E5%87%BD%E5%BC%8F%E5%BA%AB-%E5%A4%9A%E6%AA%94-%E7%B5%84%E8%AA%9E.html#%E7%B5%84%E8%AA%9E-4-%E6%97%97%E6%A8%99%E8%88%87%E6%8C%87%E4%BB%A4%E7%9A%84%E6%8E%92%E5%88%97">11-09 複習</a></p>
+</blockquote>
+<blockquote>
+<p><code>-O2</code> 的 <code>sum_to</code> 裡，<code>andl $1, %edi</code> 和 <code>je .L3</code> 中間夾了一個 <code>movl $1, %eax</code>。<code>je</code> 判斷的是哪個指令的結果？為什麼是它？如果中間夾的是 <code>addl $1, %eax</code>，會怎樣？為什麼？</p>
+</blockquote>
+<p>用到的程式（第 1 課的檔案：<a href="../../small-project/s1-01-hello-compile/sumto.c"><code>sumto.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">sum_to</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">n</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">        </span><span class="n">total</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">i</span><span class="p">;</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">total</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">answer</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">sum_to</span><span class="p">(</span><span class="mi">100</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;answer:%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">answer</span><span class="p">());</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh">gcc<span class="w"> </span>-S<span class="w"> </span>-O2<span class="w"> </span>-fno-asynchronous-unwind-tables<span class="w"> </span>sumto.c<span class="w"> </span>-o<span class="w"> </span>sumto2.s
+</code></pre>
+<p><code>sum_to</code> 的 <code>-O2</code> 組合語言（<code>%edi</code> 是參數 <code>n</code>；註解只寫每行算什麼，不寫哪些指令改旗標，那是題目要問的）：</p>
+<pre><code class="language-asm"><span class="nl">sum_to:</span>
+<span class="w">	</span><span class="nf">endbr64</span>
+<span class="w">	</span><span class="nf">testl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%edi</span><span class="w">            </span><span class="c1"># 算 n &amp; n</span>
+<span class="w">	</span><span class="nf">jle</span><span class="w">	</span><span class="no">.L4</span><span class="w">                   </span><span class="c1"># ≤ 0 就跳到 .L4（回傳 0）</span>
+<span class="w">	</span><span class="nf">leal</span><span class="w">	</span><span class="mi">1</span><span class="p">(</span><span class="nv">%rdi</span><span class="p">),</span><span class="w"> </span><span class="nv">%ecx</span><span class="w">         </span><span class="c1"># %ecx = %rdi + 1</span>
+<span class="w">	</span><span class="nf">xorl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%edx</span><span class="w">            </span><span class="c1"># %edx = 0（total）</span>
+<span class="w">	</span><span class="nf">andl</span><span class="w">	</span><span class="no">$1</span><span class="p">,</span><span class="w"> </span><span class="nv">%edi</span><span class="w">              </span><span class="c1"># %edi = %edi &amp; 1</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$1</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># %eax = 1（i）</span>
+<span class="w">	</span><span class="nf">je</span><span class="w">	</span><span class="no">.L3</span><span class="w">                   </span><span class="c1"># 依旗標決定要不要跳到 .L3</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$2</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># %eax = 2</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$1</span><span class="p">,</span><span class="w"> </span><span class="nv">%edx</span><span class="w">              </span><span class="c1"># %edx = 1</span>
+<span class="w">	</span><span class="nf">cmpl</span><span class="w">	</span><span class="nv">%ecx</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">            </span><span class="c1"># 比較 %eax 與 %ecx</span>
+<span class="w">	</span><span class="nf">je</span><span class="w">	</span><span class="no">.L1</span><span class="w">                   </span><span class="c1"># 相等就跳 .L1</span>
+<span class="nl">.L3:</span>
+<span class="w">	</span><span class="nf">leal</span><span class="w">	</span><span class="mi">1</span><span class="p">(</span><span class="nv">%rdx</span><span class="p">,</span><span class="nv">%rax</span><span class="p">,</span><span class="mi">2</span><span class="p">),</span><span class="w"> </span><span class="nv">%edx</span><span class="w">  </span><span class="c1"># %edx = %edx + %rax×2 + 1（一圈加兩個數）</span>
+<span class="w">	</span><span class="nf">addl</span><span class="w">	</span><span class="no">$2</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># %eax += 2</span>
+<span class="w">	</span><span class="nf">cmpl</span><span class="w">	</span><span class="nv">%ecx</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">            </span><span class="c1"># 比較 %eax 與 %ecx</span>
+<span class="w">	</span><span class="nf">jne</span><span class="w">	</span><span class="no">.L3</span><span class="w">                   </span><span class="c1"># 不相等就再一圈</span>
+<span class="nl">.L1:</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">            </span><span class="c1"># 回傳值 = %edx</span>
+<span class="w">	</span><span class="nf">ret</span>
+<span class="nl">.L4:</span>
+<span class="w">	</span><span class="nf">xorl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%edx</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">            </span><span class="c1"># 回傳 0</span>
+<span class="w">	</span><span class="nf">ret</span>
+</code></pre>
+<blockquote>
+<p>4-1 下次 12-09，今天不考（4-2 已於 11-09 刪除）。</p>
+</blockquote>
+<h4 id="組語-4-3-如果中間夾的是-addl-1-eax會怎樣為什麼">組語 4-3. 如果中間夾的是 <code>addl $1, %eax</code>，會怎樣？為什麼？</h4>
+<blockquote>
+<p>題目：<code>-O2</code> 的 <code>sum_to</code> 裡，<code>andl $1, %edi</code> 和 <code>je .L3</code> 中間夾了一個 <code>movl $1, %eax</code>。如果中間夾的是 <code>addl $1, %eax</code>，會怎樣？為什麼？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="101"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="組語-15-減法的借位與-cf">組語 15. 減法的借位與 CF</h3>
+<blockquote>
+<p>8 位元算 4 − 9。</p>
+<p>盒子 3｜過去的作答：<a href="../small-project/s1-04-asm-basics/quiz.html#15-%E6%B8%9B%E6%B3%95%E7%9A%84%E5%80%9F%E4%BD%8D%E8%88%87-cf2026-10-07-%E8%AA%B2%E5%BE%8C%E6%8F%90%E5%95%8F%E6%96%B0%E5%A2%9E">s1-04 quiz.md 第 15 題</a>、<a href="2026-10-13-%E7%B5%84%E8%AA%9E-%E5%AD%97%E5%85%83.html">10-13 複習</a>、<a href="2026-10-22-%E7%B5%84%E8%AA%9E-C%E8%B3%87%E6%96%99-objdump-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97.html">10-22 複習</a>、<a href="2026-10-23-%E5%A4%A7%E8%A4%87%E7%BF%92-hello-gcc-GNU-interp-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html">10-23 複習</a>、<a href="2026-10-24-gcc-GNU-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html">10-24 複習</a>、<a href="2026-10-27-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#%E7%B5%84%E8%AA%9E-15-%E6%B8%9B%E6%B3%95%E7%9A%84%E5%80%9F%E4%BD%8D%E8%88%87-cf">10-27 複習</a>、<a href="2026-11-03-%E5%87%BD%E5%BC%8F%E5%BA%AB-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#%E7%B5%84%E8%AA%9E-15-%E6%B8%9B%E6%B3%95%E7%9A%84%E5%80%9F%E4%BD%8D%E8%88%87-cf">11-03 複習</a></p>
+</blockquote>
+<h4 id="組語-15-1-照直式減法最高位第-7-位元需不需要往外借為什麼cf-是多少">組語 15-1. 照直式減法，最高位（第 7 位元）需不需要往外借？為什麼？CF 是多少？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="114"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="組語-15-2-留下的位元當無號讀是多少它跟數學上的正確答案差了多少為什麼剛好差這麼多">組語 15-2. 留下的位元當無號讀是多少，它跟數學上的正確答案差了多少、為什麼剛好差這麼多？</h4>
+<blockquote>
+<p>題目：（8 位元算 4 − 9）留下的位元當無號讀是多少，它跟數學上的正確答案差了多少、為什麼剛好差這麼多？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="121"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="組語-15-3-如果-cpu-是用加法器算d--s-反轉--1加法器有沒有往外進位跟-cf-是什麼關係">組語 15-3. 如果 CPU 是用加法器算（D + S 反轉 + 1），加法器有沒有往外進位，跟 CF 是什麼關係？</h4>
+<blockquote>
+<p>題目：（8 位元算 4 − 9）如果 CPU 是用加法器算（D + S 反轉 + 1），加法器有沒有往外進位，跟 CF 是什麼關係？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="128"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="函式庫靜態與動態函式庫-ar與a-fpic與so執行時怎麼找到so">函式庫：<a href="../c/%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html">靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so</a></h2>
+<h3 id="函式庫-3--fpic哪個變數出問題為什麼要-got">函式庫 3. <code>-fPIC</code>：哪個變數出問題、為什麼要 GOT</h3>
+<blockquote>
+<p>盒子 2｜過去的作答：<a href="../small-project/s1-07-libraries/quiz.html#3--fpic%E5%93%AA%E5%80%8B%E8%AE%8A%E6%95%B8%E5%87%BA%E5%95%8F%E9%A1%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81-got">s1-07 quiz.md 第 3 題</a>（10-29 第一次作答）、<a href="2026-11-01-%E5%87%BD%E5%BC%8F%E5%BA%AB-%E7%B5%84%E8%AA%9E.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-3--fpic%E5%93%AA%E5%80%8B%E8%AE%8A%E6%95%B8%E5%87%BA%E5%95%8F%E9%A1%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81-got">11-01 複習</a>、<a href="2026-11-02-%E5%87%BD%E5%BC%8F%E5%BA%AB-interp-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-3--fpic%E5%93%AA%E5%80%8B%E8%AE%8A%E6%95%B8%E5%87%BA%E5%95%8F%E9%A1%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81-got">11-02 複習</a>、<a href="2026-11-03-%E5%87%BD%E5%BC%8F%E5%BA%AB-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-3--fpic%E5%93%AA%E5%80%8B%E8%AE%8A%E6%95%B8%E5%87%BA%E5%95%8F%E9%A1%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81-got">11-03 複習</a>、<a href="2026-11-04-%E5%87%BD%E5%BC%8F%E5%BA%AB-C%E8%B3%87%E6%96%99-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94-%E5%AD%97%E5%85%83-interp-GNU.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-3--fpic%E5%93%AA%E5%80%8B%E8%AE%8A%E6%95%B8%E5%87%BA%E5%95%8F%E9%A1%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81-got">11-04 複習</a>、<a href="2026-11-07-%E5%87%BD%E5%BC%8F%E5%BA%AB-C%E8%B3%87%E6%96%99-%E7%B5%84%E8%AA%9E%E4%BA%8C.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-3--fpic%E5%93%AA%E5%80%8B%E8%AE%8A%E6%95%B8%E5%87%BA%E5%95%8F%E9%A1%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81-got">11-07 複習</a></p>
+</blockquote>
+<p>下面的 <code>stats.c</code> 不加 <code>-fPIC</code> 編成 <code>stats.o</code>，再用 <code>gcc -shared stats.o -o libstats.so</code>。會成功嗎？錯誤訊息會提到哪個變數？為什麼另一個變數不會有問題？為什麼 <code>.so</code> 存取全域變數一定要經過 GOT，而不能像執行檔那樣用 <code>%rip</code> 加固定距離直接讀（講出兩個理由）？</p>
+<pre><code class="language-c"><span class="cm">/* stats.c */</span>
+<span class="kt">int</span><span class="w"> </span><span class="n">hits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">misses</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+
+<span class="kt">void</span><span class="w"> </span><span class="nf">hit</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="n">hits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hits</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">miss</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">misses</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">misses</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+</code></pre>
+<p>編譯：<code>gcc -Wall -c stats.c -o stats.o &amp;&amp; gcc -shared stats.o -o libstats.so</code></p>
+<h4 id="函式庫-3-1-會成功嗎錯誤訊息會提到哪個變數">函式庫 3-1. 會成功嗎？錯誤訊息會提到哪個變數？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="153"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="函式庫-3-2-為什麼另一個變數不會有問題">函式庫 3-2. 為什麼另一個變數不會有問題？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="158"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="函式庫-3-3-為什麼-so-存取全域變數一定要經過-got而不能像執行檔那樣用-rip-加固定距離直接讀講出兩個理由">函式庫 3-3. 為什麼 <code>.so</code> 存取全域變數一定要經過 GOT，而不能像執行檔那樣用 <code>%rip</code> 加固定距離直接讀（講出兩個理由）？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="163"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="函式庫-11-主程式只寫-extern變數放在哪裡10-26-追問新增">函式庫 11. 主程式只寫 <code>extern</code>：變數放在哪裡（10-26 追問新增）</h3>
+<blockquote>
+<p>盒子 2｜過去的作答：<a href="../small-project/s1-07-libraries/quiz.html#11-%E4%B8%BB%E7%A8%8B%E5%BC%8F%E5%8F%AA%E5%AF%AB-extern%E8%AE%8A%E6%95%B8%E6%94%BE%E5%9C%A8%E5%93%AA%E8%A3%A110-26-%E8%BF%BD%E5%95%8F%E6%96%B0%E5%A2%9E">s1-07 quiz.md 第 11 題</a>（10-29 第一次作答）、<a href="2026-11-01-%E5%87%BD%E5%BC%8F%E5%BA%AB-%E7%B5%84%E8%AA%9E.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-11-%E4%B8%BB%E7%A8%8B%E5%BC%8F%E5%8F%AA%E5%AF%AB-extern%E8%AE%8A%E6%95%B8%E6%94%BE%E5%9C%A8%E5%93%AA%E8%A3%A110-26-%E8%BF%BD%E5%95%8F%E6%96%B0%E5%A2%9E">11-01 複習</a>、<a href="2026-11-02-%E5%87%BD%E5%BC%8F%E5%BA%AB-interp-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-11-%E4%B8%BB%E7%A8%8B%E5%BC%8F%E5%8F%AA%E5%AF%AB-extern%E8%AE%8A%E6%95%B8%E6%94%BE%E5%9C%A8%E5%93%AA%E8%A3%A110-26-%E8%BF%BD%E5%95%8F%E6%96%B0%E5%A2%9E">11-02 複習</a>、<a href="2026-11-05-%E5%87%BD%E5%BC%8F%E5%BA%AB-C%E8%B3%87%E6%96%99-hello-GNU-objdump-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-11-%E4%B8%BB%E7%A8%8B%E5%BC%8F%E5%8F%AA%E5%AF%AB-extern%E8%AE%8A%E6%95%B8%E6%94%BE%E5%9C%A8%E5%93%AA%E8%A3%A110-26-%E8%BF%BD%E5%95%8F%E6%96%B0%E5%A2%9E">11-05 複習</a>、<a href="2026-11-06-%E5%87%BD%E5%BC%8F%E5%BA%AB-GNU-C%E8%B3%87%E6%96%99-%E7%B5%84%E8%AA%9E-%E5%AD%97%E5%85%83-hello.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-11-%E4%B8%BB%E7%A8%8B%E5%BC%8F%E5%8F%AA%E5%AF%AB-extern%E8%AE%8A%E6%95%B8%E6%94%BE%E5%9C%A8%E5%93%AA%E8%A3%A110-26-%E8%BF%BD%E5%95%8F%E6%96%B0%E5%A2%9E">11-06 複習</a>、<a href="2026-11-07-%E5%87%BD%E5%BC%8F%E5%BA%AB-C%E8%B3%87%E6%96%99-%E7%B5%84%E8%AA%9E%E4%BA%8C.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-11-%E4%B8%BB%E7%A8%8B%E5%BC%8F%E5%8F%AA%E5%AF%AB-extern%E8%AE%8A%E6%95%B8%E6%94%BE%E5%9C%A8%E5%93%AA%E8%A3%A110-26-%E8%BF%BD%E5%95%8F%E6%96%B0%E5%A2%9E">11-07 複習</a></p>
+</blockquote>
+<p><code>libcfg.so</code> 定義了 <code>int level = 3;</code> 與 <code>get_level()</code>，主程式 <code>setlevel.c</code> 只寫了 <code>extern int level;</code>。(1) 執行後兩行各印多少？(2) <code>nm setlevel</code> 會不會看到 <code>level</code>？在哪一種區段？為什麼原始碼只有 <code>extern</code> 卻會有？(3) 第一行印出的值是怎麼放進那裡的？<code>get_level()</code> 讀的是哪一份 <code>level</code>？用重定位的類型和 <code>ld.so</code> 找符號的順序說明。(4) 之後把 <code>cfg.c</code> 改成 <code>long level = 3;</code> 重做 <code>libcfg.so</code>，<code>setlevel</code> 不重新連結就執行，會發生什麼事、為什麼？</p>
+<pre><code class="language-c"><span class="cm">/* cfg.c */</span>
+<span class="kt">int</span><span class="w"> </span><span class="n">level</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">get_level</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">level</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* setlevel.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">extern</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">level</span><span class="p">;</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">get_level</span><span class="p">(</span><span class="kt">void</span><span class="p">);</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;一開始 level = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">level</span><span class="p">);</span>
+<span class="w">    </span><span class="n">level</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span><span class="p">;</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;get_level() = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">get_level</span><span class="p">());</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>編譯：<code>gcc -Wall -fPIC -c cfg.c -o cfg.pic.o &amp;&amp; gcc -shared cfg.pic.o -o libcfg.so &amp;&amp; gcc -Wall setlevel.c -L. -lcfg -Wl,-rpath,'$ORIGIN' -o setlevel</code>（檔案：<a href="../../small-project/s1-07-libraries/examples/pic/cfg.c"><code>cfg.c</code></a>、<a href="../../small-project/s1-07-libraries/examples/pic/setlevel.c"><code>setlevel.c</code></a>）。主程式是 Ubuntu 預設的 <code>-fPIE</code>。</p>
+<h4 id="函式庫-11-1-執行後兩行各印多少">函式庫 11-1. 執行後兩行各印多少？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="202"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="函式庫-11-2-nm-setlevel-會不會看到-level在哪一種區段為什麼原始碼只有-extern-卻會有">函式庫 11-2. <code>nm setlevel</code> 會不會看到 <code>level</code>？在哪一種區段？為什麼原始碼只有 <code>extern</code> 卻會有？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="207"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="函式庫-11-3-第一行印出的值是怎麼放進那裡的get_level-讀的是哪一份-level用重定位的類型和-ldso-找符號的順序說明">函式庫 11-3. 第一行印出的值是怎麼放進那裡的？<code>get_level()</code> 讀的是哪一份 <code>level</code>？用重定位的類型和 <code>ld.so</code> 找符號的順序說明。</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="212"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="函式庫-11-4-之後把-cfgc-改成-long-level--3-重做-libcfgsosetlevel-不重新連結就執行會發生什麼事為什麼">函式庫 11-4. 之後把 <code>cfg.c</code> 改成 <code>long level = 3;</code> 重做 <code>libcfg.so</code>，<code>setlevel</code> 不重新連結就執行，會發生什麼事、為什麼？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="217"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="函式庫-1-靜態函式庫哪些函式會進執行檔">函式庫 1. 靜態函式庫：哪些函式會進執行檔</h3>
+<blockquote>
+<p>盒子 3｜過去的作答：<a href="../small-project/s1-07-libraries/quiz.html#1-%E9%9D%9C%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB%E5%93%AA%E4%BA%9B%E5%87%BD%E5%BC%8F%E6%9C%83%E9%80%B2%E5%9F%B7%E8%A1%8C%E6%AA%94">s1-07 quiz.md 第 1 題</a>（10-29 第一次作答）、<a href="2026-11-03-%E5%87%BD%E5%BC%8F%E5%BA%AB-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#%E5%87%BD%E5%BC%8F%E5%BA%AB-1-%E9%9D%9C%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB%E5%93%AA%E4%BA%9B%E5%87%BD%E5%BC%8F%E6%9C%83%E9%80%B2%E5%9F%B7%E8%A1%8C%E6%AA%94">11-03 複習</a></p>
+</blockquote>
+<p>一個靜態函式庫 <code>libtxt.a</code> 由三個成員組成，<code>main.c</code> 只呼叫 <code>trim</code>。最後的執行檔裡會有哪些函式（<code>to_upper_str</code>、<code>to_lower_str</code>、<code>trim</code>、<code>is_space</code>）？為什麼？如果把連結指令改成直接寫三個 <code>.o</code>（<code>gcc main.c case.o trim.o space.o</code>），結果有什麼不同、為什麼？</p>
+<pre><code class="language-c"><span class="cm">/* case.c */</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">to_upper_str</span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="p">(;</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="p">;</span><span class="w"> </span><span class="n">s</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">s</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="sc">&#39;a&#39;</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="sc">&#39;z&#39;</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="w"> </span><span class="o">-=</span><span class="w"> </span><span class="mi">32</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">to_lower_str</span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="p">(;</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="p">;</span><span class="w"> </span><span class="n">s</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">s</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="sc">&#39;A&#39;</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="sc">&#39;Z&#39;</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="mi">32</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* space.c */</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">is_space</span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="sc">&#39; &#39;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="sc">&#39;\t&#39;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="sc">&#39;\n&#39;</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* trim.c */</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">is_space</span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="p">);</span>
+
+<span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="nf">trim</span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="n">is_space</span><span class="p">(</span><span class="o">*</span><span class="n">s</span><span class="p">))</span>
+<span class="w">        </span><span class="n">s</span><span class="o">++</span><span class="p">;</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">s</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* main.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="nf">trim</span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="p">);</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">char</span><span class="w"> </span><span class="n">buf</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;   hello&quot;</span><span class="p">;</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;[%s]</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">trim</span><span class="p">(</span><span class="n">buf</span><span class="p">));</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>建立與連結：<code>gcc -Wall -c case.c space.c trim.c &amp;&amp; ar rcs libtxt.a case.o space.o trim.o &amp;&amp; gcc -Wall main.c -L. -ltxt -o app</code></p>
+<h4 id="函式庫-1-1-最後的執行檔裡會有哪些函式to_upper_strto_lower_strtrimis_space為什麼">函式庫 1-1. 最後的執行檔裡會有哪些函式（<code>to_upper_str</code>、<code>to_lower_str</code>、<code>trim</code>、<code>is_space</code>）？為什麼？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="265"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="函式庫-1-2-如果把連結指令改成直接寫三個-ogcc-mainc-caseo-trimo-spaceo結果有什麼不同為什麼">函式庫 1-2. 如果把連結指令改成直接寫三個 <code>.o</code>（<code>gcc main.c case.o trim.o space.o</code>），結果有什麼不同、為什麼？</h4>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="270"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="c資料c的資料在記憶體裡長怎樣-位元組指標位元組順序與有號無號">C資料：<a href="../c/C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html">C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號</a></h2>
+<h3 id="c資料-2-int-x--0x12345678-unsigned-char-b--unsigned-char-x-在本機-b-是多少換到大端序的機器上是多少各是為什麼另外為什麼-int-p--x-的-p-在兩種機器上都是-0x12345678">C資料 2. <code>int x = 0x12345678; unsigned char *b = (unsigned char *)&amp;x;</code> 在本機 <code>*b</code> 是多少？換到大端序的機器上是多少？各是為什麼？另外，為什麼 <code>int *p = &amp;x;</code> 的 <code>*p</code> 在兩種機器上都是 <code>0x12345678</code>？</h3>
+<blockquote>
+<p>盒子 2｜過去的作答：<a href="../small-project/s1-02-data-repr/quiz.html#2-int-x--0x12345678-unsigned-char-b--unsigned-char-x-%E5%9C%A8%E6%9C%AC%E6%A9%9F-b-%E6%98%AF%E5%A4%9A%E5%B0%91%E6%8F%9B%E5%88%B0%E5%A4%A7%E7%AB%AF%E5%BA%8F%E7%9A%84%E6%A9%9F%E5%99%A8%E4%B8%8A%E6%98%AF%E5%A4%9A%E5%B0%91%E7%82%BA%E4%BB%80%E9%BA%BC-int-p--x-%E7%9A%84-p-%E5%9C%A8%E5%85%A9%E7%A8%AE%E6%A9%9F%E5%99%A8%E4%B8%8A%E9%83%BD%E6%98%AF-0x12345678">s1-02 quiz.md 第 2 題</a>、<a href="2026-10-07-GNU-C%E8%B3%87%E6%96%99-hello-objdump-%E5%AD%97%E5%85%83.html">10-07 複習</a>、<a href="2026-10-16-interp-ELF-gcc-GNU-%E9%99%A3%E5%88%97-C%E8%B3%87%E6%96%99.html">10-16 複習</a>、<a href="2026-10-23-%E5%A4%A7%E8%A4%87%E7%BF%92-hello-gcc-GNU-interp-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#c%E8%B3%87%E6%96%99-2-int-x--0x12345678-unsigned-char-b--unsigned-char-x-%E5%9C%A8%E6%9C%AC%E6%A9%9F-b-%E6%98%AF%E5%A4%9A%E5%B0%91%E6%8F%9B%E5%88%B0%E5%A4%A7%E7%AB%AF%E5%BA%8F%E7%9A%84%E6%A9%9F%E5%99%A8%E4%B8%8A%E6%98%AF%E5%A4%9A%E5%B0%91%E5%90%84%E6%98%AF%E7%82%BA%E4%BB%80%E9%BA%BC%E5%8F%A6%E5%A4%96%E7%82%BA%E4%BB%80%E9%BA%BC-int-p--x-%E7%9A%84-p-%E5%9C%A8%E5%85%A9%E7%A8%AE%E6%A9%9F%E5%99%A8%E4%B8%8A%E9%83%BD%E6%98%AF-0x12345678">10-23 複習</a>、<a href="2026-11-06-%E5%87%BD%E5%BC%8F%E5%BA%AB-GNU-C%E8%B3%87%E6%96%99-%E7%B5%84%E8%AA%9E-%E5%AD%97%E5%85%83-hello.html#c%E8%B3%87%E6%96%99-2-int-x--0x12345678-unsigned-char-b--unsigned-char-x-%E5%9C%A8%E6%9C%AC%E6%A9%9F-b-%E6%98%AF%E5%A4%9A%E5%B0%91%E6%8F%9B%E5%88%B0%E5%A4%A7%E7%AB%AF%E5%BA%8F%E7%9A%84%E6%A9%9F%E5%99%A8%E4%B8%8A%E6%98%AF%E5%A4%9A%E5%B0%91%E5%90%84%E6%98%AF%E7%82%BA%E4%BB%80%E9%BA%BC%E5%8F%A6%E5%A4%96%E7%82%BA%E4%BB%80%E9%BA%BC-int-p--x-%E7%9A%84-p-%E5%9C%A8%E5%85%A9%E7%A8%AE%E6%A9%9F%E5%99%A8%E4%B8%8A%E9%83%BD%E6%98%AF-0x12345678">11-06 複習</a>、<a href="2026-11-07-%E5%87%BD%E5%BC%8F%E5%BA%AB-C%E8%B3%87%E6%96%99-%E7%B5%84%E8%AA%9E%E4%BA%8C.html#c%E8%B3%87%E6%96%99-2-int-x--0x12345678-unsigned-char-b--unsigned-char-x-%E5%9C%A8%E6%9C%AC%E6%A9%9F-b-%E6%98%AF%E5%A4%9A%E5%B0%91%E6%8F%9B%E5%88%B0%E5%A4%A7%E7%AB%AF%E5%BA%8F%E7%9A%84%E6%A9%9F%E5%99%A8%E4%B8%8A%E6%98%AF%E5%A4%9A%E5%B0%91%E5%90%84%E6%98%AF%E7%82%BA%E4%BB%80%E9%BA%BC%E5%8F%A6%E5%A4%96%E7%82%BA%E4%BB%80%E9%BA%BC-int-p--x-%E7%9A%84-p-%E5%9C%A8%E5%85%A9%E7%A8%AE%E6%A9%9F%E5%99%A8%E4%B8%8A%E9%83%BD%E6%98%AF-0x12345678">11-07 複習</a></p>
+</blockquote>
+<p><strong>題目用到的程式</strong>：筆記<a href="../c/C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E4%BA%8C%E6%8C%87%E6%A8%99%E5%B0%B1%E6%98%AF%E4%BD%8D%E5%9D%80">第二節</a>的 <code>addr.c</code>：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0x12345678</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">&amp;</span><span class="n">x</span><span class="p">;</span><span class="w">                              </span><span class="cm">/* p 存著 x 的位址 */</span>
+<span class="w">    </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">&amp;</span><span class="n">x</span><span class="p">;</span><span class="w">   </span><span class="cm">/* 同一個位址，但宣告成指向 1 個 byte */</span>
+
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;x        = 0x%x (%d)</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;&amp;x       = %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">&amp;</span><span class="n">x</span><span class="p">);</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;p        = %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">p</span><span class="p">);</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;*p       = 0x%x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">);</span><span class="w">              </span><span class="cm">/* 從那個位址讀 4 個 byte，當成 int */</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;b        = %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">b</span><span class="p">);</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;*b       = 0x%02x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">b</span><span class="p">);</span><span class="w">            </span><span class="cm">/* 從同一個位址只讀 1 個 byte */</span>
+<span class="w">    </span><span class="o">*</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0x11223344</span><span class="p">;</span><span class="w">                              </span><span class="cm">/* 第 15 行：透過指標寫回去 */</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;after *p = 0x11223344, x = 0x%x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh">$<span class="w"> </span>gcc<span class="w"> </span>-Wall<span class="w"> </span>-g<span class="w"> </span>-O0<span class="w"> </span>-o<span class="w"> </span>addr<span class="w"> </span>addr.c
+$<span class="w"> </span>./addr
+</code></pre>
+<blockquote>
+<p>題目：<code>int x = 0x12345678; unsigned char *b = (unsigned char *)&amp;x;</code> 在本機 <code>*b</code> 是多少？換到大端序的機器上是多少？各是為什麼？另外，為什麼 <code>int *p = &amp;x;</code> 的 <code>*p</code> 在兩種機器上都是 <code>0x12345678</code>？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="311"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="c資料-10-long-a---1-unsigned-int-b--1-與-int-c---1-unsigned-long-d--1a--b-和-c--d-各是真還是假兩邊各被轉成什麼型別依據的是哪一條規則為什麼-gcc-只對其中一個發出--wsign-compare-警告">C資料 10. <code>long a = -1; unsigned int b = 1;</code> 與 <code>int c = -1; unsigned long d = 1;</code>，<code>a &lt; b</code> 和 <code>c &lt; d</code> 各是真還是假？兩邊各被轉成什麼型別，依據的是哪一條規則？為什麼 gcc 只對其中一個發出 <code>-Wsign-compare</code> 警告？</h3>
+<p><strong>題目用到的程式</strong>（把題目的兩組宣告寫成可以編譯的完整程式 <code>cmp.c</code>，<code>-Wall -Wextra</code> 編譯）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">long</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">-1</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">-1</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;a &lt; b: %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">b</span><span class="p">);</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;c &lt; d: %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">d</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>cmp.c<span class="w"> </span>-o<span class="w"> </span>cmp<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>./cmp
+</code></pre>
+<blockquote>
+<p>盒子 3｜過去的作答：<a href="../small-project/s1-02-data-repr/quiz.html#10-long-a---1-unsigned-int-b--1-%E8%88%87-int-c---1-unsigned-long-d--1a--b-%E5%92%8C-c--d-%E5%90%84%E6%98%AF%E7%9C%9F%E9%82%84%E6%98%AF%E5%81%87%E5%85%A9%E9%82%8A%E5%90%84%E8%A2%AB%E8%BD%89%E6%88%90%E4%BB%80%E9%BA%BC%E5%9E%8B%E5%88%A5%E4%BE%9D%E6%93%9A%E7%9A%84%E6%98%AF%E5%93%AA%E4%B8%80%E6%A2%9D%E8%A6%8F%E5%89%87%E7%82%BA%E4%BB%80%E9%BA%BC-gcc-%E5%8F%AA%E5%B0%8D%E5%85%B6%E4%B8%AD%E4%B8%80%E5%80%8B%E7%99%BC%E5%87%BA--wsign-compare-%E8%AD%A6%E5%91%8A">s1-02 quiz.md 第 10 題</a>、<a href="2026-10-05-gcc-%E9%99%A3%E5%88%97-GNU-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83.html">10-05 複習</a>、<a href="2026-10-09-%E9%99%A3%E5%88%97-gcc-GNU-C%E8%B3%87%E6%96%99-interp-ELF.html">10-09 複習</a>、<a href="2026-10-20-C%E8%B3%87%E6%96%99-objdump-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-gcc.html">10-20 複習</a>、<a href="2026-10-27-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#c%E8%B3%87%E6%96%99-10-long-a---1-unsigned-int-b--1-%E8%88%87-int-c---1-unsigned-long-d--1a--b-%E5%92%8C-c--d-%E5%90%84%E6%98%AF%E7%9C%9F%E9%82%84%E6%98%AF%E5%81%87%E5%85%A9%E9%82%8A%E5%90%84%E8%A2%AB%E8%BD%89%E6%88%90%E4%BB%80%E9%BA%BC%E5%9E%8B%E5%88%A5%E4%BE%9D%E6%93%9A%E7%9A%84%E6%98%AF%E5%93%AA%E4%B8%80%E6%A2%9D%E8%A6%8F%E5%89%87%E7%82%BA%E4%BB%80%E9%BA%BC-gcc-%E5%8F%AA%E5%B0%8D%E5%85%B6%E4%B8%AD%E4%B8%80%E5%80%8B%E7%99%BC%E5%87%BA--wsign-compare-%E8%AD%A6%E5%91%8A">10-27 複習</a>、<a href="2026-11-03-%E5%87%BD%E5%BC%8F%E5%BA%AB-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#c%E8%B3%87%E6%96%99-10-long-a---1-unsigned-int-b--1-%E8%88%87-int-c---1-unsigned-long-d--1a--b-%E5%92%8C-c--d-%E5%90%84%E6%98%AF%E7%9C%9F%E9%82%84%E6%98%AF%E5%81%87%E5%85%A9%E9%82%8A%E5%90%84%E8%A2%AB%E8%BD%89%E6%88%90%E4%BB%80%E9%BA%BC%E5%9E%8B%E5%88%A5%E4%BE%9D%E6%93%9A%E7%9A%84%E6%98%AF%E5%93%AA%E4%B8%80%E6%A2%9D%E8%A6%8F%E5%89%87%E7%82%BA%E4%BB%80%E9%BA%BC-gcc-%E5%8F%AA%E5%B0%8D%E5%85%B6%E4%B8%AD%E4%B8%80%E5%80%8B%E7%99%BC%E5%87%BA--wsign-compare-%E8%AD%A6%E5%91%8A">11-03 複習</a></p>
+</blockquote>
+<blockquote>
+<p>題目：<code>long a = -1; unsigned int b = 1;</code> 與 <code>int c = -1; unsigned long d = 1;</code>，<code>a &lt; b</code> 和 <code>c &lt; d</code> 各是真還是假？兩邊各被轉成什麼型別，依據的是哪一條規則？為什麼 gcc 只對其中一個發出 <code>-Wsign-compare</code> 警告？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="345"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="gccgcc最佳化等級-o0到o3差在哪">gcc：<a href="../c/gcc%E6%9C%80%E4%BD%B3%E5%8C%96%E7%AD%89%E7%B4%9A-O0%E5%88%B0O3%E5%B7%AE%E5%9C%A8%E5%93%AA.html">gcc最佳化等級-O0到O3差在哪</a></h2>
+<h3 id="gcc-2-為什麼--o0-的組合語言每一圈都在讀寫記憶體-4rbp而--o2-不會這個差別對-gdb-有什麼影響">gcc 2. 為什麼 <code>-O0</code> 的組合語言每一圈都在讀寫記憶體（<code>-4(%rbp)</code>），而 <code>-O2</code> 不會？這個差別對 <code>gdb</code> 有什麼影響？</h3>
+<blockquote>
+<p>盒子 3｜過去的作答：<a href="../small-project/s1-01-hello-compile/quiz.html#2-%E7%82%BA%E4%BB%80%E9%BA%BC--o0-%E7%9A%84%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%AF%8F%E4%B8%80%E5%9C%88%E9%83%BD%E5%9C%A8%E8%AE%80%E5%AF%AB%E8%A8%98%E6%86%B6%E9%AB%94-4rbp%E8%80%8C--o2-%E4%B8%8D%E6%9C%83%E9%80%99%E5%80%8B%E5%B7%AE%E5%88%A5%E5%B0%8D-gdb-%E6%9C%89%E4%BB%80%E9%BA%BC%E5%BD%B1%E9%9F%BF">s1-01 quiz.md gcc 第 2 題</a>、<a href="2026-10-09-%E9%99%A3%E5%88%97-gcc-GNU-C%E8%B3%87%E6%96%99-interp-ELF.html">10-09 複習</a>、<a href="2026-10-16-interp-ELF-gcc-GNU-%E9%99%A3%E5%88%97-C%E8%B3%87%E6%96%99.html">10-16 複習</a>、<a href="2026-10-23-%E5%A4%A7%E8%A4%87%E7%BF%92-hello-gcc-GNU-interp-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html">10-23 複習</a>、<a href="2026-10-24-gcc-GNU-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html">10-24 複習</a>、<a href="2026-10-27-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#gcc-2-%E7%82%BA%E4%BB%80%E9%BA%BC--o0-%E7%9A%84%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%AF%8F%E4%B8%80%E5%9C%88%E9%83%BD%E5%9C%A8%E8%AE%80%E5%AF%AB%E8%A8%98%E6%86%B6%E9%AB%94-4rbp%E8%80%8C--o2-%E4%B8%8D%E6%9C%83%E9%80%99%E5%80%8B%E5%B7%AE%E5%88%A5%E5%B0%8D-gdb-%E6%9C%89%E4%BB%80%E9%BA%BC%E5%BD%B1%E9%9F%BF">10-27 複習</a>、<a href="2026-11-03-%E5%87%BD%E5%BC%8F%E5%BA%AB-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#gcc-2-%E7%82%BA%E4%BB%80%E9%BA%BC--o0-%E7%9A%84%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%AF%8F%E4%B8%80%E5%9C%88%E9%83%BD%E5%9C%A8%E8%AE%80%E5%AF%AB%E8%A8%98%E6%86%B6%E9%AB%94-4rbp%E8%80%8C--o2-%E4%B8%8D%E6%9C%83%E9%80%99%E5%80%8B%E5%B7%AE%E5%88%A5%E5%B0%8D-gdb-%E6%9C%89%E4%BB%80%E9%BA%BC%E5%BD%B1%E9%9F%BF">11-03 複習</a></p>
+</blockquote>
+<p><strong>題目用到的程式</strong>：<code>sumto.c</code>（檔案：<a href="../../small-project/s1-01-hello-compile/sumto.c"><code>sumto.c</code></a>），用 <code>gcc -O0 -S sumto.c</code> 與 <code>gcc -O2 -S sumto.c</code> 產生組合語言（<code>-S</code>：只編譯到組合語言 <code>.s</code> 就停）。</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">sum_to</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">n</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">        </span><span class="n">total</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">i</span><span class="p">;</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">total</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">answer</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">sum_to</span><span class="p">(</span><span class="mi">100</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;answer:%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">answer</span><span class="p">());</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><code>-O0</code> 的 <code>sum_to</code>（本機 gcc 13.3 實際輸出，刪掉 <code>.cfi</code>、<code>.type</code> 這類組譯指示，右邊是逐行說明）：</p>
+<pre><code class="language-asm"><span class="nl">sum_to:</span>
+<span class="w">	</span><span class="nf">endbr64</span><span class="w">                    </span><span class="c1"># 間接跳躍的保護標記（CET），跟這題無關</span>
+<span class="w">	</span><span class="nf">pushq</span><span class="w">	</span><span class="nv">%rbp</span><span class="w">               </span><span class="c1"># 存起呼叫者的 %rbp</span>
+<span class="w">	</span><span class="nf">movq</span><span class="w">	</span><span class="nv">%rsp</span><span class="p">,</span><span class="w"> </span><span class="nv">%rbp</span><span class="w">         </span><span class="c1"># %rbp = 這個函式的堆疊框底</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="mi">-20</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">    </span><span class="c1"># 參數 n（放在 %edi 傳進來）寫到記憶體 -20(%rbp)</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$0</span><span class="p">,</span><span class="w"> </span><span class="mi">-8</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">       </span><span class="c1"># total = 0，寫到記憶體 -8(%rbp)</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$1</span><span class="p">,</span><span class="w"> </span><span class="mi">-4</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">       </span><span class="c1"># i = 1，寫到記憶體 -4(%rbp)</span>
+<span class="w">	</span><span class="nf">jmp</span><span class="w">	</span><span class="no">.L2</span><span class="w">                </span><span class="c1"># 先跳去檢查條件</span>
+<span class="nl">.L3:</span><span class="w">                               </span><span class="c1"># 迴圈本體</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="mi">-4</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">),</span><span class="w"> </span><span class="nv">%eax</span><span class="w">     </span><span class="c1"># 從記憶體讀 i 到 %eax</span>
+<span class="w">	</span><span class="nf">addl</span><span class="w">	</span><span class="nv">%eax</span><span class="p">,</span><span class="w"> </span><span class="mi">-8</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">     </span><span class="c1"># 記憶體裡的 total += %eax</span>
+<span class="w">	</span><span class="nf">addl</span><span class="w">	</span><span class="no">$1</span><span class="p">,</span><span class="w"> </span><span class="mi">-4</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">       </span><span class="c1"># 記憶體裡的 i += 1</span>
+<span class="nl">.L2:</span><span class="w">                               </span><span class="c1"># 迴圈條件</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="mi">-4</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">),</span><span class="w"> </span><span class="nv">%eax</span><span class="w">     </span><span class="c1"># 從記憶體讀 i</span>
+<span class="w">	</span><span class="nf">cmpl</span><span class="w">	</span><span class="mi">-20</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">),</span><span class="w"> </span><span class="nv">%eax</span><span class="w">    </span><span class="c1"># 比較 i 與記憶體裡的 n（算 i − n、設旗標）</span>
+<span class="w">	</span><span class="nf">jle</span><span class="w">	</span><span class="no">.L3</span><span class="w">                </span><span class="c1"># i &lt;= n（有號）就回去跑本體</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="mi">-8</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">),</span><span class="w"> </span><span class="nv">%eax</span><span class="w">     </span><span class="c1"># 從記憶體讀 total 當回傳值</span>
+<span class="w">	</span><span class="nf">popq</span><span class="w">	</span><span class="nv">%rbp</span><span class="w">               </span><span class="c1"># 還原 %rbp</span>
+<span class="w">	</span><span class="nf">ret</span>
+</code></pre>
+<p><code>-O2</code> 的 <code>sum_to</code>（同上，實際輸出）：</p>
+<pre><code class="language-asm"><span class="nl">sum_to:</span>
+<span class="w">	</span><span class="nf">endbr64</span>
+<span class="w">	</span><span class="nf">testl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%edi</span><span class="w">         </span><span class="c1"># n &amp; n，只為了設旗標</span>
+<span class="w">	</span><span class="nf">jle</span><span class="w">	</span><span class="no">.L4</span><span class="w">                </span><span class="c1"># n &lt;= 0 就跳去回傳 0</span>
+<span class="w">	</span><span class="nf">leal</span><span class="w">	</span><span class="mi">1</span><span class="p">(</span><span class="nv">%rdi</span><span class="p">),</span><span class="w"> </span><span class="nv">%ecx</span><span class="w">      </span><span class="c1"># %ecx = n + 1（迴圈的終點）</span>
+<span class="w">	</span><span class="nf">xorl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%edx</span><span class="w">         </span><span class="c1"># %edx = 0（total）</span>
+<span class="w">	</span><span class="nf">andl</span><span class="w">	</span><span class="no">$1</span><span class="p">,</span><span class="w"> </span><span class="nv">%edi</span><span class="w">           </span><span class="c1"># %edi = n &amp; 1（n 是奇數還是偶數）</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$1</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">           </span><span class="c1"># %eax = 1（i）</span>
+<span class="w">	</span><span class="nf">je</span><span class="w">	</span><span class="no">.L3</span><span class="w">                </span><span class="c1"># n 是偶數就直接進迴圈</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$2</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">           </span><span class="c1"># n 是奇數：先處理掉 i = 1，i 從 2 開始</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$1</span><span class="p">,</span><span class="w"> </span><span class="nv">%edx</span><span class="w">           </span><span class="c1">#           total = 1</span>
+<span class="w">	</span><span class="nf">cmpl</span><span class="w">	</span><span class="nv">%ecx</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">         </span><span class="c1">#           i 已經到 n + 1 了嗎（n = 1 時）</span>
+<span class="w">	</span><span class="nf">je</span><span class="w">	</span><span class="no">.L1</span>
+<span class="nl">.L3:</span><span class="w">                               </span><span class="c1"># 迴圈本體：一圈加兩個數</span>
+<span class="w">	</span><span class="nf">leal</span><span class="w">	</span><span class="mi">1</span><span class="p">(</span><span class="nv">%rdx</span><span class="p">,</span><span class="nv">%rax</span><span class="p">,</span><span class="mi">2</span><span class="p">),</span><span class="w"> </span><span class="nv">%edx</span><span class="w">  </span><span class="c1"># total = total + 2×i + 1（＝ total + i + (i+1)）</span>
+<span class="w">	</span><span class="nf">addl</span><span class="w">	</span><span class="no">$2</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">           </span><span class="c1"># i += 2</span>
+<span class="w">	</span><span class="nf">cmpl</span><span class="w">	</span><span class="nv">%ecx</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">         </span><span class="c1"># i 到 n + 1 了嗎</span>
+<span class="w">	</span><span class="nf">jne</span><span class="w">	</span><span class="no">.L3</span>
+<span class="nl">.L1:</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">         </span><span class="c1"># 回傳 total</span>
+<span class="w">	</span><span class="nf">ret</span>
+<span class="nl">.L4:</span>
+<span class="w">	</span><span class="nf">xorl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%edx</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">         </span><span class="c1"># 回傳 0</span>
+<span class="w">	</span><span class="nf">ret</span>
+</code></pre>
+<blockquote>
+<p>題目：為什麼 <code>-O0</code> 的組合語言每一圈都在讀寫記憶體（<code>-4(%rbp)</code>），而 <code>-O2</code> 不會？這個差別對 <code>gdb</code> 有什麼影響？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="438"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="objdumpobjdump能不能代替ldd找依賴庫-需求單與實際載入">objdump：<a href="../c/objdump%E8%83%BD%E4%B8%8D%E8%83%BD%E4%BB%A3%E6%9B%BFldd%E6%89%BE%E4%BE%9D%E8%B3%B4%E5%BA%AB-%E9%9C%80%E6%B1%82%E5%96%AE%E8%88%87%E5%AF%A6%E9%9A%9B%E8%BC%89%E5%85%A5.html">objdump能不能代替ldd找依賴庫-需求單與實際載入</a></h2>
+<h3 id="objdump-1-objdump--p-usrbincurl-只列出-3-個-neededldd-卻列出-33-行多出來的是哪幾類東西為什麼-objdump-看不到">objdump 1. <code>objdump -p /usr/bin/curl</code> 只列出 3 個 <code>NEEDED</code>，<code>ldd</code> 卻列出 33 行。多出來的是哪幾類東西？為什麼 <code>objdump</code> 看不到？</h3>
+<blockquote>
+<p>盒子 3｜過去的作答：<a href="../small-project/s1-01-hello-compile/quiz.html#1-objdump--p-usrbincurl-%E5%8F%AA%E5%88%97%E5%87%BA-3-%E5%80%8B-neededldd-%E5%8D%BB%E5%88%97%E5%87%BA-33-%E8%A1%8C%E5%A4%9A%E5%87%BA%E4%BE%86%E7%9A%84%E6%98%AF%E5%93%AA%E5%B9%BE%E9%A1%9E%E6%9D%B1%E8%A5%BF%E7%82%BA%E4%BB%80%E9%BA%BC-objdump-%E7%9C%8B%E4%B8%8D%E5%88%B0">s1-01 quiz.md 第 1 題</a>、<a href="2026-10-04-%E5%AD%97%E5%85%83-C%E8%B3%87%E6%96%99-objdump-hello-ELF.html">10-04 複習</a>、<a href="2026-10-08-%E5%AD%97%E5%85%83-C%E8%B3%87%E6%96%99-objdump-hello-ELF-%E9%99%A3%E5%88%97.html#objdump-1-objdump--p-usrbincurl-%E5%8F%AA%E5%88%97%E5%87%BA-3-%E5%80%8B-neededldd-%E5%8D%BB%E5%88%97%E5%87%BA-33-%E8%A1%8C%E5%A4%9A%E5%87%BA%E4%BE%86%E7%9A%84%E6%98%AF%E5%93%AA%E5%B9%BE%E9%A1%9E%E6%9D%B1%E8%A5%BF%E7%82%BA%E4%BB%80%E9%BA%BC-objdump-%E7%9C%8B%E4%B8%8D%E5%88%B0">10-08 複習</a>、<a href="2026-10-19-interp-GNU-C%E8%B3%87%E6%96%99-ELF-objdump-%E7%B5%84%E8%AA%9E.html">10-19 複習</a>、<a href="2026-10-23-%E5%A4%A7%E8%A4%87%E7%BF%92-hello-gcc-GNU-interp-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html">10-23 複習</a>、<a href="2026-10-30-hello-gcc-GNU-interp-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E.html#objdump-1-objdump--p-usrbincurl-%E5%8F%AA%E5%88%97%E5%87%BA-3-%E5%80%8B-neededldd-%E5%8D%BB%E5%88%97%E5%87%BA-33-%E8%A1%8C%E5%A4%9A%E5%87%BA%E4%BE%86%E7%9A%84%E6%98%AF%E5%93%AA%E5%B9%BE%E9%A1%9E%E6%9D%B1%E8%A5%BF%E7%82%BA%E4%BB%80%E9%BA%BC-objdump-%E7%9C%8B%E4%B8%8D%E5%88%B0">10-30 複習</a>、<a href="2026-10-31-objdump-%E7%B5%84%E8%AA%9E%E4%BA%8C.html#objdump-1-objdump--p-usrbincurl-%E5%8F%AA%E5%88%97%E5%87%BA-3-%E5%80%8B-neededldd-%E5%8D%BB%E5%88%97%E5%87%BA-33-%E8%A1%8C%E5%A4%9A%E5%87%BA%E4%BE%86%E7%9A%84%E6%98%AF%E5%93%AA%E5%B9%BE%E9%A1%9E%E6%9D%B1%E8%A5%BF%E7%82%BA%E4%BB%80%E9%BA%BC-objdump-%E7%9C%8B%E4%B8%8D%E5%88%B0">10-31 複習</a>、<a href="2026-11-03-%E5%87%BD%E5%BC%8F%E5%BA%AB-gcc-ELF-objdump-C%E8%B3%87%E6%96%99-%E5%AD%97%E5%85%83-%E9%99%A3%E5%88%97-%E7%B5%84%E8%AA%9E-%E7%B5%84%E8%AA%9E%E4%BA%8C-%E5%A4%9A%E6%AA%94.html#objdump-1-objdump--p-usrbincurl-%E5%8F%AA%E5%88%97%E5%87%BA-3-%E5%80%8B-neededldd-%E5%8D%BB%E5%88%97%E5%87%BA-33-%E8%A1%8C%E5%A4%9A%E5%87%BA%E4%BE%86%E7%9A%84%E6%98%AF%E5%93%AA%E5%B9%BE%E9%A1%9E%E6%9D%B1%E8%A5%BF%E7%82%BA%E4%BB%80%E9%BA%BC-objdump-%E7%9C%8B%E4%B8%8D%E5%88%B0">11-03 複習</a></p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-10-組語-函式庫-C資料-gcc-objdump.md" data-line="449"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+
+</main>
+</div>
+</body>
+</html>

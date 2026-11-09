@@ -47,7 +47,7 @@
 
 ## 批改結果
 
-> 第 1 題 2026-11-05 批改；2-1 於 2026-11-06 批改；2-2～4-5 待作答。程式碼另依 Linus 的「good taste」給品味意見（寫在 1-1 批改裡），品味不影響對錯判定。
+> 第 1 題 2026-11-05 批改；2-1～2-4 於 2026-11-06、3-1、3-2 於 2026-11-07 批改；4-1 於 2026-11-08 批改，4-2～4-5 待作答。程式碼另依 Linus 的「good taste」給品味意見（寫在 1-1 批改裡），品味不影響對錯判定。
 
 | 題目 | 結果 | 錯在哪／缺什麼 | 過關 |
 |---|---|---|---|
@@ -59,6 +59,9 @@
 | 2-2 | 對 | 抓到行數＝`\n` 的個數、不看有沒有字；最後一問（新觀念，先猜）的規則會在最後一行有換行時多算 1（`one.txt` 變 2），已補教：要「不是空檔且最後一個 byte 不是 `\n`」才加 1 | — |
 | 2-3 | 不完整 | 第一組結論對但沒逐 byte 寫 `in_word`／`word_count`；第二組走的是 `wc` 的規則不是自己的程式——`mywc.c` 第 27 行讓不可印 byte 切字，`a\x01b \x02\n` 實際印 2（違反規格第 2 點，要修）；不能傳 `char` 只寫了範圍，缺「≥ 0x80 變負數、`isspace` 只收 0～255／`EOF`，負數是未定義行為」 | ✅ 過關（11-06） |
 | 2-4 | 對 | 結果與「`mywc` 同 `LC_ALL=C wc`、因為沒呼叫 `setlocale` 是 C 語系」都對；預測全猜 2 不計分（C 語系下 `c2`、`a0` 是不切字的「其他」byte，跟 2-3 同一件事） | — |
+| 3-1 | 不完整 | 數字與欄的順序都對；但只選部分欄時檔名前多一個空白、只有一個檔案也印 `total`（用 `argc` 而不是檔名數）、只有選項時沒讀 `stdin`、不認得的選項沒報錯（根因：選項和檔名沒分開解析）。驗證由 Claude 執行 | ✅ 過關（11-07） |
+| 3-2 | 大致對 | `-l` 被當選項與原因、`./-l`、`--` 的意思都對；缺第二種寫法 `./mywc < -l`（讓 shell 開檔、讀 `stdin`，第七節教過）。「為什麼需要 `--`」是先猜，補教寫在筆記第十節第 5 章 | ✅ 過關（11-07） |
+| 4-1 | 對 | 11 行指令的輸出、錯誤訊息、結束狀態全部符合規格，`float`／`double` 的 `memory` 跟 Python 逐 byte 相同（評分版本：`hw4/tohex.c.bak`）。正式批改前在對話裡做了 6 輪規格驗證（第 2 階段）才全部符合；good taste 待改（第 4 階段） | — |
 
 ---
 
@@ -937,7 +940,8 @@ mywc與 LC_ALL=C wc一樣,因爲mywc默認就是C locale, 因爲他沒設定setl
 
 **規格**（加在第 2 題的規格上；跟筆記[第七節](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#七wc-與-cat-的精確行為作業的規格)〈`wc` 的全部選項〉一致）：
 
-1. 選項寫在檔名前面：從 `argv[1]` 開始，開頭是 `-`、而且不只一個字元的參數是選項；遇到第一個不是選項的參數（或單獨的 `-`）就開始是檔名。
+1. 選項可以寫在任何位置（跟 GNU `wc` 預設一樣）：從 `argv[1]` 開始，開頭是 `-`、而且不只一個字元的參數是選項，其他的（包括單獨的 `-`）都是檔名。`./mywc one.txt -l` 的 `-l` 也是選項。
+   （2026-11-07 更正：原本寫「遇到第一個不是選項的參數就開始是檔名」，那是 POSIX 的行為，GNU `wc` 要設 `POSIXLY_CORRECT=1` 才會這樣，跟本題「和 `wc` 比對」矛盾，使用者指出後改成 GNU 的行為。）
 2. 認得 `-l`、`-w`、`-c`，可以分開寫（`-l -w`）也可以合起來（`-lw`、`-wcl`）。
 3. 有給選項時只印選了的欄，**順序固定是行、字、byte**，跟選項寫的順序無關；沒給任何選項時三欄都印。每欄都用 `%7ld`，欄與欄之間一個空格，最後是檔名（讀 `stdin` 沒有檔名時不印）。
 4. 不認得的選項（例如 `-x`）：印 `mywc: invalid option -- 'x'` 到 `stderr`，**什麼檔案都不處理**，回傳 1（跟 GNU `wc` 一樣）。
@@ -956,14 +960,355 @@ printf 'a b\nc\n' | ./mywc -w -; echo "exit=$?"
 ./mywc -l nofile.txt one.txt; echo "exit=$?"
 ```
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-07）**
 ```
+程式碼在hw3/mywc.c
 ```
+
+> **批改（2026-11-07）：不完整。** 驗證由 Claude 執行（使用者 11-07 指定：寫程式的題目，題目列出驗證方法，實際驗證由 Claude 跑）：把 `hw3/mywc.c`（13:35 的版本）複製到 scratchpad，`gcc -Wall -Wextra mywc.c -o mywc` 編譯**沒有警告**，照題目逐行執行，再跟 `LC_ALL=C wc` 同一行比對。實際輸出：
+>
+> ```text
+> $ ./mywc -l one.txt spaces.txt; echo "exit=$?"
+>       1  one.txt
+>       4  spaces.txt
+>       5  total
+> exit=0
+> $ ./mywc -w -l one.txt; echo "exit=$?"
+>       1       2  one.txt
+>       1       2  total
+> exit=0
+> $ ./mywc -cl one.txt; echo "exit=$?"
+>       1      12 one.txt
+>       1      12 total
+> exit=0
+> $ ./mywc -wcl spaces.txt; echo "exit=$?"
+>       4       4      27 spaces.txt
+>       4       4      27 total
+> exit=0
+> $ printf 'a b\nc\n' | ./mywc -c; echo "exit=$?"
+> exit=0
+> $ printf 'a b\nc\n' | ./mywc -w -; echo "exit=$?"
+>       3  -
+>       3  total
+> exit=0
+> $ ./mywc -x one.txt; echo "exit=$?"
+>       1       2      12 one.txt
+>       1       2      12 total
+> exit=0
+> $ ./mywc -l nofile.txt one.txt; echo "exit=$?"
+> mywc: nofile.txt: No such file or directory
+>       1  one.txt
+>       1  total
+> exit=1
+> ```
+>
+> `LC_ALL=C wc` 同樣 8 行的結果（欄寬不同是正常的，規格要求 `%7ld`）：第 2～4 行**沒有** `total`；第 5 行印 `6`；第 6 行印 `3 -`、沒有 `total`；第 7 行印 `wc: invalid option -- 'x'`、`exit=1`、不處理 `one.txt`。
+>
+> 對的部分：選了的欄**數字都對**，順序固定是行、字、byte（`-wcl`、`-cl` 都對）；`-l` 開頭的錯誤處理、`total` 的加總、`exit=1` 都對；`-` 當成 `stdin` 對。不對的四處：
+>
+> 1. **只選一部分欄時，檔名前多一個空白**（第 1、2、6 行是 `      1  one.txt`）：`print_wc` 在印「下一欄」之前就先印了空白，那一欄沒被選也照印。`-cl` 剛好對，是因為空白被 `w` 那欄吃掉、`c` 那欄前面又沒補。
+> 2. **只有一個檔案也印 `total`**（第 2、3、4、6 行）：條件寫 `argc > 2`，但選項也算在 `argc` 裡；要算的是**檔名**有幾個。
+> 3. **只有選項、沒有檔名時沒讀 `stdin`**（第 5 行什麼都沒印）：`argc == 1` 才讀 `stdin`，`./mywc -c` 的 `argc` 是 2，迴圈又把 `-c` 跳過，結果一個檔案都沒處理。
+> 4. **不認得的選項沒有處理**（第 7 行）：`check_option` 只挑 `l`／`w`／`c`，其他字母安靜略過，違反規格第 4 點。另外規格第 1 點「遇到第一個檔名之後就都是檔名」也沒做到：`check_option` 和 `main` 都掃**全部**參數，`./mywc one.txt -l` 會把 `-l` 當選項。（2026-11-07 更正：這句收回。規格第 1 點原本的寫法跟 GNU `wc` 不一致，已改成「選項可以寫在任何位置」，作答的行為是對的；這句本來就不在核心關鍵裡，判定不受影響。）
+>
+> **參考答案**【[筆記第七節〈`wc` 的全部選項〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#七wc-與-cat-的精確行為作業的規格)；選項的拆法是自己的設計】
+>
+> **核心關鍵**（答到這幾點就算對）：
+>
+> 1. 選了的欄照**行、字、byte** 的固定順序印，數字跟 `LC_ALL=C wc` 一樣；欄與欄之間剛好一個空白，最後一欄後面接一個空白和檔名。
+> 2. 只有選項、沒有檔名時讀 `stdin`（第 5 行印 `6`）。
+> 3. **檔名**超過一個才印 `total`（第 2、3、4、6 行都只有一行）。
+> 4. 不認得的選項：印 `mywc: invalid option -- 'x'` 到 `stderr`、**什麼檔案都不處理**、回傳 1。
+>
+> **詳細說明**：四處其實是同一個根因——**選項和檔名沒有分開**。先把選項從頭解析完、記下「第一個檔名在哪」（`first`），後面三件事就都變成一行：沒有檔名 ＝ `first == argc`、檔名個數 ＝ `argc - first`、不認得的選項在解析時當場回傳錯誤。
+>
+> **品味（good taste）**：
+>
+> - **特殊情況太多**：`print_wc` 裡的 `all_print` 是「沒選任何選項」的特殊情況，`main` 的 `argc == 1` 是「沒有檔名」的特殊情況，`argc > 2` 又用錯了量。把「沒給選項 ＝ 三欄全選」在**解析完選項時**設好，`print_wc` 就只剩一種情況；分隔符用「第一欄前面印空字串、之後印空白」的寫法，不必追蹤 `print_empty`：
+>
+>   ```c
+>   static void print_wc(const char *name, const long n[3], const int show[3])
+>   {
+>   	const char *sep = "";
+>
+>   	for (int i = 0; i < 3; i++) {
+>   		if (!show[i])
+>   			continue;
+>   		printf("%s%7ld", sep, n[i]);
+>   		sep = " ";
+>   	}
+>   	if (name)
+>   		printf(" %s", name);
+>   	putchar('\n');
+>   }
+>   ```
+>
+> - **資料結構優先**：選項只出現在開頭，解析函式就只掃開頭，順便回傳第一個檔名的位置；用 `strchr("lwc", c)` 查字母，字母在字串裡的位置就是 `show[]` 的索引，不用三個 `if`：
+>
+>   ```c
+>   /* 解析開頭的選項，回傳第一個檔名的位置；有不認得的選項就回傳 -1 */
+>   static int parse_options(int argc, char *argv[], int show[3])
+>   {
+>   	static const char opts[] = "lwc";
+>   	int i;
+>
+>   	for (i = 1; i < argc && argv[i][0] == '-' && argv[i][1] != '\0'; i++) {
+>   		for (const char *p = argv[i] + 1; *p; p++) {
+>   			const char *pos = strchr(opts, *p);
+>
+>   			if (!pos) {
+>   				fprintf(stderr, "mywc: invalid option -- '%c'\n", *p);
+>   				return -1;
+>   			}
+>   			show[pos - opts] = 1;
+>   		}
+>   	}
+>   	if (!show[0] && !show[1] && !show[2])
+>   		show[0] = show[1] = show[2] = 1;
+>   	return i;
+>   }
+>   ```
+>
+>   `main` 就變成：`first < 0` 回傳 1；`first == argc` 讀 `stdin`；從 `first` 跑到 `argc - 1`；`argc - first > 1` 才印 `total`。
+> - **用不到的東西刪掉**：`struct string_array` 宣告了沒用到。
+> - **命名**：`lwc`、`lwb` 要回頭看才知道是什麼，叫 `show`（要不要印）和 `n`／`count`（數到多少）比較清楚。
+>
+> 上面兩個函式套進你的檔案（`wc_count` 不用動，只把參數 `lwc` 改名）實測過：8 行輸出全部符合規格，`./mywc one.txt -l` 也照規格把 `-l` 當成檔名（`mywc: -l: No such file or directory`）。（2026-11-07 更正：規格第 1 點已改成跟 GNU `wc` 一樣，選項可以寫在任何位置，所以上面「只解析開頭」的 `parse_options` 不再符合規格；照新規格的寫法見下方〈完整參考程式〉。）
+>
+> **完整參考程式（2026-11-07 補，使用者要求：Claude 從頭照 good taste 寫一份，不參考作答）**
+>
+> 設計的出發點是**每條規則只寫在一個地方**：
+> - 「這個參數是不是選項」→ `is_option()`；
+> - 「哪個字母對應哪一欄」→ 字串 `opt_letters` 跟 `enum` 用同一個順序；
+> - 「沒給選項 ＝ 三欄全選」→ 只在 `parse_options()` 結尾設一次；
+> - 「欄與欄之間的空白」→ `sep`；「檔名前的空白」→ 跟檔名一起印。
+>
+> 函式各做一件事：`count()` 只數、不開檔也不印；`wc_one()` 負責一個輸入的開檔、錯誤、印出與加總；`main()` 讀起來就是規格本身。
+> 錯誤統一 `goto fail`。`errno` 在 `fclose` 之前先存起來，因為 `fclose` 可能改掉它。
+>
+> ```c
+> #include <ctype.h>
+> #include <errno.h>
+> #include <stdio.h>
+> #include <string.h>
+>
+> /* 三個計數的位置；順序就是輸出的順序，也是 opt_letters 的順序 */
+> enum { LINES, WORDS, BYTES, NCOUNTS };
+>
+> static const char opt_letters[] = "lwc";
+>
+> /* "-" 單獨一個是檔名（代表 stdin），"-" 開頭而且還有字才是選項 */
+> static int is_option(const char *arg)
+> {
+> 	return arg[0] == '-' && arg[1] != '\0';
+> }
+>
+> /*
+>  * 解析選項，把要印的欄記在 show[]，回傳檔名個數。
+>  * 遇到不認得的選項就印錯誤、回傳 -1。沒選任何欄時三欄都印。
+>  */
+> static int parse_options(int argc, char *argv[], int show[NCOUNTS])
+> {
+> 	int nfiles = 0;
+>
+> 	for (int i = 1; i < argc; i++) {
+> 		if (!is_option(argv[i])) {
+> 			nfiles++;
+> 			continue;
+> 		}
+> 		for (const char *p = argv[i] + 1; *p; p++) {
+> 			const char *pos = strchr(opt_letters, *p);
+>
+> 			if (!pos) {
+> 				fprintf(stderr, "mywc: invalid option -- '%c'\n", *p);
+> 				return -1;
+> 			}
+> 			show[pos - opt_letters] = 1;
+> 		}
+> 	}
+>
+> 	if (!show[LINES] && !show[WORDS] && !show[BYTES])
+> 		show[LINES] = show[WORDS] = show[BYTES] = 1;
+> 	return nfiles;
+> }
+>
+> /* 數 fp 的行、字、byte，加進 n[]；讀取出錯回傳 errno，否則回傳 0 */
+> static int count(FILE *fp, long n[NCOUNTS])
+> {
+> 	int in_word = 0;
+> 	int c;
+>
+> 	while ((c = getc(fp)) != EOF) {
+> 		n[BYTES]++;
+> 		if (c == '\n')
+> 			n[LINES]++;
+> 		if (isspace(c)) {
+> 			in_word = 0;
+> 		} else if (isprint(c) && !in_word) {
+> 			in_word = 1;
+> 			n[WORDS]++;
+> 		}
+> 	}
+> 	return ferror(fp) ? errno : 0;
+> }
+>
+> /* 照 show[] 印選了的欄；name 是 NULL 時不印檔名 */
+> static void print_counts(const long n[NCOUNTS], const int show[NCOUNTS],
+> 			 const char *name)
+> {
+> 	const char *sep = "";
+>
+> 	for (int i = 0; i < NCOUNTS; i++) {
+> 		if (!show[i])
+> 			continue;
+> 		printf("%s%7ld", sep, n[i]);
+> 		sep = " ";
+> 	}
+> 	if (name)
+> 		printf(" %s", name);
+> 	putchar('\n');
+> }
+>
+> /*
+>  * 處理一個輸入：name 是 NULL 表示讀 stdin、不印檔名；"-" 也讀 stdin，但印出 "-"。
+>  * 成功就印一行、加進 total[]，回傳 0；失敗印錯誤、回傳 1。
+>  */
+> static int wc_one(const char *name, const int show[NCOUNTS], long total[NCOUNTS])
+> {
+> 	long n[NCOUNTS] = { 0 };
+> 	FILE *fp = stdin;
+> 	int err;
+>
+> 	if (name && strcmp(name, "-") != 0) {
+> 		fp = fopen(name, "r");
+> 		if (!fp) {
+> 			err = errno;
+> 			goto fail;
+> 		}
+> 	}
+>
+> 	err = count(fp, n);
+> 	if (fp != stdin)
+> 		fclose(fp);
+> 	if (err)
+> 		goto fail;
+>
+> 	print_counts(n, show, name);
+> 	for (int i = 0; i < NCOUNTS; i++)
+> 		total[i] += n[i];
+> 	return 0;
+>
+> fail:
+> 	fprintf(stderr, "mywc: %s: %s\n", name ? name : "standard input",
+> 		strerror(err));
+> 	return 1;
+> }
+>
+> int main(int argc, char *argv[])
+> {
+> 	int show[NCOUNTS] = { 0 };
+> 	long total[NCOUNTS] = { 0 };
+> 	int nfiles = parse_options(argc, argv, show);
+> 	int ret = 0;
+>
+> 	if (nfiles < 0)
+> 		return 1;
+> 	if (nfiles == 0)
+> 		return wc_one(NULL, show, total);
+>
+> 	for (int i = 1; i < argc; i++)
+> 		if (!is_option(argv[i]))
+> 			ret |= wc_one(argv[i], show, total);
+> 	if (nfiles > 1)
+> 		print_counts(total, show, "total");
+> 	return ret;
+> }
+> ```
+>
+> 驗證：`gcc -Wall -Wextra -std=c11 -pedantic mywc.c -o mywc` 沒有警告。題目 8 行全部符合規格。62 個情況逐 byte 比對 `LC_ALL=C wc`（12 種選項寫法，分別搭配 `stdin`、`-`、一個檔、兩個檔，再加上錯誤、目錄、沒有權限、`-x` 的各種變形），只有 `adir` 不同，那是第 2 題規格第 5 點刻意的。
+>
+> 檔名後面的選項照規格第 1 點（跟 GNU `wc` 預設一樣），也當成選項（`./mywc one.txt -l` 只印行數）。如果想試 POSIX 的「遇到第一個檔名就停」（GNU 工具設 `POSIXLY_CORRECT=1` 時的行為）：`parse_options()` 裡的 `nfiles++; continue;` 改成 `break`，回傳 `argc - i`；`main()` 改成從那個位置開始全部當檔名，不再呼叫 `is_option()`。
+>
+>
+> **自我練習要做的**：直接改 `hw3/mywc.c`（不必寫在框裡），改好跟我說，我照題目 8 行再跑一次，四個核心關鍵都對就過關。寫法不必跟上面一樣。
 
 ### 3-2. 先猜再實驗：有一個檔案的名字就叫 `-l`（建法：`printf 'x\n' > ./-l`）。`./mywc -l` 會把它當檔名還是選項？為什麼？要怎麼讓 `mywc` 數這個檔案（想兩種寫法，不改程式）？GNU `wc` 另外支援 `wc -- -l`，`--` 是什麼意思、為什麼需要它？貼上 `./mywc -l < /dev/null`、`./mywc ./-l`、`wc -- -l` 的輸出。做完 `rm ./-l`。【`./-l` 的寫法可以用筆記第二節〈誰把 `*.txt` 換成檔名〉推（程式只看到字串）；`--` 是新觀念，先猜】
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-07）**
 ```
+選項
+因爲我在寫的時候只要是-開頭(除了只有-以外,全都當成選項)
+
+用 ./-l 
+
+-- 指定後面的選項是檔案
+
+./mywc -l < /dev/null                                                                                         ok | base py | at 17:19:32
+      0
+
+./mywc ./-l                                                                                                   ok | base py | at 17:21:18
+      1       1      10 ./-l
+
+wc -- -l                                                                                                      ok | base py | at 17:21:46
+ 1  1 10 -l
+```
+
+> **批改**（2026-11-07）：**大致對**。驗證由 Claude 自己執行，不採用作答貼的輸出：把 `hw3/mywc.c` 複製到 scratchpad，用 `gcc -Wall -Wextra` 編譯，照題目用 `printf 'x\n' > ./-l` 建檔（2 byte），結果：
+>
+> ```text
+> $ ./mywc -l < /dev/null; echo "exit=$?"
+>       0
+> exit=0
+> $ ./mywc ./-l; echo "exit=$?"
+>       1       1       2 ./-l
+> exit=0
+> $ LC_ALL=C wc -- -l; echo "exit=$?"
+> 1 1 2 -l
+> exit=0
+> ```
+>
+> 作答貼的 `1 1 10` 跟上面不同，是因為 `hw3/-l` 的內容是 `aaaaaaaaa\n`（10 byte，用 `od -c` 查過），不是題目的 `x\n`。作答的輸出跟那個檔一致，不扣分。`hw3/-l` 還沒照題目 `rm ./-l`。
+>
+> 答對的部分：`-l` 被當成選項，原因是程式把 `-` 開頭、不只一個字元的參數都當選項；`./-l` 這種寫法對；`--` 的意思「後面的都當檔名」也猜對了。
+> **缺的核心關鍵**：題目要兩種寫法，作答只寫了一種，使用者在對話中說明是不知道第二種。第二種是 `./mywc < -l`：讓 shell 開檔，程式從 `stdin` 讀。這在筆記第七節〈`wc` 的全部選項〉的 `< one.txt` 教過，所以算漏掉核心關鍵，不是沒教過的東西。
+> 「為什麼需要 `--`」是新觀念、先猜，沒寫不扣分，補教寫在筆記第十節第 5 章。
+>
+> **參考答案**【[筆記第二節〈誰把 `*.txt` 換成檔名〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#誰把-txt-換成檔名shell在-execve-之前)、[第七節〈`wc` 的全部選項〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#wc-的全部選項)；`--` 見補教 [第十節第 5 章](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#5-檔名以---開頭-l--l-與選項結束記號---)】
+>
+> **核心關鍵**（答到這幾點就算對）：
+>
+> 1. `./mywc -l` 把 `-l` 當成**選項**：程式只拿到字串，`-` 開頭而且不只一個字元就當選項，分不出它其實是檔名。所以它讀 `stdin`，`< /dev/null` 時印 `0`。
+> 2. 兩種寫法：
+>    - 換一個不以 `-` 開頭、但指到同一個檔的寫法，例如 `./-l` 或 `"$PWD/-l"`；
+>    - 讓 shell 開檔：`./mywc < -l`。`-l` 不會出現在 `argv` 裡，程式讀的是 `stdin`，所以不印檔名。
+> 3. `--` 代表「選項到此結束」，後面的參數就算 `-` 開頭也當成檔名。需要它，是因為參數常常不是自己打的：`*` 或變數展開後可能出現 `-` 開頭的檔名（`wc *` 會變成 `wc -l a.txt`）。
+> 4. 三行輸出正確，數字跟自己建的檔一致。
+>
+> **詳細說明**：
+>
+> - `./mywc < -l` 實測印 `      1       1       2`，沒有檔名欄。`./mywc "$PWD/-l"` 印完整路徑。
+> - 我們的 `mywc` 沒有處理 `--`，實測 `./mywc -- -l` 印 `mywc: invalid option -- '-'`、`exit=1`。GNU 工具的 `--` 是 `getopt` 處理的（`man 3 getopt`：「The special argument "--" forces an end of option-scanning」）。
+> - 為什麼需要 `--` 的完整實驗在補教那一章：`wc *` 會安靜地只印 `a.txt` 的行數；`f=-l; wc "$f"` 會去讀 `stdin`；`rm *` 碰到叫 `-rf` 的檔案很危險。腳本處理檔名時的慣例是寫 `cmd -- "$f"` 或 `./*`。
+
+**自我練習**（不批改）
+
+```
+選項
+因爲我在寫的時候只要是-開頭(除了只有-以外,全都當成選項)
+
+用 ./-l 
+用 ./mywc < -l
+
+-- 代表選項到此結束 後面的選項是檔案,會需要他是因爲參數不一定是自己打得,有可能變數展開 或者 * 都會需要 -- 說明這是檔案
+
+./mywc -l < /dev/null                                                                                         ok | base py | at 17:19:32
+      0
+
+./mywc ./-l                                                                                                   ok | base py | at 17:21:18
+      1       1      10 ./-l
+
+wc -- -l                                                                                                      ok | base py | at 17:21:46
+ 1  1 10 -l
 ```
 
 ---
@@ -1037,9 +1382,106 @@ python3 -c "import struct; print(struct.pack('<d', 9.0).hex(' '), '|', struct.pa
 
 （`struct.pack('<f', 數字)` 照 C 的 `float`、小端序轉成 byte，`'<d'` 是 `double`；`.hex(' ')` 印成用空格隔開的十六進位，跟 `memory` 行同一個順序。）
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-08）**
 ```
+程式碼在 hw4/tohex.c（評分的版本另存 hw4/tohex.c.bak；2026-11-08 Claude 代填：寫程式的題目由 Claude 驗證，不必貼輸出）
 ```
+
+> **批改（2026-11-08）：對。** 驗證由 Claude 執行：把 `hw4/tohex.c`（第 7 版，與現在的 `tohex.c.bak` 逐 byte 相同）複製到 scratchpad，`gcc -Wall -Wextra tohex.c -o tohex` 編譯**沒有警告**，照題目逐行執行。為了讓錯誤訊息照處理順序出現（跟在終端機上一樣），執行時加了 `stdbuf -oL`（`stdout` 改成行緩衝；接管線時 `stdout` 是全緩衝，錯誤訊息會跑到最前面，第 8 課第五節）。實際輸出：
+>
+> ```text
+> $ ./tohex int 300 -1; echo "exit=$?"
+> int 300 (4 bytes)
+>   memory: 2c 01 00 00
+>   value:  0x0000012c
+> int -1 (4 bytes)
+>   memory: ff ff ff ff
+>   value:  0xffffffff
+> exit=0
+> $ ./tohex short -1 32767 32768; echo "exit=$?"
+> short -1 (2 bytes)
+>   memory: ff ff
+>   value:  0xffff
+> short 32767 (2 bytes)
+>   memory: ff 7f
+>   value:  0x7fff
+> tohex: '32768': out of range for short
+> exit=1
+> $ ./tohex long -1 9223372036854775808; echo "exit=$?"
+> long -1 (8 bytes)
+>   memory: ff ff ff ff ff ff ff ff
+>   value:  0xffffffffffffffff
+> tohex: '9223372036854775808': out of range for long
+> exit=1
+> $ ./tohex int 12abc '' 2147483648 7; echo "exit=$?"
+> tohex: '12abc': not a valid int
+> tohex: '': not a valid int
+> tohex: '2147483648': out of range for int
+> int 7 (4 bytes)
+>   memory: 07 00 00 00
+>   value:  0x00000007
+> exit=1
+> $ ./tohex char A é ''; echo "exit=$?"
+> char A (1 bytes)
+>   memory: 41
+>   value:  0x41
+> tohex: 'é': char needs exactly one byte
+> tohex: '': char needs exactly one byte
+> exit=1
+> $ ./tohex float 9 0.1 1e39; echo "exit=$?"
+> float 9 (4 bytes)
+>   memory: 00 00 10 41
+>   value:  0x41100000
+> float 0.1 (4 bytes)
+>   memory: cd cc cc 3d
+>   value:  0x3dcccccd
+> tohex: '1e39': out of range for float
+> exit=1
+> $ ./tohex double 9 0.1 1e309; echo "exit=$?"
+> double 9 (8 bytes)
+>   memory: 00 00 00 00 00 00 22 40
+>   value:  0x4022000000000000
+> double 0.1 (8 bytes)
+>   memory: 9a 99 99 99 99 99 b9 3f
+>   value:  0x3fb999999999999a
+> tohex: '1e309': out of range for double
+> exit=1
+> $ ./tohex byte 1; echo "exit=$?"
+> usage: tohex char|short|int|long|float|double VALUE...
+> exit=1
+> $ ./tohex int; echo "exit=$?"
+> usage: tohex char|short|int|long|float|double VALUE...
+> exit=1
+> $ python3 -c "import struct; print(struct.pack('<f', 9.0).hex(' '), '|', struct.pack('<f', 0.1).hex(' '))"
+> 00 00 10 41 | cd cc cc 3d
+> $ python3 -c "import struct; print(struct.pack('<d', 9.0).hex(' '), '|', struct.pack('<d', 0.1).hex(' '))"
+> 00 00 00 00 00 00 22 40 | 9a 99 99 99 99 99 b9 3f
+> ```
+>
+> 逐項對照規格：三行格式、`memory` 從低位址、`value` 從高位址、`sizeof` 的值都對；三種錯誤訊息一字不差，印錯之後繼續處理下一個值，有錯回傳 1；型別不認得、參數不夠都印 usage、回傳 1。最後兩行 Python 印出的 `float`／`double` 的 9 和 0.1，跟 `memory` 行逐 byte 相同。
+>
+> 正式批改前的第 2 階段（使用者 11-08 指定的流程：先驗證規格、找 bug，再評 good taste）在對話裡跑了 6 輪。最後一輪用 53 條指令（題目的 11 條＋自己設計的邊界情況：型別上下限與超出一點點、空字串、多餘字元、連續空字串、`ERANGE` 之後的下一個值等）× `-O0`／`-O2`／ASan＋UBSan，跟參考解答逐 byte 比對（含 `exit=`，`stdout`／`stderr` 分開比），全部一致。中間試出、已修好的錯：`strcmp` 判斷寫反、把字元的值當位址、`value:` 少一個空格、每行缺 `\n`、印 byte 的索引沒跟著 `i`、整數／浮點數沒有錯誤檢查、`double` 用 `strtof`、`char ""` 讀 `argv[i][1]` 越界、`int_val` 在區塊結束後還被讀（`-O2` 印出 0）、`errno` 沒在呼叫**前**設 0（有一版放在呼叫後面，把 `ERANGE` 清掉）。
+>
+> **參考答案**【規格；`strtol` 等的用法見上方說明】
+>
+> **核心關鍵**（答到這幾點就算對）：
+>
+> 1. 9 行 `./tohex` 的輸出（三行格式、byte 順序、`sizeof`）、錯誤訊息與 `exit=` 全部符合規格，跟上面的實際輸出一樣。
+> 2. `float`／`double` 的 9 和 0.1，`memory` 行跟 Python `struct.pack` 印出的 byte 逐個相同。
+>
+> **詳細說明**：`memory` 是記憶體裡從低位址往高位址的樣子（小端序，低位 byte 在前），`value` 倒過來印，才是平常寫數字的順序（4-2 會問為什麼）。`float 9` 的 byte 裡沒有 `09`，是因為浮點數不是用二進位整數存的（4-5 會問）。
+>
+> **品味（good taste）**（不影響判定；使用者 11-08 會照評論自己重寫，改完由 Claude 重跑規格驗證再評，直到符合 good taste）：
+>
+> 1. **型別判斷分散，資料結構沒先想好**：`get_type` 把六種型別壓成四類，丟掉「到底是哪一種」，`allint_to_hex` 只好再 `strcmp(argv[1], …)` 四次找回來。先想一種型別要知道哪些事（名字、大小、怎麼解析），做成一張表、只判斷一次。
+> 2. **四個 `*_to_hex` 幾乎一樣**：迴圈、兩種錯誤訊息、`ret`、呼叫印出函式各寫四次；`float_to_hex` 與 `double_to_hex` 只差 `strtof`／`strtod` 和大小。真正因型別而不同的只有「字串怎麼變成數值」，寫一個迴圈加每種型別一個小的解析函式（回傳成功或哪一種錯）就好。
+> 3. **`p` 先指 `long` 再改指 `int`／`short`**：用 `if` 補特殊情況。讓解析函式直接把值寫進該型別的變數（例如放在 `union` 裡），`&v` 就是那個變數的位址。
+> 4. **印 byte 的函式介面**：永遠回傳 0 → 應為 `void`；參數 `unsigned char *` 讓 5 個呼叫處都要轉型 → 改成 `const void *`，函式裡轉一次；名字 `stdout_print` 沒說印什麼 → `print_bytes`；`*(p + i)` → `p[i]`，`value` 用倒數的索引（`for (i = n; i-- > 0; )`）就不用算 `byte_length - 1 - i`。
+> 5. **大小寫死 8／4／2**：假設了 `long` 是 8 byte，C 標準沒保證（64 位元 Windows 是 4）；用 `sizeof(val)`。
+> 6. 小地方：`ret |= 1` → `ret = 1`；`get_type` 回傳 `-1` 是魔術數字；`main` 沒有資源要釋放，兩個 `goto args_fail` 用一個 `if` 就夠；只讀的 `char *` 參數加 `const`。
+> 7. 風格（kernel coding style）：tab 與空格混用（第 58～156 行整段是空格）；函式的 `{` 有的在同一行、有的在下一行（kernel 放下一行）；第 83、88、118、123、143、148 行超過 80 欄；單一敘述的 `for` 不加大括號。
+>
+> 第 1～3 點是同一件事：**先把「型別」做成一張表，程式就會變成一個迴圈加六個小解析函式**，第 4～7 點有一部分會跟著消失。
 
 ### 4-2. 用 4-1 的輸出回答：`int 300` 的 `memory` 和 `value` 兩行，為什麼 byte 的順序剛好相反？哪一行才是 `300` 寫成十六進位的樣子？`short -1`、`int -1`、`long -1` 的 byte 為什麼全是 `ff`，三者差在哪？【第 2 課[第三節〈位元組順序（endianness）〉](../../html/c/C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.html#三位元組順序endianness)、[第五節〈有號整數：二補數〉](../../html/c/C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.html#五有號整數二補數)】
 

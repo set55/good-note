@@ -3,36 +3,31 @@
 #include <string.h>
 #include <ctype.h>
 
-static void print_wc(const char *filename, long lwb[], int lwc[])
+enum { LINES, WORDS, BYTES, NCOUNTS };
+
+static void print_wc(const char *filename, long n[], int show[])
 {
 	int print_empty = 0;
-	int all_print = 1;
-	for (int i = 0; i < 3; i++) {
-		if (print_empty) {
-			putchar(' ');
-			print_empty = 0;
-		}
-		if (lwc[i]) {
-			printf("%7ld", lwb[i]);
-			print_empty = 1;
-			all_print = 0;
-		}
-	}
 
-	if (all_print) {
-		printf("%7ld %7ld %7ld", lwb[0], lwb[1], lwb[2]);
+	for (int i = 0; i < NCOUNTS; i++) {
+		if (show[i]) {
+			if (print_empty)
+				putchar(' ');
+			printf("%7ld", n[i]);
+			print_empty = 1;
+		}
 	}
 	if (filename != NULL)
 		printf(" %s", filename);
 	putchar('\n');
 }
 
-static int wc_count(const char *filename, long lwb_count[], int lwc[])
+static int wc_count(const char *filename, long total[], int show[])
 {
 	int err = 0;
 	int in_word = 0;
 	int c;
-	long file_lwb_count[3] = { 0 };
+	long n[NCOUNTS] = { 0 };
 	FILE *fp = stdin;
 
 	if (filename != NULL && strcmp(filename, "-") != 0)
@@ -41,32 +36,26 @@ static int wc_count(const char *filename, long lwb_count[], int lwc[])
 		err = errno;
 		goto err_handle;
 	}
-
 	while ((c = fgetc(fp)) != EOF) {
-		file_lwb_count[2]++;
+		n[BYTES]++;
 		if (c == '\n')
-			file_lwb_count[0]++;
+			n[LINES]++;
 		if (isspace(c)) {
 			in_word = 0;
 		} else if (!in_word && isprint(c)) {
 			in_word = 1;
-			file_lwb_count[1]++;
+			n[WORDS]++;
 		}
 	}
-
 	if (ferror(fp))
 		err = errno;
 	if (fp != stdin)
 		fclose(fp);
 	if (err != 0)
 		goto err_handle;
-
-	print_wc(filename, file_lwb_count, lwc);
-
-	lwb_count[0] += file_lwb_count[0];
-	lwb_count[1] += file_lwb_count[1];
-	lwb_count[2] += file_lwb_count[2];
-
+	print_wc(filename, n, show);
+	for (int i = 0; i < NCOUNTS; i++)
+		total[i] += n[i];
 	return 0;
 
 err_handle:
@@ -75,38 +64,59 @@ err_handle:
 	return 1;
 }
 
-static void check_option(int argc, char *argv[], int lwc[])
+static int is_option(const char *arg)
 {
+	return arg[0] == '-' && arg[1] != '\0';
+}
+
+static int count_file(int argc, char *argv[], int show[])
+{
+	int file_count = 0;
+	const char *option_letters = "lwc";
+
 	for (int i = 1; i < argc; i++) {
-		for (int j = 0; argv[i][j] != '\0'; j++) {
-			if (j == 0 && argv[i][0] != '-')
-				break;
-			if (argv[i][j] == 'l')
-				lwc[0] = 1;
-			if (argv[i][j] == 'w')
-				lwc[1] = 1;
-			if (argv[i][j] == 'c')
-				lwc[2] = 1;
+		if (!is_option(argv[i])) {
+			file_count++;
+			continue;
+		}
+
+		for (char *p = argv[i] + 1; *p != '\0'; p++) {
+			const char *pos = strchr(option_letters, *p);
+
+			if (pos == NULL) {
+				fprintf(stderr,
+					"mywc: invalid option -- '%c'\n", *p);
+				return -1;
+			}
+			show[pos - option_letters] = 1;
 		}
 	}
+
+	if (!show[LINES] && !show[WORDS] && !show[BYTES]) {
+		show[LINES] = 1;
+		show[WORDS] = 1;
+		show[BYTES] = 1;
+	}
+	return file_count;
 }
 
 int main(int argc, char *argv[])
 {
-	int return_val = 0;
-	long total_lwb_count[3] = { 0 };
-	int lwc[3] = { 0 };
+	int ret = 0;
+	long total[NCOUNTS] = { 0 };
+	int show[NCOUNTS] = { 0 };
+	int file_count = count_file(argc, argv, show);
 
-	if (argc == 1)
-		return wc_count(NULL, total_lwb_count, lwc);
-
-	check_option(argc, argv, lwc);
-
-	for (int i = 1; i < argc; i++)
-		return_val |= wc_count(argv[i], total_lwb_count, lwc);
-
-	if (argc > 2)
-		print_wc("total", total_lwb_count, lwc);
-
-	return return_val;
+	if (file_count == -1)
+		return 1;
+	if (file_count == 0)
+		return wc_count(NULL, total, show);
+	for (int i = 1; i < argc; i++) {
+		if (is_option(argv[i]))
+			continue;
+		ret |= wc_count(argv[i], total, show);
+	}
+	if (file_count > 1)
+		print_wc("total", total, show);
+	return ret;
 }

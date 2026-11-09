@@ -3932,19 +3932,14 @@ gcc<span class="w"> </span>-S<span class="w"> </span>-O2<span class="w"> </span>
 </details>
 </li>
 <li>
-<p><code>-O2</code> 的 <code>sum_to</code> 裡，<code>andl $1, %edi</code> 和 <code>je .L3</code> 中間夾了一個 <code>movl $1, %eax</code>。<code>je</code> 判斷的是哪個指令的結果？為什麼 gcc 可以這樣排？如果中間夾的是 <code>addl $1, %eax</code>，會怎樣？</p>
+<p><code>-O2</code> 的 <code>sum_to</code> 裡，<code>andl $1, %edi</code> 和 <code>je .L3</code> 中間夾了一個 <code>movl $1, %eax</code>。<code>je</code> 判斷的是哪個指令的結果？為什麼是它？如果中間夾的是 <code>addl $1, %eax</code>，會怎樣？為什麼？（原本的 4-2「為什麼 gcc 可以這樣排？」答案跟 4-1 重疊、容易誤會成問迴圈展開，2026-11-09 使用者要求刪除；小題編號保留 4-3，不重排）</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>4-1</strong>【<a href="#%E4%B8%83%E9%80%90%E8%A1%8C%E8%AE%80-sum_to-%E7%9A%84--o2-%E7%89%88">第七節</a>〈逐行〉】核心關鍵：</p>
 <ol>
 <li><code>andl $1, %edi</code>：它是 <code>je</code> 之前最後一個會改旗標的指令。</li>
 </ol>
-<p>詳細說明：<code>je</code> 看 ZF：<code>n &amp; 1</code> 是 0（偶數）就跳到 <code>.L3</code>。</p>
-<p><strong>4-2</strong>【<a href="#%E4%BA%94%E6%97%97%E6%A8%99%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8Dcmp-%E5%8F%AA%E8%B2%A0%E8%B2%AC%E6%AF%94%E8%B7%B3%E4%B8%8D%E8%B7%B3%E7%94%B1%E4%B8%8B%E4%B8%80%E5%80%8B%E6%8C%87%E4%BB%A4%E6%B1%BA%E5%AE%9A">第五節</a>〈哪些指令會改旗標〉】核心關鍵：</p>
-<ol>
-<li><code>mov</code> 不改旗標，夾在 <code>andl</code> 和 <code>je</code> 中間不會蓋掉 <code>andl</code> 設的旗標。</li>
-</ol>
-<p>詳細說明：<code>mov</code> 系列、<code>lea</code>、跳躍都不改旗標；算術和邏輯指令（<code>add</code>、<code>sub</code>、<code>and</code>、<code>xor</code>、<code>cmp</code>、<code>test</code>）會改。gcc 利用這點把不相干的指令塞進比較和跳躍之間。</p>
+<p>詳細說明：<code>je</code> 看 ZF：<code>n &amp; 1</code> 是 0（偶數）就跳到 <code>.L3</code>。中間的 <code>movl $1, %eax</code> 不改旗標（<code>mov</code> 系列、<code>lea</code>、跳躍都不改），所以不會蓋掉 <code>andl</code> 設的 ZF，gcc 才可以把它塞在中間。</p>
 <p><strong>4-3</strong>【<a href="#%E4%BA%94%E6%97%97%E6%A8%99%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8Dcmp-%E5%8F%AA%E8%B2%A0%E8%B2%AC%E6%AF%94%E8%B7%B3%E4%B8%8D%E8%B7%B3%E7%94%B1%E4%B8%8B%E4%B8%80%E5%80%8B%E6%8C%87%E4%BB%A4%E6%B1%BA%E5%AE%9A">第五節</a>〈哪些指令會改旗標〉】核心關鍵：</p>
 <ol>
 <li><code>addl</code> 會改旗標，<code>je</code> 判斷的就變成 <code>addl</code>（<code>%eax + 1</code> 是不是 0）的結果，不再是 <code>n</code> 是不是奇數。</li>
@@ -4181,7 +4176,7 @@ gcc<span class="w"> </span>-S<span class="w"> </span>-O2<span class="w"> </span>
 </details>
 </li>
 <li>
-<p>（課後提問延伸）8 位元算 4 − 9：照直式減法，最高位（第 7 位元）需不需要往外借？CF 是多少？留下的位元當無號讀是多少，它跟數學上的正確答案差了多少、為什麼剛好差這麼多？如果 CPU 是用加法器算（D + S 反轉 + 1），加法器有沒有往外進位，跟 CF 是什麼關係？</p>
+<p>（課後提問延伸）8 位元算 4 − 9：照直式減法，最高位（第 7 位元）需不需要往外借？為什麼？CF 是多少？留下的位元當無號讀是多少，它跟數學上的正確答案差了多少、為什麼剛好差這麼多？如果 CPU 是用加法器算（D + S 反轉 + 1），加法器有沒有往外進位，跟 CF 是什麼關係？</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>15-1</strong>【<a href="#%E4%BA%94%E6%97%97%E6%A8%99%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8Dcmp-%E5%8F%AA%E8%B2%A0%E8%B2%AC%E6%AF%94%E8%B7%B3%E4%B8%8D%E8%B7%B3%E7%94%B1%E4%B8%8B%E4%B8%80%E5%80%8B%E6%8C%87%E4%BB%A4%E6%B1%BA%E5%AE%9A">第五節</a>〈上面③：3 − 5 在 CPU 裡實際上是怎麼算的？〉】核心關鍵：</p>
