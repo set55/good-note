@@ -1,0 +1,1164 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>位元運算怎麼用、哪裡會踩雷？—— 遮罩、位移的未定義行為、整數提升，與浮點數為什麼不精確</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">c</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>
+<ul>
+<li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
+<li class="l2"><a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E5%9C%A8-kernel-%E8%A3%A1%E5%88%B0%E8%99%95%E9%83%BD%E6%98%AF">一、本課在做什麼：位元運算在 kernel 裡到處都是</a></li>
+<li class="l2"><a href="#%E4%BA%8C%E5%85%AD%E5%80%8B%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E5%AD%90">二、六個位元運算子</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97%E5%85%AD%E5%80%8B%E9%81%8B%E7%AE%97%E5%AD%90%E5%8D%B0%E6%88%90%E4%BA%8C%E9%80%B2%E4%BD%8D">實驗：六個運算子印成二進位</a></li>
+<li class="l2"><a href="#%E4%B8%89%E9%81%AE%E7%BD%A9%E8%A8%AD%E5%AE%9A%E6%B8%85%E9%99%A4%E5%88%87%E6%8F%9B%E6%B8%AC%E8%A9%A6%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5">三、遮罩：設定、清除、切換、測試、取出一段</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97%E5%9B%9B%E5%80%8B%E5%8B%95%E4%BD%9C">實驗：四個動作</a></li>
+<li class="l3"><a href="#%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5%E6%AC%84%E4%BD%8D%E5%85%88%E4%BD%8D%E7%A7%BB%E5%86%8D%E9%81%AE%E7%BD%A9">取出一段欄位：先位移、再遮罩</a></li>
+<li class="l3"><a href="#kernel-%E7%9A%84-bit-%E8%88%87-genmask">kernel 的 BIT() 與 GENMASK()</a></li>
+<li class="l3"><a href="#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">優先順序：&amp; 比 == 低</a></li>
+<li class="l2"><a href="#%E5%9B%9B%E5%8F%B3%E7%A7%BB%E7%AE%97%E8%A1%93%E5%8F%B3%E7%A7%BB%E8%88%87%E9%82%8F%E8%BC%AF%E5%8F%B3%E7%A7%BB">四、右移：算術右移與邏輯右移</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97x--1x--2unsignedx--1">實驗：x &gt;&gt; 1、x / 2、(unsigned)x &gt;&gt; 1</a></li>
+<li class="l3"><a href="#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80sarshr%E4%BB%A5%E5%8F%8A-x--2-%E7%82%BA%E4%BB%80%E9%BA%BC%E5%A4%9A%E4%BA%86%E5%85%A9%E8%A1%8C">組合語言：sar、shr，以及 x / 2 為什麼多了兩行</a></li>
+<li class="l2"><a href="#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">五、位移的未定義行為</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97%E4%BD%8D%E7%A7%BB%E9%87%8F%E6%94%BE%E5%9C%A8%E8%AE%8A%E6%95%B8%E8%A3%A1%E7%B7%A8%E8%AD%AF%E5%99%A8%E6%B2%92%E8%BE%A6%E6%B3%95%E4%BA%8B%E5%85%88%E8%AD%A6%E5%91%8A">實驗：位移量放在變數裡，編譯器沒辦法事先警告</a></li>
+<li class="l2"><a href="#%E5%85%AD%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E6%AF%94-int-%E5%B0%8F%E7%9A%84%E5%85%88%E8%AE%8A%E6%88%90-int">六、整數提升：比 int 小的先變成 int</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97sizeof%E5%8A%A0%E6%B3%95">實驗：sizeof、~、&lt;&lt;、加法</a></li>
+<li class="l2"><a href="#%E4%B8%83%E6%B5%AE%E9%BB%9E%E6%95%B8ieee-754-%E7%9A%84%E4%B8%89%E6%AE%B5">七、浮點數：IEEE 754 的三段</a></li>
+<li class="l3"><a href="#%E6%A0%BC%E5%BC%8F%E4%BA%8C%E9%80%B2%E4%BD%8D%E7%9A%84%E7%A7%91%E5%AD%B8%E8%A8%98%E8%99%9F">格式：二進位的科學記號</a></li>
+<li class="l3"><a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">實驗：把 float 拆成三段</a></li>
+<li class="l3"><a href="#kernel-%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B8%8D%E7%94%A8%E6%B5%AE%E9%BB%9E%E6%95%B8">kernel 為什麼不用浮點數</a></li>
+<li class="l2"><a href="#%E5%85%AB%E6%9C%AC%E8%AA%B2%E7%94%A8%E5%88%B0%E7%9A%84%E5%B7%A5%E5%85%B7%E9%81%B8%E9%A0%85%E8%88%87%E5%AE%8C%E6%95%B4%E6%B8%85%E5%96%AE">八、本課用到的工具、選項與完整清單</a></li>
+<li class="l3"><a href="#gcc%E6%9C%AC%E8%AA%B2%E7%94%A8%E5%88%B0%E7%9A%84%E9%81%B8%E9%A0%85">gcc：本課用到的選項</a></li>
+<li class="l3"><a href="#c-%E7%9A%84%E9%81%8B%E7%AE%97%E5%AD%90">C 的運算子</a></li>
+<li class="l3"><a href="#%E6%A8%99%E9%A0%AD%E6%AA%94%E8%88%87%E5%87%BD%E5%BC%8F">標頭檔與函式</a></li>
+<li class="l3"><a href="#x86-%E4%BD%8D%E7%A7%BB%E6%8C%87%E4%BB%A4">x86 位移指令</a></li>
+<li class="l2"><a href="#%E4%B9%9D%E5%8B%95%E6%89%8B%E4%BD%9C%E6%A5%AD">九、動手作業</a></li>
+<li class="l2"><a href="#%E5%8D%81%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96">十、課後討論</a></li>
+<li class="l3"><a href="#1-0xa0xa0xa-%E9%83%BD%E4%B8%80%E6%A8%A3%E5%89%8D%E7%B6%B4%E8%88%87%E6%95%B8%E5%AD%97%E4%B8%8D%E5%88%86%E5%A4%A7%E5%B0%8F%E5%AF%ABxxx">1. 0xA、0xa、0XA 都一樣：前綴與數字不分大小寫，%x／%X／%#x</a></li>
+<li class="l2"><a href="#%E8%87%AA%E6%88%91%E6%B8%AC%E9%A9%97">自我測驗</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="位元運算怎麼用哪裡會踩雷-遮罩位移的未定義行為整數提升與浮點數為什麼不精確">位元運算怎麼用、哪裡會踩雷？—— 遮罩、位移的未定義行為、整數提升，與浮點數為什麼不精確</h1>
+<blockquote>
+<p>課程：<a href="../learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html#linux-%E8%88%87%E7%B3%BB%E7%B5%B1%E7%A8%8B%E5%BC%8F%E7%B3%BB%E7%B5%B1%E5%8C%96%E5%AD%B8%E7%BF%92">Linux 與系統程式系統化學習</a>｜第 ① 站第 9 課<br />
+日期：2026-11-10<br />
+情境：第 ① 站「C 補完」（第 9～12 課，2026-11-09 重新規劃時補上）的第一課。教材 CS:APP 2.1.7～2.1.10（位元運算、邏輯運算、位移）、2.3（整數運算）、2.4（浮點數）。kernel 的旗標、暫存器欄位、權限位元全是位元運算；上一課的 <code>tohex</code> 已經把 <code>float 9</code> 的 byte 印出來，這一課把它拆開。<br />
+對應檔案：範例原始碼在 <a href="../../small-project/s1-09-bitops/examples/"><code>small-project/s1-09-bitops/examples/</code></a>（進 git）；kernel 的 <code>BIT()</code>、<code>GENMASK()</code> 引自本機 <code>/usr/src/linux-hwe-7.0-headers-7.0.0-42/include/</code>（kernel 標頭檔，系統檔案，不進 git）。<br />
+適用範圍：Ubuntu 24.04、x86-64、gcc 13.3（預設 <code>-std=gnu17</code>）；<code>int</code> 32 位元、<code>long</code> 64 位元。</p>
+</blockquote>
+<p><strong>一句話結論：位元運算子只有六個，難的是它們跟型別規則的互動——比 <code>int</code> 小的型別一運算就先變成 <code>int</code>（所以 <code>~</code> 一個 <code>unsigned char</code> 會得到負數）、<code>&amp;</code> 的優先順序比 <code>==</code> 低、位移量超過寬度或把 1 移進有號數的符號位都是未定義行為、有號負數右移是算術右移（跟除法的捨入方向不同）。寫位元運算就用無號型別、每個子運算式都加括號。浮點數則是「二進位的科學記號」，有限的位元只能表示有限個數，所以 0.1 存不精確，kernel 也乾脆不用浮點。</strong></p>
+<hr />
+<h2 id="目錄">目錄</h2>
+<ul>
+<li><a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E5%9C%A8-kernel-%E8%A3%A1%E5%88%B0%E8%99%95%E9%83%BD%E6%98%AF">一、本課在做什麼：位元運算在 kernel 裡到處都是</a></li>
+<li><a href="#%E4%BA%8C%E5%85%AD%E5%80%8B%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E5%AD%90">二、六個位元運算子</a></li>
+<li><a href="#%E4%B8%89%E9%81%AE%E7%BD%A9%E8%A8%AD%E5%AE%9A%E6%B8%85%E9%99%A4%E5%88%87%E6%8F%9B%E6%B8%AC%E8%A9%A6%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5">三、遮罩：設定、清除、切換、測試、取出一段</a></li>
+<li><a href="#%E5%9B%9B%E5%8F%B3%E7%A7%BB%E7%AE%97%E8%A1%93%E5%8F%B3%E7%A7%BB%E8%88%87%E9%82%8F%E8%BC%AF%E5%8F%B3%E7%A7%BB">四、右移：算術右移與邏輯右移</a></li>
+<li><a href="#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">五、位移的未定義行為</a></li>
+<li><a href="#%E5%85%AD%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E6%AF%94-int-%E5%B0%8F%E7%9A%84%E5%85%88%E8%AE%8A%E6%88%90-int">六、整數提升：比 <code>int</code> 小的先變成 <code>int</code></a></li>
+<li><a href="#%E4%B8%83%E6%B5%AE%E9%BB%9E%E6%95%B8ieee-754-%E7%9A%84%E4%B8%89%E6%AE%B5">七、浮點數：IEEE 754 的三段</a></li>
+<li><a href="#%E5%85%AB%E6%9C%AC%E8%AA%B2%E7%94%A8%E5%88%B0%E7%9A%84%E5%B7%A5%E5%85%B7%E9%81%B8%E9%A0%85%E8%88%87%E5%AE%8C%E6%95%B4%E6%B8%85%E5%96%AE">八、本課用到的工具、選項與完整清單</a></li>
+<li><a href="#%E4%B9%9D%E5%8B%95%E6%89%8B%E4%BD%9C%E6%A5%AD">九、動手作業</a></li>
+<li><a href="#%E5%8D%81%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96">十、課後討論</a></li>
+<li><a href="#%E8%87%AA%E6%88%91%E6%B8%AC%E9%A9%97">自我測驗</a></li>
+</ul>
+<hr />
+<h2 id="一本課在做什麼位元運算在-kernel-裡到處都是">一、本課在做什麼：位元運算在 kernel 裡到處都是</h2>
+<p>一個 <code>unsigned int</code> 有 32 個位元，可以當成 32 個獨立的開關。kernel 大量用這種寫法：</p>
+<ul>
+<li><strong>旗標（flag）</strong>：<code>open()</code> 的 <code>O_RDONLY|O_CREAT|O_TRUNC</code>（<a href="%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#1-strace-%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E8%AE%80%E6%A0%BC%E5%BC%8F7-%E5%80%8B%E7%B3%BB%E7%B5%B1%E5%91%BC%E5%8F%AB%E7%9A%84%E5%8F%83%E6%95%B8ldso-%E9%82%A3-30-%E8%A1%8C">第 8 課第十節第 1 章</a>的 <code>strace</code> 看過）、<code>mmap</code> 的 <code>PROT_READ|PROT_EXEC</code>，每個旗標佔一個位元，用 <code>|</code> 組合。</li>
+<li><strong>欄位（field）</strong>：一個數字切成幾段，各段意思不同。檔案的模式 <code>st_mode</code> 就是：最高幾位是檔案類型，最低 9 位是 <code>rwxrwxrwx</code>。硬體暫存器幾乎都是這樣。</li>
+<li><strong>權限、狀態、頁表項</strong>：第 ③ 站的頁表項（page table entry）就是「實體頁的位址＋十幾個旗標位元」塞在一個 64 位元整數裡。</li>
+</ul>
+<p>主線位置：第 2 課講了「整數在記憶體裡是幾個 byte、有號無號怎麼讀」（<a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html">第 2 課</a>），這一課講「怎麼直接操作那些位元」，以及操作時型別規則怎麼插手。第 10 課的 <code>struct</code> 位元欄位、第 ③ 站的頁表都會用到這一課。</p>
+<hr />
+<h2 id="二六個位元運算子">二、六個位元運算子</h2>
+<p>C 的位元運算子<strong>全部只有 6 個</strong>，加上 5 個複合指定：</p>
+<table>
+<thead>
+<tr>
+<th>運算子</th>
+<th>名字</th>
+<th>每個位元怎麼算</th>
+<th>例子（<code>a</code> ＝ <code>1100</code>₂，<code>b</code> ＝ <code>1010</code>₂）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a &amp; b</code></td>
+<td>且（AND）</td>
+<td>兩個都是 1 才是 1</td>
+<td><code>1000</code></td>
+</tr>
+<tr>
+<td><code>a | b</code></td>
+<td>或（OR）</td>
+<td>有一個是 1 就是 1</td>
+<td><code>1110</code></td>
+</tr>
+<tr>
+<td><code>a ^ b</code></td>
+<td>互斥或（XOR，exclusive or）</td>
+<td>兩個<strong>不一樣</strong>才是 1</td>
+<td><code>0110</code></td>
+</tr>
+<tr>
+<td><code>~a</code></td>
+<td>取反（NOT）</td>
+<td>0 變 1、1 變 0（<strong>全部</strong> 32 個位元）</td>
+<td><code>…11110011</code></td>
+</tr>
+<tr>
+<td><code>a &lt;&lt; n</code></td>
+<td>左移</td>
+<td>往左移 <code>n</code> 格，右邊補 0</td>
+<td><code>a &lt;&lt; 2</code> ＝ <code>110000</code></td>
+</tr>
+<tr>
+<td><code>a &gt;&gt; n</code></td>
+<td>右移</td>
+<td>往右移 <code>n</code> 格，左邊補什麼看型別（<a href="#%E5%9B%9B%E5%8F%B3%E7%A7%BB%E7%AE%97%E8%A1%93%E5%8F%B3%E7%A7%BB%E8%88%87%E9%82%8F%E8%BC%AF%E5%8F%B3%E7%A7%BB">第四節</a>）</td>
+<td><code>a &gt;&gt; 2</code> ＝ <code>11</code></td>
+</tr>
+<tr>
+<td><code>&amp;=</code>、<code>|=</code>、<code>^=</code>、<code>&lt;&lt;=</code>、<code>&gt;&gt;=</code></td>
+<td>複合指定</td>
+<td><code>x &amp;= m</code> 就是 <code>x = x &amp; m</code>，其餘同理</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>跟<strong>邏輯</strong>運算子（<code>&amp;&amp;</code>、<code>||</code>、<code>!</code>）不一樣：邏輯運算子把整個數當成「真（非 0）或假（0）」，結果只有 0 或 1；位元運算子逐位元算，結果是一個數。第 4 課的 <code>andl $1, %edi</code>（<a href="x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html#%E6%9C%AC%E8%AA%B2%E7%9A%84%E7%AE%97%E8%A1%93%E8%88%87%E9%82%8F%E8%BC%AF%E6%8C%87%E4%BB%A4">第 4 課第四節〈本課的算術與邏輯指令〉</a>）就是 C 的 <code>n &amp; 1</code>。</p>
+<h3 id="實驗六個運算子印成二進位">實驗：六個運算子印成二進位</h3>
+<p><code>bitops.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/ops/bitops.c"><code>bitops.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* bitops.c：六個位元運算子，結果印成二進位 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cm">/* 把 x 的低 n 個位元印成 0／1，高位在左 */</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">print_bits</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">--</span><span class="p">)</span>
+<span class="w">		</span><span class="n">putchar</span><span class="p">((</span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="sc">&#39;1&#39;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="sc">&#39;0&#39;</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">expr</span><span class="p">,</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%-7s = &quot;</span><span class="p">,</span><span class="w"> </span><span class="n">expr</span><span class="p">);</span>
+<span class="w">	</span><span class="n">print_bits</span><span class="p">(</span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  (0x%x, %u)</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0xC</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 1100 */</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0xA</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 1010 */</span>
+
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;a&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="p">);</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;b&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">);</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;a &amp; b&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">b</span><span class="p">);</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;a | b&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">b</span><span class="p">);</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;a ^ b&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">^</span><span class="w"> </span><span class="n">b</span><span class="p">);</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;~a&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">~</span><span class="n">a</span><span class="p">);</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;a &lt;&lt; 2&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">2</span><span class="p">);</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;a &gt;&gt; 2&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">2</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;1 &amp; 2 = %d，1 &amp;&amp; 2 = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="mi">2</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra bitops.c -o bitops &amp;&amp; ./bitops
+a       = 00001100  (0xc, 12)
+b       = 00001010  (0xa, 10)
+a &amp; b   = 00001000  (0x8, 8)
+a | b   = 00001110  (0xe, 14)
+a ^ b   = 00000110  (0x6, 6)
+~a      = 11110011  (0xfffffff3, 4294967283)
+a &lt;&lt; 2  = 00110000  (0x30, 48)
+a &gt;&gt; 2  = 00000011  (0x3, 3)
+1 &amp; 2 = 0，1 &amp;&amp; 2 = 1
+</code></pre>
+<ul>
+<li><code>print_bits</code> 本身就是位元運算：<code>(x &gt;&gt; i) &amp; 1</code> 把第 <code>i</code> 位移到最右邊，再用 <code>&amp; 1</code> 只留那一位。</li>
+<li><code>~a</code> 只印了低 8 位 <code>11110011</code>，但括號裡的值是 <code>0xfffffff3</code>：<code>~</code> 把 <strong>32 個位元全部</strong>翻過來，原本是 0 的高 28 位都變成 1。用 <code>~</code> 時要記得它翻的是整個型別的寬度，不是你「看到」的那幾位。</li>
+<li>最後一行：<code>1 &amp; 2</code> 是 <code>01 &amp; 10</code> ＝ <code>00</code> ＝ 0；<code>1 &amp;&amp; 2</code> 是「真且真」＝ 1。把 <code>&amp;&amp;</code> 寫成 <code>&amp;</code>（或反過來）是常見的打錯，結果可能剛好一樣、也可能不一樣。</li>
+</ul>
+<blockquote>
+<p>課後討論：<a href="#1-0xa0xa0xa-%E9%83%BD%E4%B8%80%E6%A8%A3%E5%89%8D%E7%B6%B4%E8%88%87%E6%95%B8%E5%AD%97%E4%B8%8D%E5%88%86%E5%A4%A7%E5%B0%8F%E5%AF%ABxxx">第十節第 1 章〈<code>0xA</code>、<code>0xa</code>、<code>0XA</code> 都一樣：前綴與數字不分大小寫，<code>%x</code>／<code>%X</code>／<code>%#x</code>〉</a></p>
+</blockquote>
+<hr />
+<h2 id="三遮罩設定清除切換測試取出一段">三、遮罩：設定、清除、切換、測試、取出一段</h2>
+<p><strong>遮罩（mask）</strong> 是一個「想動哪幾位，那幾位就是 1」的數。拿它跟資料做位元運算，就能只動那幾位、不碰其他位：</p>
+<table>
+<thead>
+<tr>
+<th>要做的事</th>
+<th>寫法</th>
+<th>為什麼</th>
+<th>例子（<code>x</code> ＝ <code>1100</code>，<code>m</code> ＝ <code>0110</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>設定（set）成 1</td>
+<td><code>x |= m</code></td>
+<td>跟 1 做 OR 一定是 1；跟 0 做 OR 不變</td>
+<td><code>1100 | 0110</code> ＝ <code>1110</code></td>
+</tr>
+<tr>
+<td>清除（clear）成 0</td>
+<td><code>x &amp;= ~m</code></td>
+<td><code>~m</code> 是「想清的位是 0、其他是 1」；跟 0 做 AND 一定是 0，跟 1 做 AND 不變</td>
+<td><code>1100 &amp; 1001</code> ＝ <code>1000</code></td>
+</tr>
+<tr>
+<td>切換（toggle）</td>
+<td><code>x ^= m</code></td>
+<td>跟 1 做 XOR 會翻過來；跟 0 做 XOR 不變</td>
+<td><code>1100 ^ 0110</code> ＝ <code>1010</code></td>
+</tr>
+<tr>
+<td>測試（test）有沒有設</td>
+<td><code>x &amp; m</code></td>
+<td>結果非 0 ＝ 有設；要 0／1 就寫 <code>!!(x &amp; m)</code></td>
+<td><code>1100 &amp; 0110</code> ＝ <code>0100</code>（非 0：至少有一位有設）</td>
+</tr>
+</tbody>
+</table>
+<p>例子用同一組數字把四個動作各算一次。<code>m</code> ＝ <code>0110</code> 表示「要動第 2、1 位」，故意挑成一位原本是 1（第 2 位）、一位原本是 0（第 1 位），兩種情況都看得到。<code>mask4.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/mask/mask4.c"><code>mask4.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* mask4.c：同一組 x、m，把設定、清除、切換、測試各算一次，逐位看 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">bits4</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">--</span><span class="p">)</span>
+<span class="w">		</span><span class="n">putchar</span><span class="p">((</span><span class="n">v</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="sc">&#39;1&#39;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="sc">&#39;0&#39;</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">row</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">what</span><span class="p">,</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%-10s &quot;</span><span class="p">,</span><span class="w"> </span><span class="n">what</span><span class="p">);</span>
+<span class="w">	</span><span class="n">bits4</span><span class="p">(</span><span class="n">v</span><span class="p">);</span>
+<span class="w">	</span><span class="n">putchar</span><span class="p">(</span><span class="sc">&#39;\n&#39;</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0xC</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 1100 */</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0x6</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 0110：要動第 2、1 位 */</span>
+
+<span class="w">	</span><span class="n">row</span><span class="p">(</span><span class="s">&quot;x&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+<span class="w">	</span><span class="n">row</span><span class="p">(</span><span class="s">&quot;m&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="p">);</span>
+<span class="w">	</span><span class="n">row</span><span class="p">(</span><span class="s">&quot;x | m&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">m</span><span class="p">);</span>
+<span class="w">	</span><span class="n">row</span><span class="p">(</span><span class="s">&quot;~m&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">~</span><span class="n">m</span><span class="p">);</span>
+<span class="w">	</span><span class="n">row</span><span class="p">(</span><span class="s">&quot;x &amp; ~m&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="o">~</span><span class="n">m</span><span class="p">);</span>
+<span class="w">	</span><span class="n">row</span><span class="p">(</span><span class="s">&quot;x ^ m&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">^</span><span class="w"> </span><span class="n">m</span><span class="p">);</span>
+<span class="w">	</span><span class="n">row</span><span class="p">(</span><span class="s">&quot;x &amp; m&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">m</span><span class="p">);</span>
+<span class="w">	</span><span class="n">row</span><span class="p">(</span><span class="s">&quot;x | 1&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra mask4.c -o mask4 &amp;&amp; ./mask4
+x          1100
+m          0110
+x | m      1110
+~m         1001
+x &amp; ~m     1000
+x ^ m      1010
+x &amp; m      0100
+x | 1      1101
+</code></pre>
+<p>（<code>bits4</code> 只印最低 4 位；<code>~m</code> 其實是 32 位全翻，高 28 位都是 1，這裡只看得到最後 4 位 <code>1001</code>。）</p>
+<p><strong>由右往左逐位看</strong>：</p>
+<ul>
+<li><strong>第 3 位、第 0 位</strong>：<code>m</code> 在這兩位是 0，四個動作都<strong>不改</strong>它們——<code>x</code> 的這兩位原本是 <code>1</code>、<code>0</code>，結果還是 <code>1</code>、<code>0</code>。這就是遮罩的用途：只動 <code>m</code> 是 1 的位。</li>
+<li><strong>第 2 位</strong>（<code>x</code> 原本是 1）：設定後還是 1、清除變 0、切換變 0、測試在這一位是 1。</li>
+<li><strong>第 1 位</strong>（<code>x</code> 原本是 0）：設定變 1、清除還是 0、切換變 1、測試在這一位是 0。</li>
+<li>最後一行 <code>x | 1</code>：<code>m</code> ＝ 1 的特例，只動第 0 位。<code>x |= 1</code>、<code>x &amp;= ~1</code> 是很常見的寫法，但遮罩不一定只有一位、也不一定在第 0 位（下面的 <code>F_READ | F_WRITE</code> 一次兩位、<code>F_EXEC</code> 在第 2 位），所以表格寫成一般的 <code>m</code>。</li>
+</ul>
+<blockquote>
+<p>2026-11-10 課後提問：「set 1 可以用一個表格直接寫 x |= 1 嗎?這樣比較直接?」——表格原本只有抽象的 <code>m</code>，依提問補上例子欄與 <code>mask4.c</code>（使用者選擇直接改正文）。</p>
+</blockquote>
+<p>第 <code>n</code> 位的遮罩是 <code>1u &lt;&lt; n</code>（為什麼要寫 <code>1u</code> 而不是 <code>1</code>，見<a href="#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第五節</a>）。</p>
+<h3 id="實驗四個動作">實驗：四個動作</h3>
+<p><code>flags.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/mask/flags.c"><code>flags.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* flags.c：用遮罩設定、清除、切換、測試旗標 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cp">#define BIT(n)	(1u &lt;&lt; (n))</span>
+
+<span class="cp">#define F_READ	BIT(0)		</span><span class="cm">/* 0x1 */</span>
+<span class="cp">#define F_WRITE	BIT(1)		</span><span class="cm">/* 0x2 */</span>
+<span class="cp">#define F_EXEC	BIT(2)		</span><span class="cm">/* 0x4 */</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">what</span><span class="p">,</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">f</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%-20s flags = 0x%x  read=%d write=%d exec=%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">what</span><span class="p">,</span><span class="w"> </span><span class="n">f</span><span class="p">,</span>
+<span class="w">	       </span><span class="o">!!</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">F_READ</span><span class="p">),</span><span class="w"> </span><span class="o">!!</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">F_WRITE</span><span class="p">),</span><span class="w"> </span><span class="o">!!</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">F_EXEC</span><span class="p">));</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">flags</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;一開始&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">flags</span><span class="p">);</span>
+<span class="w">	</span><span class="n">flags</span><span class="w"> </span><span class="o">|=</span><span class="w"> </span><span class="n">F_READ</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">F_WRITE</span><span class="p">;</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;設定 READ、WRITE&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">flags</span><span class="p">);</span>
+<span class="w">	</span><span class="n">flags</span><span class="w"> </span><span class="o">&amp;=</span><span class="w"> </span><span class="o">~</span><span class="n">F_WRITE</span><span class="p">;</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;清除 WRITE&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">flags</span><span class="p">);</span>
+<span class="w">	</span><span class="n">flags</span><span class="w"> </span><span class="o">^=</span><span class="w"> </span><span class="n">F_EXEC</span><span class="p">;</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;切換 EXEC&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">flags</span><span class="p">);</span>
+<span class="w">	</span><span class="n">flags</span><span class="w"> </span><span class="o">^=</span><span class="w"> </span><span class="n">F_EXEC</span><span class="p">;</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;再切換 EXEC&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">flags</span><span class="p">);</span>
+<span class="w">	</span><span class="n">flags</span><span class="w"> </span><span class="o">|=</span><span class="w"> </span><span class="n">F_EXEC</span><span class="p">;</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;flags &amp; F_EXEC = %u，!!(flags &amp; F_EXEC) = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">	       </span><span class="n">flags</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">F_EXEC</span><span class="p">,</span><span class="w"> </span><span class="o">!!</span><span class="p">(</span><span class="n">flags</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">F_EXEC</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;~F_WRITE = 0x%x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">~</span><span class="n">F_WRITE</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra flags.c -o flags &amp;&amp; ./flags
+一開始            flags = 0x0  read=0 write=0 exec=0
+設定 READ、WRITE  flags = 0x3  read=1 write=1 exec=0
+清除 WRITE         flags = 0x1  read=1 write=0 exec=0
+切換 EXEC          flags = 0x5  read=1 write=0 exec=1
+再切換 EXEC       flags = 0x1  read=1 write=0 exec=0
+flags &amp; F_EXEC = 4，!!(flags &amp; F_EXEC) = 1
+~F_WRITE = 0xfffffffd
+</code></pre>
+<p>（<code>%-20s</code> 是用 byte 數補空白，中文一個字 3 byte，所以欄位看起來沒對齊；跟位元運算無關。）</p>
+<ul>
+<li>第 2 行：<code>F_READ | F_WRITE</code> ＝ <code>01 | 10</code> ＝ <code>11</code> ＝ 3，一次設兩個。</li>
+<li>第 3 行：<code>~F_WRITE</code> 是 <code>0xfffffffd</code>（最後一行印出來的；<code>d</code> ＝ <code>1101</code>，只有第 1 位是 0），<code>0x3 &amp; 0xfffffffd</code> ＝ <code>0x1</code>：只清掉 WRITE，READ 不受影響。</li>
+<li>第 4、5 行：<code>^=</code> 同一個遮罩做兩次就回到原樣。</li>
+<li>第 6 行：<code>flags &amp; F_EXEC</code> 的結果是 <strong>4</strong> 不是 1——測試的結果是「那一位本身的值」。拿來當 <code>if</code> 的條件沒問題（非 0 就是真），但要存成 0／1（例如印出來、存進 <code>bool</code> 以外的變數、跟另一個測試結果比較）就要 <code>!!</code>：第一個 <code>!</code> 把非 0 變 0、0 變 1，第二個再翻回來，結果一定是 0 或 1。</li>
+</ul>
+<h3 id="取出一段欄位先位移再遮罩">取出一段欄位：先位移、再遮罩</h3>
+<p>檔案模式（mode）的最低 9 位是三組 <code>rwx</code>：擁有者（位元 8～6）、群組（5～3）、其他人（2～0）；再往上是 setuid、setgid、sticky 三個特殊位元（11～9），最高的 4 位（15～12）是檔案類型。習慣用<strong>八進位</strong>寫，因為一個八進位數字剛好是 3 個位元，<code>0755</code> 一眼就看得出三組 <code>7</code>、<code>5</code>、<code>5</code>。C 裡<strong>開頭是 <code>0</code> 的整數常數就是八進位</strong>：<code>0755</code> ＝ 7×64 + 5×8 + 5 ＝ 493；<code>010</code> 是 8，不是 10（<a href="../small-project/s1-08-wc-cat/README.html">第 8 課作業 4-5</a> 的 <code>strtol</code> 用 10 進位，所以那裡的 <code>010</code> 是 10，兩件事別搞混）。</p>
+<p>本機的定義（<code>/usr/include/linux/stat.h</code>）：</p>
+<pre><code class="language-c"><span class="cp">#define S_IFMT  00170000</span>
+<span class="cp">#define S_IFREG  0100000</span>
+<span class="cp">#define S_ISREG(m)	(((m) &amp; S_IFMT) == S_IFREG)</span>
+<span class="cp">#define S_IRWXU 00700</span>
+<span class="cp">#define S_IRUSR 00400</span>
+</code></pre>
+<p><code>S_IFMT</code> 是「類型那 4 位」的遮罩，<code>(m &amp; S_IFMT) == S_IFREG</code> 就是「取出類型欄位，看是不是一般檔案」。</p>
+<p>取出中間一段的通用寫法：<strong>先右移到最右邊，再用遮罩留下那幾位</strong>——<code>(mode &gt;&gt; 6) &amp; 07</code> 就是擁有者那三位。<code>perm.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/perm/perm.c"><code>perm.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* perm.c：從檔案模式取出「誰、能做什麼」三組位元 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">print_rwx</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">mode</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">letters</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;rwx&quot;</span><span class="p">;</span>
+
+<span class="w">	</span><span class="cm">/* 三組由左到右：擁有者（位移 6）、群組（3）、其他人（0） */</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">shift</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">6</span><span class="p">;</span><span class="w"> </span><span class="n">shift</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">shift</span><span class="w"> </span><span class="o">-=</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">three</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">mode</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">shift</span><span class="p">)</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mo">07</span><span class="p">;</span>
+
+<span class="w">		</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">			</span><span class="n">putchar</span><span class="p">(</span><span class="n">three</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="p">(</span><span class="mo">04</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="n">letters</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="sc">&#39;-&#39;</span><span class="p">);</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">modes</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mo">0100644</span><span class="p">,</span><span class="w"> </span><span class="mo">0100755</span><span class="p">,</span><span class="w"> </span><span class="mo">040700</span><span class="p">,</span><span class="w"> </span><span class="mo">0100600</span><span class="w"> </span><span class="p">};</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">4</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">modes</span><span class="p">[</span><span class="n">i</span><span class="p">];</span>
+
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;mode = 0%06o  類型位元 = 0%06o  權限 = 0%03o  &quot;</span><span class="p">,</span>
+<span class="w">		       </span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mo">0170000</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mo">0777</span><span class="p">);</span>
+<span class="w">		</span><span class="n">print_rwx</span><span class="p">(</span><span class="n">m</span><span class="p">);</span>
+<span class="w">		</span><span class="n">putchar</span><span class="p">(</span><span class="sc">&#39;\n&#39;</span><span class="p">);</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra perm.c -o perm &amp;&amp; ./perm
+mode = 0100644  類型位元 = 0100000  權限 = 0644  rw-r--r--
+mode = 0100755  類型位元 = 0100000  權限 = 0755  rwxr-xr-x
+mode = 0040700  類型位元 = 0040000  權限 = 0700  rwx------
+mode = 0100600  類型位元 = 0100000  權限 = 0600  rw-------
+</code></pre>
+<ul>
+<li><code>%o</code> 是用八進位印（<a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#printf-%E7%9A%84%E6%A0%BC%E5%BC%8F%E5%AE%8C%E6%95%B4%E6%96%87%E6%B3%95">第 2 課第九節〈<code>printf</code> 的格式：完整文法〉</a>）。</li>
+<li>類型位元 <code>0100000</code> 是一般檔案、<code>0040000</code> 是目錄（第 3 行），跟 <code>ls -l</code> 開頭的 <code>-</code>、<code>d</code> 對應。</li>
+<li>內層迴圈的遮罩 <code>04 &gt;&gt; i</code> 依序是 <code>100</code>、<code>010</code>、<code>001</code>：從三位裡的最高位（r）測到最低位（x）。</li>
+</ul>
+<p>圖一：<code>0100755</code> 的 16 個位元怎麼分段（八進位每一位對應 3 個位元；最高的類型欄位 4 位，所以八進位最左邊的 <code>1</code> 跨在類型欄位裡）：</p>
+<pre><code class="language-text">八進位：      1     0     0     7     5     5
+二進位：  1 | 0 0 0 | 0 0 0 | 1 1 1 | 1 0 1 | 1 0 1
+         └──類型 ──┘└特殊─┘ └擁有者┘ └群組─┘ └其他人┘
+位元：   15 ... 12   11..9    8..6    5..3    2..0
+取法：  m &amp; 0170000  (m&gt;&gt;9)&amp;07 (m&gt;&gt;6)&amp;07 (m&gt;&gt;3)&amp;07  m&amp;07
+</code></pre>
+<p>看這張圖的重點：「取出一段」就是<strong>先右移到最右邊、再 <code>&amp;</code> 一個全是 1 的遮罩</strong>，遮罩有幾個 1 就留幾位。</p>
+<h3 id="kernel-的-bit-與-genmask">kernel 的 <code>BIT()</code> 與 <code>GENMASK()</code></h3>
+<p>kernel 不自己寫 <code>1u &lt;&lt; n</code>，用的是現成的巨集。本機 kernel 標頭檔 <code>include/vdso/bits.h</code>：</p>
+<pre><code class="language-c"><span class="cp">#define BIT(nr)			(UL(1) &lt;&lt; (nr))</span>
+<span class="cp">#define BIT_ULL(nr)		(ULL(1) &lt;&lt; (nr))</span>
+</code></pre>
+<p><code>UL(1)</code> 就是 <code>1UL</code>（<code>unsigned long</code> 的 1）。用無號而且是 64 位元的 1，位移到第 31、63 位都不會碰到<a href="#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第五節</a>的未定義行為。<code>include/linux/bits.h</code> 還有產生「第 h 位到第 l 位全是 1」的 <code>GENMASK(h, l)</code>，註解裡的例子是 <code>GENMASK_ULL(39, 21)</code> ＝ <code>0x000000ffffe00000</code>（巨集本身用到前處理器的技巧，第 12 課再讀）。</p>
+<h3 id="優先順序-比--低">優先順序：<code>&amp;</code> 比 <code>==</code> 低</h3>
+<p>位元運算最常見的 bug 不是算錯，是<strong>優先順序</strong>。<code>prec.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/prec/prec.c"><code>prec.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* prec.c：&amp; 的優先順序比 == 低 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cp">#define F_EXEC	(1u &lt;&lt; 2)</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">flags</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">F_EXEC</span><span class="p">;</span><span class="w">	</span><span class="cm">/* EXEC 有設 */</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">flags</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">F_EXEC</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">	</span><span class="cm">/* 本意：EXEC 沒設 */</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法一：判定 EXEC 沒設</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">else</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法一：判定 EXEC 有設</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="n">flags</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">F_EXEC</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法二：判定 EXEC 沒設</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">else</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法二：判定 EXEC 有設</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+
+<span class="w">	</span><span class="n">flags</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">			</span><span class="cm">/* 這次 EXEC 沒設 */</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">flags</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">F_EXEC</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法一：判定 EXEC 沒設</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">else</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法一：判定 EXEC 有設</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra prec.c -o prec &amp;&amp; ./prec
+prec.c: In function ‘main’:
+prec.c:10:19: warning: suggest parentheses around comparison in operand of ‘&amp;’ [-Wparentheses]
+   10 |         if (flags &amp; F_EXEC == 0)        /* 本意：EXEC 沒設 */
+      |                   ^
+prec.c:21:19: warning: suggest parentheses around comparison in operand of ‘&amp;’ [-Wparentheses]
+   21 |         if (flags &amp; F_EXEC == 0)
+      |                   ^
+寫法一：判定 EXEC 有設
+寫法二：判定 EXEC 有設
+寫法一：判定 EXEC 有設
+</code></pre>
+<ul>
+<li><code>flags &amp; F_EXEC == 0</code> 被讀成 <code>flags &amp; (F_EXEC == 0)</code>。<code>F_EXEC == 0</code> 是假，也就是 0，<code>flags &amp; 0</code> 永遠是 0，<code>if</code> 永遠走 <code>else</code>。</li>
+<li>所以第 1 行剛好對（EXEC 真的有設），第 3 行就錯了：<code>flags</code> 已經是 0，寫法一還是說「有設」。<strong>錯的寫法在某些輸入下看起來是對的</strong>，這是它難抓的原因。</li>
+<li><code>-Wall</code> 裡的 <code>-Wparentheses</code> 會警告；看到這個警告就加括號，不要關掉它。</li>
+</ul>
+<p>C 運算子的優先順序<strong>全部 15 級</strong>（由高到低；同一級照「結合方向」決定先算哪邊）：</p>
+<table>
+<thead>
+<tr>
+<th>級</th>
+<th>運算子</th>
+<th>結合方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>()</code> 呼叫、<code>[]</code>、<code>-&gt;</code>、<code>.</code>、後置 <code>++</code> <code>--</code>、複合字面值</td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>2</td>
+<td>前置 <code>++</code> <code>--</code>、單元 <code>+</code> <code>-</code>、<code>!</code>、<code>~</code>、轉型 <code>(型別)</code>、<code>*</code> 取值、<code>&amp;</code> 取址、<code>sizeof</code>、<code>_Alignof</code></td>
+<td>右 → 左</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>*</code> <code>/</code> <code>%</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>+</code> <code>-</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>==</code> <code>!=</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>&amp;</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>^</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>|</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>&amp;&amp;</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>||</code></td>
+<td>左 → 右</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>?:</code></td>
+<td>右 → 左</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>=</code> <code>+=</code> <code>-=</code> <code>*=</code> <code>/=</code> <code>%=</code> <code>&lt;&lt;=</code> <code>&gt;&gt;=</code> <code>&amp;=</code> <code>^=</code> <code>|=</code></td>
+<td>右 → 左</td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>,</code></td>
+<td>左 → 右</td>
+</tr>
+</tbody>
+</table>
+<p>位元運算相關的三個陷阱都在這張表裡：</p>
+<ul>
+<li><code>&amp;</code>、<code>^</code>、<code>|</code>（第 8～10 級）比 <code>==</code>（第 7 級）<strong>低</strong>——歷史包袱：早期的 C 沒有 <code>&amp;&amp;</code>，<code>&amp;</code> 兼任邏輯且。</li>
+<li><code>&lt;&lt;</code>、<code>&gt;&gt;</code>（第 5 級）比 <code>+</code>（第 4 級）<strong>低</strong>：<code>1 &lt;&lt; n + 1</code> 是 <code>1 &lt;&lt; (n + 1)</code>。</li>
+<li><code>&amp;</code> 比 <code>|</code> 高：<code>a | b &amp; c</code> 是 <code>a | (b &amp; c)</code>。</li>
+</ul>
+<p>不用背：<strong>位元運算子跟別的運算子混在一起時，每一個子運算式都加括號</strong>。kernel 的巨集也是這樣寫的（<code>BIT(nr)</code> 裡的 <code>(nr)</code> 也加了括號，原因第 12 課講巨集時再說）。</p>
+<hr />
+<h2 id="四右移算術右移與邏輯右移">四、右移：算術右移與邏輯右移</h2>
+<p>左移一律右邊補 0。右移時<strong>左邊空出來的位要補什麼</strong>有兩種做法：</p>
+<table>
+<thead>
+<tr>
+<th>做法</th>
+<th>左邊補</th>
+<th>等於</th>
+<th>C 的哪一種會用</th>
+<th>x86 指令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>邏輯右移（logical shift）</td>
+<td>0</td>
+<td>無號數除以 2ⁿ</td>
+<td><strong>無號型別</strong>一律這樣</td>
+<td><code>shr</code></td>
+</tr>
+<tr>
+<td>算術右移（arithmetic shift）</td>
+<td>原本的最高位（符號位）</td>
+<td>有號數除以 2ⁿ，<strong>往負無窮捨入</strong></td>
+<td>有號型別：負數時由編譯器決定（implementation-defined）；gcc 的文件定義為算術右移</td>
+<td><code>sar</code></td>
+</tr>
+</tbody>
+</table>
+<p>算術右移補符號位，是為了讓負數右移之後還是負數：<code>-8</code> ＝ <code>0xfffffff8</code>，右移一位補 1 得到 <code>0xfffffffc</code> ＝ <code>-4</code>；如果補 0，就變成一個很大的正數。</p>
+<h3 id="實驗x--1x--2unsignedx--1">實驗：<code>x &gt;&gt; 1</code>、<code>x / 2</code>、<code>(unsigned)x &gt;&gt; 1</code></h3>
+<p><code>rshift.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/shift/rshift.c"><code>rshift.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* rshift.c：有號右移、無號右移、除以 2 的差別 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">sar1</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">shr1</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">div2</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">xs</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">7</span><span class="p">,</span><span class="w"> </span><span class="mi">-8</span><span class="p">,</span><span class="w"> </span><span class="mi">-7</span><span class="p">,</span><span class="w"> </span><span class="mi">-1</span><span class="w"> </span><span class="p">};</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">];</span>
+
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;x = %2d  x &gt;&gt; 1 = %2d  x / 2 = %2d  (unsigned)x &gt;&gt; 1 = %u</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">		       </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">sar1</span><span class="p">(</span><span class="n">x</span><span class="p">),</span><span class="w"> </span><span class="n">div2</span><span class="p">(</span><span class="n">x</span><span class="p">),</span><span class="w"> </span><span class="n">shr1</span><span class="p">((</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="p">)</span><span class="n">x</span><span class="p">));</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra rshift.c -o rshift &amp;&amp; ./rshift
+x =  8  x &gt;&gt; 1 =  4  x / 2 =  4  (unsigned)x &gt;&gt; 1 = 4
+x =  7  x &gt;&gt; 1 =  3  x / 2 =  3  (unsigned)x &gt;&gt; 1 = 3
+x = -8  x &gt;&gt; 1 = -4  x / 2 = -4  (unsigned)x &gt;&gt; 1 = 2147483644
+x = -7  x &gt;&gt; 1 = -4  x / 2 = -3  (unsigned)x &gt;&gt; 1 = 2147483644
+x = -1  x &gt;&gt; 1 = -1  x / 2 =  0  (unsigned)x &gt;&gt; 1 = 2147483647
+</code></pre>
+<ul>
+<li>正數（第 1、2 行）：三種結果都一樣，7 右移一位是 3（直接丟掉最低位）。</li>
+<li>第 3 行 <code>-8</code>：除得盡，<code>&gt;&gt;</code> 和 <code>/</code> 一樣是 <code>-4</code>；轉成無號再右移，左邊補 0，得到 <code>0x7ffffffc</code> ＝ 2147483644。</li>
+<li>第 4 行 <code>-7</code>：<strong><code>&gt;&gt;</code> 得到 <code>-4</code>、<code>/</code> 得到 <code>-3</code></strong>。C 的整數除法往 0 捨入（−3.5 → −3），算術右移往負無窮捨入（−3.5 → −4）。所以「右移一位就是除以 2」只對正數、或除得盡的負數成立。</li>
+<li>第 5 行 <code>-1</code>：<code>-1 &gt;&gt; 1</code> 還是 <code>-1</code>（全部是 1，補進來的也是 1），<code>-1 / 2</code> 是 0。</li>
+</ul>
+<h3 id="組合語言sarshr以及-x--2-為什麼多了兩行">組合語言：<code>sar</code>、<code>shr</code>，以及 <code>x / 2</code> 為什麼多了兩行</h3>
+<p><code>gcc -O2 -S -fno-asynchronous-unwind-tables rshift.c</code> 的三個函式（參數 <code>x</code> 在 <code>%edi</code>，回傳值放 <code>%eax</code>；呼叫慣例見<a href="x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80%E4%BA%8C-call%E8%88%87ret%E3%80%81%E5%A0%86%E7%96%8A%E6%A1%86%E3%80%81%E5%8F%83%E6%95%B8%E8%88%87%E5%91%BC%E5%8F%AB%E6%85%A3%E4%BE%8B.html">第 5 課</a>）：</p>
+<pre><code class="language-asm"><span class="nl">sar1:</span>
+<span class="w">	</span><span class="nf">endbr64</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = x</span>
+<span class="w">	</span><span class="nf">sarl</span><span class="w">	</span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># 算術右移 1 位（左邊補符號位）</span>
+<span class="w">	</span><span class="nf">ret</span>
+<span class="nl">shr1:</span>
+<span class="w">	</span><span class="nf">endbr64</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = x</span>
+<span class="w">	</span><span class="nf">shrl</span><span class="w">	</span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># 邏輯右移 1 位（左邊補 0）</span>
+<span class="w">	</span><span class="nf">ret</span>
+<span class="nl">div2:</span>
+<span class="w">	</span><span class="nf">endbr64</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = x</span>
+<span class="w">	</span><span class="nf">shrl</span><span class="w">	</span><span class="no">$31</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">         </span><span class="c1"># %eax = x 的符號位（負數是 1，其他是 0）</span>
+<span class="w">	</span><span class="nf">addl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = x + 符號位：負數先加 1</span>
+<span class="w">	</span><span class="nf">sarl</span><span class="w">	</span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># 再算術右移 1 位</span>
+<span class="w">	</span><span class="nf">ret</span>
+</code></pre>
+<ul>
+<li><code>sar</code>（shift arithmetic right）與 <code>shr</code>（shift logical right）是兩個不同的指令；<code>sarl %eax</code> 沒寫位移量時是移 1 位。gcc 依<strong>型別</strong>選指令：<code>int</code> 用 <code>sar</code>、<code>unsigned int</code> 用 <code>shr</code>。這是「同一個 <code>&gt;&gt;</code>，有號和無號結果不同」在機器上的樣子。</li>
+<li><code>div2</code>：要讓右移變成「往 0 捨入」，負數要先加 1 再移。<code>shrl $31</code> 把符號位移到最低位（負數得到 1、正數得到 0），加回 <code>x</code>，再 <code>sar</code>。<code>-7</code> ＋ 1 ＝ <code>-6</code>，<code>-6 &gt;&gt; 1</code> ＝ <code>-3</code>，就是 C 要的答案。gcc 不用除法指令，因為除法比位移慢很多。</li>
+</ul>
+<hr />
+<h2 id="五位移的未定義行為">五、位移的未定義行為</h2>
+<p>C17 標準（6.5.7）對位移有三種情況是<strong>未定義行為</strong>（undefined behavior，UB；<a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E6%9C%89%E8%99%9F%E6%BA%A2%E4%BD%8D%E5%9C%A8-c-%E6%A8%99%E6%BA%96%E8%A3%A1%E6%98%AF%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第 2 課第八節〈有號溢位在 C 標準裡是「未定義行為」〉</a>講過 UB 是什麼）：</p>
+<table>
+<thead>
+<tr>
+<th>情況</th>
+<th>例子（32 位元 <code>int</code>）</th>
+<th>為什麼</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>位移量 ≥ 型別的寬度，或是負數</td>
+<td><code>x &lt;&lt; 32</code>、<code>x &gt;&gt; 40</code>、<code>x &lt;&lt; -1</code></td>
+<td>標準不規定；不同 CPU 做法不同</td>
+</tr>
+<tr>
+<td>有號數左移，結果放不進那個型別</td>
+<td><code>1 &lt;&lt; 31</code>（2³¹ 超過 <code>INT_MAX</code>）</td>
+<td>就是有號溢位</td>
+</tr>
+<tr>
+<td>負數左移</td>
+<td><code>-1 &lt;&lt; 1</code></td>
+<td>標準只定義非負數的左移</td>
+</tr>
+</tbody>
+</table>
+<p>右移負數<strong>不是</strong> UB，是 implementation-defined（<a href="#%E5%9B%9B%E5%8F%B3%E7%A7%BB%E7%AE%97%E8%A1%93%E5%8F%B3%E7%A7%BB%E8%88%87%E9%82%8F%E8%BC%AF%E5%8F%B3%E7%A7%BB">第四節</a>）。</p>
+<h3 id="實驗位移量放在變數裡編譯器沒辦法事先警告">實驗：位移量放在變數裡，編譯器沒辦法事先警告</h3>
+<p><code>shiftub.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/shiftub/shiftub.c"><code>shiftub.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* shiftub.c：位移的未定義行為。位移量放在執行時才知道的變數裡，編譯器沒辦法事先警告 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">ushl</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">shl</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">twice</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">argc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">31</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 不給參數時 argc = 1，n = 32 */</span>
+
+<span class="w">	</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="n">argv</span><span class="p">;</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;ushl(1, 31) = 0x%x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">ushl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">31</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;ushl(1, %d) = 0x%x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">ushl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;shl(1, 30)  = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">shl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">30</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;shl(1, 31)  = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">shl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">31</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;twice(-1)   = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">twice</span><span class="p">(</span><span class="mi">-1</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>（<code>(void)argv;</code> 是告訴編譯器「這個參數我故意不用」，不然 <code>-Wextra</code> 會警告 unused parameter。）</p>
+<p><strong>① 一般編譯：沒有警告，<code>-O0</code>、<code>-O2</code> 結果一樣</strong></p>
+<pre><code class="language-text">$ gcc -Wall -Wextra -O2 shiftub.c -o shiftub &amp;&amp; ./shiftub
+ushl(1, 31) = 0x80000000
+ushl(1, 32) = 0x1
+shl(1, 30)  = 1073741824
+shl(1, 31)  = -2147483648
+twice(-1)   = -2
+</code></pre>
+<ul>
+<li>第 1 行：無號數把 1 移到第 31 位，<code>0x80000000</code>，完全合法。</li>
+<li><strong>第 2 行：<code>1 &lt;&lt; 32</code> 得到 1</strong>，不是 0。原因在 x86：<code>ushl</code> 編出來是 <code>sall %cl, %eax</code>（把 <code>%eax</code> 左移 <code>%cl</code> 位；<code>%cl</code> 是 <code>%ecx</code> 的最低 8 位，位移量要放在這裡），而 x86 的 32 位元位移指令只看位移量的<strong>最低 5 位</strong>，32 ＝ <code>100000</code>₂ 的最低 5 位是 0，等於沒移。換一顆 CPU 結果可能不同——這正是標準把它定為 UB 的原因。</li>
+<li>第 4、5 行：<code>1 &lt;&lt; 31</code> 印出 <code>-2147483648</code>、<code>-1 &lt;&lt; 1</code> 印出 <code>-2</code>，看起來「照二補數算」，但這只是 gcc 現在剛好這樣做，不是保證。</li>
+</ul>
+<p><code>ushl</code> 的 <code>-O2</code> 組合語言（同上的 <code>-S</code> 指令）：</p>
+<pre><code class="language-asm"><span class="nl">ushl:</span>
+<span class="w">	</span><span class="nf">endbr64</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = x</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%esi</span><span class="p">,</span><span class="w"> </span><span class="nv">%ecx</span><span class="w">        </span><span class="c1"># %ecx = n（位移量要放在 %cl）</span>
+<span class="w">	</span><span class="nf">sall</span><span class="w">	</span><span class="nv">%cl</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">         </span><span class="c1"># %eax 左移 %cl 位（硬體只取 %cl 的低 5 位）</span>
+<span class="w">	</span><span class="nf">ret</span>
+</code></pre>
+<p><strong>② UBSan：三個都抓到</strong></p>
+<pre><code class="language-text">$ gcc -Wall -Wextra -g -fsanitize=undefined shiftub.c -o shiftub &amp;&amp; ./shiftub
+shiftub.c:6:11: runtime error: shift exponent 32 is too large for 32-bit type &#39;unsigned int&#39;
+shiftub.c:11:11: runtime error: left shift of 1 by 31 places cannot be represented in type &#39;int&#39;
+shiftub.c:16:11: runtime error: left shift of negative value -1
+ushl(1, 31) = 0x80000000
+ushl(1, 32) = 0x1
+shl(1, 30)  = 1073741824
+shl(1, 31)  = -2147483648
+twice(-1)   = -2
+</code></pre>
+<ul>
+<li><code>-fsanitize=undefined</code> 包含 <code>-fsanitize=shift</code>，它又分 <code>shift-exponent</code>（位移量）與 <code>shift-base</code>（被移的數）兩種檢查（<code>man gcc</code>）。</li>
+<li>錯誤訊息印在 <code>stderr</code>、程式照樣跑完；訊息跑到最前面是因為 <code>stdout</code> 接到管線有緩衝（<a href="%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#%E8%BC%B8%E5%87%BA%E9%A0%86%E5%BA%8F%E7%82%BA%E4%BB%80%E9%BA%BC%E6%9C%83%E8%AE%8Astdout-%E6%9C%89%E7%B7%A9%E8%A1%9Dstderr-%E6%B2%92%E6%9C%89">第 8 課第五節〈輸出順序為什麼會變〉</a>）。</li>
+<li><strong>UBSan 同一個原始碼位置只報一次</strong>：一開始我把 <code>1 &lt;&lt; 31</code> 和 <code>-1 &lt;&lt; 1</code> 都寫成 <code>shl()</code> 呼叫，結果只報了第一個（兩次都是第 11 行的 <code>x &lt;&lt; n</code>）。所以這裡把負數左移另外寫成 <code>twice()</code>。</li>
+</ul>
+<p><strong>③ 位移量是常數時：編譯器在編譯時就看得出來，而且算出另一個答案</strong></p>
+<p><code>const32.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/shiftub/const32.c"><code>const32.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* const32.c：位移量是常數時，編譯器在編譯時就看得出來 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">32</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra const32.c -o const32 &amp;&amp; ./const32
+const32.c: In function ‘main’:
+const32.c:5:26: warning: left shift count &gt;= width of type [-Wshift-count-overflow]
+    5 |         printf(&quot;%d\n&quot;, 1 &lt;&lt; 32);
+      |                          ^~
+0
+</code></pre>
+<ul>
+<li>編譯器在編譯時算掉 <code>1 &lt;&lt; 32</code>，算出 <strong>0</strong>；①的 <code>ushl(1, 32)</code> 在執行時由 CPU 算，得到 <strong>1</strong>。<strong>同一個運算式，在哪裡算、結果就不一樣</strong>——這就是 UB：標準沒規定答案，誰都可以給一個答案。</li>
+<li>位移量是常數時有 <code>-Wshift-count-overflow</code>（<code>-Wall</code> 預設就開），放在變數裡就只能靠 UBSan 或自己檢查。</li>
+</ul>
+<p><strong>怎麼避免</strong>：</p>
+<ol>
+<li>要操作位元，就用<strong>無號型別</strong>（<code>1u &lt;&lt; n</code>、<code>unsigned int</code>、kernel 的 <code>u32</code>／<code>u64</code>），第二、三種 UB 就不會發生；</li>
+<li>位移量可能來自外部輸入時，先檢查 <code>n &lt; 寬度</code>；</li>
+<li>測試時加 <code>-fsanitize=undefined</code>。</li>
+</ol>
+<p>kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>，就是第 1 點。</p>
+<hr />
+<h2 id="六整數提升比-int-小的先變成-int">六、整數提升：比 <code>int</code> 小的先變成 <code>int</code></h2>
+<p><a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E6%80%8E%E9%BA%BC%E7%A2%BA%E5%AE%9A%E4%B8%80%E5%80%8B%E5%B8%B8%E6%95%B8%E7%9A%84%E5%9E%8B%E5%88%A5%E6%AF%94%E8%BC%83%E6%99%82%E4%BB%A5%E8%AA%B0%E7%82%BA%E6%BA%96">第 2 課第四節〈怎麼確定一個常數的型別？比較時以誰為準？〉</a>那張一般算術轉換表，第 0 列是「先做整數提升」。這一課把它講完整：</p>
+<p><strong>整數提升（integer promotion）</strong>：<code>char</code>、<code>signed char</code>、<code>unsigned char</code>、<code>short</code>、<code>unsigned short</code>（還有 <code>_Bool</code> 和位元欄位）只要<strong>參加運算</strong>——包括 <code>+</code>、<code>-</code>、<code>~</code>、<code>&lt;&lt;</code>、<code>&gt;&gt;</code>、比較、單元的 <code>-</code>——就先轉成 <code>int</code>（<code>int</code> 裝得下原本所有的值時；本機一律是 <code>int</code>）。提升保留<strong>值</strong>：<code>unsigned char</code> 的 <code>0xF0</code> 變成 <code>int</code> 的 240，<code>signed char</code> 的 −16 變成 <code>int</code> 的 −16。</p>
+<p>為什麼要提升：CPU 的運算以暫存器為單位，32 位元運算最自然；C 把「小型別先變成 <code>int</code>」寫進規則，編譯器就不必為 8 位元、16 位元各準備一套運算。第 4 課看過 <code>movzbl</code>／<code>movsbl</code>（<a href="x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html#%E4%B8%89%E6%8C%87%E4%BB%A4%E7%9A%84%E6%96%87%E6%B3%95%E5%8A%A9%E6%86%B6%E7%AC%A6%E5%A4%A7%E5%B0%8F%E5%BE%8C%E7%B6%B4%E9%81%8B%E7%AE%97%E5%85%83">第 4 課第三節</a>〈<code>%dil</code> 是 <code>0xff</code>，為什麼 <code>%eax</code> 變成 <code>0xffffffff</code>：符號擴展補的是第 7 位元〉），就是提升在機器上的樣子：無號的補 0、有號的補符號位。</p>
+<h3 id="實驗sizeof加法">實驗：<code>sizeof</code>、<code>~</code>、<code>&lt;&lt;</code>、加法</h3>
+<p><code>promote.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/promote/promote.c"><code>promote.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* promote.c：比 int 小的型別一參加運算就先變成 int */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0xF0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">200</span><span class="p">,</span><span class="w"> </span><span class="n">y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">y</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;sizeof a = %zu，sizeof(a + b) = %zu，sizeof(~c) = %zu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">	       </span><span class="k">sizeof</span><span class="w"> </span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">a</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">b</span><span class="p">),</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="o">~</span><span class="n">c</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;a + b = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">b</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;~c = %d (0x%x)</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">~</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="o">~</span><span class="n">c</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;~c == 0x0F → %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">~</span><span class="n">c</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mh">0x0F</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;(unsigned char)~c == 0x0F → %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="p">)</span><span class="o">~</span><span class="n">c</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mh">0x0F</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;c &lt;&lt; 4 = 0x%x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">4</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;x + y = %d，存回 unsigned char 是 %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">y</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra promote.c -o promote &amp;&amp; ./promote
+promote.c: In function ‘main’:
+promote.c:15:40: warning: comparison of promoted bitwise complement of an unsigned value with constant [-Wsign-compare]
+   15 |         printf(&quot;~c == 0x0F → %d\n&quot;, ~c == 0x0F);
+      |                                        ^~
+sizeof a = 1，sizeof(a + b) = 4，sizeof(~c) = 4
+a + b = 200
+~c = -241 (0xffffff0f)
+~c == 0x0F → 0
+(unsigned char)~c == 0x0F → 1
+c &lt;&lt; 4 = 0xf00
+x + y = 300，存回 unsigned char 是 44
+</code></pre>
+<ul>
+<li>第 1 行：<code>a</code> 是 1 byte，<code>a + b</code> 和 <code>~c</code> 都是 4 byte——運算結果的型別是 <code>int</code>。</li>
+<li>第 2 行：<code>a + b</code> ＝ 200。<code>char</code> 最大只到 127，但加法是在 <code>int</code> 裡做的，所以不會溢位。</li>
+<li><strong>第 3、4 行：<code>~c</code> 是 <code>-241</code>，不是 <code>0x0F</code></strong>。<code>c</code> 先提升成 <code>int</code> 的 <code>0x000000F0</code>，<code>~</code> 翻 32 位得到 <code>0xFFFFFF0F</code>，當 <code>int</code> 讀是 −241。所以 <code>~c == 0x0F</code> 是假。這個比較<strong>永遠不可能成立</strong>：不管 <code>c</code> 是多少，提升後高 24 位都是 0，翻過來都是 1，結果一定是負數。gcc 的警告 <code>comparison of promoted bitwise complement of an unsigned value with constant</code> 說的就是這件事（「promoted」＝提升過的）。</li>
+<li>第 5 行：要 8 位元的結果，就<strong>轉型回 <code>unsigned char</code></strong>，把高 24 位截掉。</li>
+<li>第 6 行：<code>c &lt;&lt; 4</code> 是 <code>0xF00</code>，沒有因為「<code>c</code> 只有 8 位」而丟掉移出去的位——在 <code>int</code> 裡移的。</li>
+<li>第 7 行：<code>x + y</code> 在 <code>int</code> 裡算出 300；<strong>存回</strong> <code>unsigned char</code> 時才被截成 300 − 256 ＝ 44（無號回繞，<a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E5%9B%9B%E7%84%A1%E8%99%9F%E6%95%B4%E6%95%B8%E4%BA%8C%E9%80%B2%E4%BD%8D%E8%88%87%E5%9B%9E%E7%B9%9E">第 2 課第四節</a>）。截斷發生在「存回去」那一刻，不是在運算時。</li>
+</ul>
+<p><strong>規則一句話</strong>：小型別的運算一律在 <code>int</code> 裡做，結果是 <code>int</code>；想要小型別的結果，要自己轉型或存回小型別的變數。kernel 處理 8 位元暫存器值時常看到 <code>(u8)~x</code>，就是第 5 行的寫法。</p>
+<hr />
+<h2 id="七浮點數ieee-754-的三段">七、浮點數：IEEE 754 的三段</h2>
+<p><a href="../small-project/s1-08-wc-cat/README.html">第 8 課作業 4-5 的補教</a>先講過 <code>float 9</code> 的拆法，這一節正式講完。</p>
+<h3 id="格式二進位的科學記號">格式：二進位的科學記號</h3>
+<p>十進位的科學記號把 1234 寫成 1.234 × 10³；IEEE 754（Institute of Electrical and Electronics Engineers 754 號標準，電機電子工程師學會的浮點數標準）用二進位做同一件事：</p>
+<p><strong>值 ＝ (−1)^符號 × 1.有效數字₂ × 2^(指數 − 偏移量)</strong></p>
+<table>
+<thead>
+<tr>
+<th>型別</th>
+<th>總位元</th>
+<th>符號（sign）</th>
+<th>指數（exponent）</th>
+<th>有效數字（fraction，也叫尾數 mantissa）</th>
+<th>偏移量（bias）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>float</code></td>
+<td>32</td>
+<td>1 位（第 31）</td>
+<td>8 位（30～23）</td>
+<td>23 位（22～0）</td>
+<td>127</td>
+</tr>
+<tr>
+<td><code>double</code></td>
+<td>64</td>
+<td>1 位（第 63）</td>
+<td>11 位（62～52）</td>
+<td>52 位（51～0）</td>
+<td>1023</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>符號</strong>：0 是正、1 是負。</li>
+<li><strong>指數</strong>：存「真正的指數＋偏移量」，所以不用另外表示負指數：真正指數 3 存 130、−4 存 123。</li>
+<li><strong>有效數字</strong>：二進位科學記號的小數點前一定是 1（不是 0 就一定能寫成 1.xxx），所以那個 1 不存，只存小數點後面的 23 位，等於多賺一位精度。</li>
+<li>指數全是 0、全是 1 保留給特殊值：全 0 表示 0（與非常小的數，非正規數，這裡不展開）；全 1 表示無限大（有效數字全 0）或 NaN（Not a Number，非數，有效數字非 0）。</li>
+</ul>
+<h3 id="實驗把-float-拆成三段">實驗：把 <code>float</code> 拆成三段</h3>
+<p><code>fbits.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/float/fbits.c"><code>fbits.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* fbits.c：把 float 的 32 個位元拆成符號、指數、有效數字 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;math.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdint.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="kt">float</span><span class="w"> </span><span class="n">f</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">uint32_t</span><span class="w"> </span><span class="n">u</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">memcpy</span><span class="p">(</span><span class="o">&amp;</span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">f</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="w"> </span><span class="n">u</span><span class="p">);</span><span class="w">	</span><span class="cm">/* 原樣複製 4 個 byte，不做數值轉換 */</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%-11.9g 0x%08x  sign=%u  exp=%3u (%4d)  frac=0x%06x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">f</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span>
+<span class="w">	       </span><span class="n">u</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">31</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">23</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mh">0xff</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="p">)(</span><span class="n">u</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">23</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mh">0xff</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">127</span><span class="p">,</span>
+<span class="w">	       </span><span class="n">u</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mh">0x7fffff</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">float</span><span class="w"> </span><span class="n">vals</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mf">9.0f</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0f</span><span class="p">,</span><span class="w"> </span><span class="mf">-2.5f</span><span class="p">,</span><span class="w"> </span><span class="mf">0.1f</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0f</span><span class="p">,</span><span class="w"> </span><span class="mf">-0.0f</span><span class="p">,</span>
+<span class="w">			 </span><span class="mf">16777216.0f</span><span class="p">,</span><span class="w"> </span><span class="mf">16777217.0f</span><span class="p">,</span><span class="w"> </span><span class="n">INFINITY</span><span class="p">,</span><span class="w"> </span><span class="n">NAN</span><span class="w"> </span><span class="p">};</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">size_t</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="k">sizeof</span><span class="w"> </span><span class="n">vals</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="k">sizeof</span><span class="w"> </span><span class="n">vals</span><span class="p">[</span><span class="mi">0</span><span class="p">];</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">show</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="n">i</span><span class="p">]);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;0.1 + 0.2 == 0.3 → %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mf">0.1</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.2</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.3</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;0.1 印 20 位小數：%.20f</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mf">0.1</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;0.1f 印 20 位小數：%.20f</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mf">0.1f</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>這支程式用到幾個新東西：</p>
+<ul>
+<li><code>uint32_t</code>（<code>&lt;stdint.h&gt;</code>）：<strong>剛好 32 位元</strong>的無號整數。<code>unsigned int</code> 的寬度標準沒保證，寫位元操作時用固定寬度的型別比較清楚；全部有 <code>int8_t</code>／<code>uint8_t</code>、<code>int16_t</code>／<code>uint16_t</code>、<code>int32_t</code>／<code>uint32_t</code>、<code>int64_t</code>／<code>uint64_t</code>。kernel 自己的名字是 <code>s8</code>／<code>u8</code>…<code>s64</code>／<code>u64</code>。</li>
+<li><code>memcpy(目的, 來源, byte 數)</code>（<code>&lt;string.h&gt;</code>）：原樣複製 byte。<code>u = f</code> 會做<strong>數值轉換</strong>（9.0 變成整數 9），<code>memcpy</code> 才是「同樣 4 個 byte，換成整數來讀」，跟第 2 課用 <code>(unsigned char *)&amp;x</code> 看 byte 是同一個想法。</li>
+<li><code>INFINITY</code>、<code>NAN</code>（<code>&lt;math.h&gt;</code>）：無限大與 NaN 的常數。</li>
+<li><code>u &gt;&gt; 23 &amp; 0xff</code>：這裡沒加括號也對（<code>&gt;&gt;</code> 比 <code>&amp;</code> 高，見<a href="#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">第三節的優先順序表</a>），但照第三節的建議，自己寫時加括號比較好讀。</li>
+<li><code>%.9g</code>：印 9 位有效數字。<code>float</code> 大約只有 7 位十進位精度，印 9 位才看得出存進去的值跟原本打的不一樣。</li>
+</ul>
+<pre><code class="language-text">$ gcc -Wall -Wextra fbits.c -o fbits &amp;&amp; ./fbits
+9           0x41100000  sign=0  exp=130 (   3)  frac=0x100000
+1           0x3f800000  sign=0  exp=127 (   0)  frac=0x000000
+-2.5        0xc0200000  sign=1  exp=128 (   1)  frac=0x200000
+0.100000001 0x3dcccccd  sign=0  exp=123 (  -4)  frac=0x4ccccd
+0           0x00000000  sign=0  exp=  0 (-127)  frac=0x000000
+-0          0x80000000  sign=1  exp=  0 (-127)  frac=0x000000
+16777216    0x4b800000  sign=0  exp=151 (  24)  frac=0x000000
+16777216    0x4b800000  sign=0  exp=151 (  24)  frac=0x000000
+inf         0x7f800000  sign=0  exp=255 ( 128)  frac=0x000000
+nan         0x7fc00000  sign=0  exp=255 ( 128)  frac=0x400000
+0.1 + 0.2 == 0.3 → 0
+0.1 印 20 位小數：0.10000000000000000555
+0.1f 印 20 位小數：0.10000000149011611938
+</code></pre>
+<p>逐列看：</p>
+<ul>
+<li><strong>9</strong>：9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³。指數存 3 + 127 ＝ 130；有效數字存小數點後的 <code>001</code>，放在 23 位的最左邊：<code>001</code> 後面補 20 個 0 ＝ <code>0x100000</code>。</li>
+<li><strong>1</strong>：<code>1.0</code> × 2⁰，指數存 127，有效數字全 0。所以 <code>0x3f800000</code> 是 1.0f，看 kernel 或驅動程式的十六進位傾印時常會遇到。</li>
+<li><strong>−2.5</strong>：2.5 ＝ <code>10.1</code>₂ ＝ <code>1.01</code>₂ × 2¹。符號 1、指數 128、有效數字 <code>01</code> 後面補 0 ＝ <code>0x200000</code>。跟 2.5 只差最高的符號位。</li>
+<li><strong>0.1</strong>：二進位是 <code>0.000110011001100…</code>（<code>0011</code> 無限循環），＝ <code>1.1001100…</code>₂ × 2⁻⁴。23 位存不下無限循環，只能<strong>捨入</strong>：<code>0x4ccccd</code> 最後的 <code>d</code>（<code>1101</code>）就是 <code>…1100 1100</code> 進位後的結果。所以存進去的是 0.100000001，比 0.1 大一點點。</li>
+<li><strong>0 與 −0</strong>：指數、有效數字全 0。符號位不同，所以有兩個 0；<code>0.0 == -0.0</code> 比較起來是相等的。</li>
+<li><strong>16777216 與 16777217</strong>：兩個<strong>存成同一個值</strong>。16777216 ＝ 2²⁴，指數 24；有效數字只有 23 位，小數點後第 23 位代表 2²⁴⁻²³ ＝ 2，也就是<strong>這個範圍裡相鄰兩個 <code>float</code> 差 2</strong>，16777217 夾在中間，只能捨入成其中一個。一般來說，指數是 e 時，相鄰兩個 <code>float</code> 差 2^(e−23)：數越大，間距越大。</li>
+<li><strong>inf</strong>：指數全 1（255）、有效數字 0。<strong>nan</strong>：指數全 1、有效數字非 0。</li>
+<li><strong>0.1 + 0.2 == 0.3 是假</strong>：三個都不是精確的值，0.1 和 0.2 的捨入誤差加起來，跟 0.3 自己的捨入誤差不一樣。這裡的 <code>0.1</code> 沒有 <code>f</code>，是 <code>double</code>；比較浮點數要比「差的絕對值小於某個容許誤差」，不能用 <code>==</code>。</li>
+<li>最後兩行：<code>double</code> 的 0.1 比較接近（誤差在小數第 18 位），<code>float</code> 的 0.1f 在小數第 9 位就不一樣了。精度：<code>float</code> 約 7 位十進位，<code>double</code> 約 16 位。</li>
+</ul>
+<p>圖二：<code>9.0f</code> ＝ <code>0x41100000</code> 的 32 個位元：</p>
+<pre><code class="language-text"> 位元: 31 | 30 ............ 23 | 22 ........................................ 0
+       ┌──┬────────────────────┬───────────────────────────────────────────┐
+       │0 │ 1 0 0 0 0 0 1 0    │ 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 │
+       └──┴────────────────────┴───────────────────────────────────────────┘
+       符號    指數 = 130            有效數字 = .001（前面省略的 1）
+       正      130 − 127 = 3         1.001₂ = 1.125
+                                     值 = 1.125 × 2³ = 9
+十六進位：0100 0001 0001 0000 0000 0000 0000 0000 = 0x41100000
+</code></pre>
+<p>看這張圖的重點：三段的邊界不在 byte 的邊界上（指數跨了第一、第二個 byte），所以從十六進位看不出 9，要先切成 1＋8＋23 位才讀得出來。</p>
+<h3 id="kernel-為什麼不用浮點數">kernel 為什麼不用浮點數</h3>
+<p>kernel 的程式碼裡幾乎看不到 <code>float</code>、<code>double</code>。本機 kernel 原始碼的 <code>arch/x86/Makefile</code>：</p>
+<pre><code class="language-make"><span class="c"># Prevent GCC from generating any FP code by mistake.</span>
+<span class="nv">KBUILD_CFLAGS</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span>-mno-sse<span class="w"> </span>-mno-mmx<span class="w"> </span>-mno-sse2<span class="w"> </span>-mno-3dnow<span class="w"> </span>-mno-avx<span class="w"> </span>-mno-sse4a
+</code></pre>
+<pre><code class="language-make"><span class="c">        # Don&#39;t autogenerate traditional x87 instructions</span>
+<span class="w">        </span><span class="nv">KBUILD_CFLAGS</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span>-mno-80387
+</code></pre>
+<ul>
+<li>這些選項叫 gcc <strong>不要產生</strong>任何用到浮點／向量暫存器的指令（x87、SSE、AVX 都是 CPU 的浮點與向量指令集）。</li>
+<li>原因：浮點暫存器屬於<strong>使用者行程</strong>的狀態。行程進入 kernel（系統呼叫、中斷）時，kernel 為了快，不會把這一大組暫存器存起來；kernel 自己一用，就會把使用者行程的浮點值蓋掉。</li>
+<li>真的要用時（例如 RAID 的校驗計算、加密），要包在 <code>kernel_fpu_begin()</code>／<code>kernel_fpu_end()</code> 之間，先把使用者的浮點狀態存起來。<code>arch/x86/include/asm/fpu/api.h</code> 的註解說：它會關掉搶占（preemption）與軟中斷處理，所以不能用太久。</li>
+<li>kernel 需要小數時用<strong>定點數</strong>：把值乘上一個固定倍數存成整數（例如以「千分之一」為單位存溫度），運算全用整數。</li>
+</ul>
+<p>行程、中斷、暫存器狀態的保存是第 ② 站和 K 段的內容，這裡只要記住結論：<strong>kernel 不用浮點，因為用了就要付「保存使用者浮點狀態」的代價</strong>。</p>
+<hr />
+<h2 id="八本課用到的工具選項與完整清單">八、本課用到的工具、選項與完整清單</h2>
+<h3 id="gcc本課用到的選項"><code>gcc</code>：本課用到的選項</h3>
+<p>這裡只列本課用到的 7 個；<code>gcc</code> 的選項有上千個，完整清單見 <code>man gcc</code>。警告選項的分組（<code>-Wall</code>、<code>-Wextra</code> 各包含哪些）見 <a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#gcc%E6%9C%AC%E8%AA%B2%E7%94%A8%E5%88%B0%E7%9A%84%E9%81%B8%E9%A0%85">第 2 課第九節〈<code>gcc</code>：本課用到的選項〉</a>。</p>
+<table>
+<thead>
+<tr>
+<th>選項</th>
+<th>做什麼</th>
+<th>本課在哪</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-Wparentheses</code></td>
+<td>警告容易看錯優先順序的寫法（<code>a &amp; b == c</code>）；<code>-Wall</code> 包含</td>
+<td>第三節 <code>prec.c</code></td>
+</tr>
+<tr>
+<td><code>-Wshift-count-overflow</code></td>
+<td>位移量是常數而且 ≥ 寬度時警告；預設就開</td>
+<td>第五節 <code>const32.c</code></td>
+</tr>
+<tr>
+<td><code>-Wsign-compare</code></td>
+<td>有號與無號比較、提升過的 <code>~</code> 跟常數比較時警告；<code>-Wextra</code> 包含（C 裡）</td>
+<td>第六節 <code>promote.c</code></td>
+</tr>
+<tr>
+<td><code>-fsanitize=undefined</code></td>
+<td>執行時檢查未定義行為，包含下面兩個</td>
+<td>第五節</td>
+</tr>
+<tr>
+<td><code>-fsanitize=shift-exponent</code></td>
+<td>只檢查位移量（負數、≥ 寬度）</td>
+<td>第五節</td>
+</tr>
+<tr>
+<td><code>-fsanitize=shift-base</code></td>
+<td>只檢查被移的數（負數左移、移出範圍）</td>
+<td>第五節</td>
+</tr>
+<tr>
+<td><code>-S</code></td>
+<td>只編到組合語言</td>
+<td>第四節、第五節</td>
+</tr>
+</tbody>
+</table>
+<h3 id="c-的運算子">C 的運算子</h3>
+<p>位元運算子 6 個加複合指定 5 個，全部列在<a href="#%E4%BA%8C%E5%85%AD%E5%80%8B%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E5%AD%90">第二節</a>；全部運算子的優先順序 15 級列在<a href="#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">第三節〈優先順序：<code>&amp;</code> 比 <code>==</code> 低〉</a>。</p>
+<h3 id="標頭檔與函式">標頭檔與函式</h3>
+<table>
+<thead>
+<tr>
+<th>名稱</th>
+<th>標頭檔</th>
+<th>本課用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int8_t</code>～<code>uint64_t</code>（8 個）</td>
+<td><code>&lt;stdint.h&gt;</code></td>
+<td>固定寬度整數；完整清單還有 <code>int_least*_t</code>、<code>int_fast*_t</code>、<code>intptr_t</code>、<code>intmax_t</code> 等，見 <code>man 7 system_data_types</code></td>
+</tr>
+<tr>
+<td><code>memcpy</code></td>
+<td><code>&lt;string.h&gt;</code></td>
+<td>原樣複製 byte，<code>man 3 memcpy</code></td>
+</tr>
+<tr>
+<td><code>INFINITY</code>、<code>NAN</code></td>
+<td><code>&lt;math.h&gt;</code></td>
+<td>浮點特殊值；<code>&lt;math.h&gt;</code> 其他函式見 <code>man 7 math_error</code> 與各函式的 man page</td>
+</tr>
+<tr>
+<td><code>S_IFMT</code>、<code>S_IFREG</code>、<code>S_IRWXU</code>…</td>
+<td><code>&lt;sys/stat.h&gt;</code>（實際定義在 <code>/usr/include/linux/stat.h</code>）</td>
+<td>檔案模式的遮罩，<code>man 7 inode</code> 有全部常數的表</td>
+</tr>
+</tbody>
+</table>
+<h3 id="x86-位移指令">x86 位移指令</h3>
+<p>本課出現 3 個：<code>sal</code>（左移，跟 <code>shl</code> 是同一個指令的兩個名字）、<code>sar</code>（算術右移）、<code>shr</code>（邏輯右移）。x86 還有 <code>rol</code>／<code>ror</code>（旋轉：移出去的位從另一邊補回來）、<code>rcl</code>／<code>rcr</code>（連同 CF 一起旋轉）、<code>shld</code>／<code>shrd</code>（雙精度位移），以及 BMI2 指令集的 <code>sarx</code>／<code>shlx</code>／<code>shrx</code>（不改旗標）；完整說明見 Intel 的《Intel 64 and IA-32 Architectures Software Developer's Manual》第 2 卷各指令的條目。</p>
+<hr />
+<h2 id="九動手作業">九、動手作業</h2>
+<p>作業在 <a href="../small-project/s1-09-bitops/README.html"><code>small-project/s1-09-bitops/README</code></a>：寫一支把八進位模式印成 <code>ls -l</code> 格式的 <code>fmode</code>、一支印出位元與 1 的個數的 <code>bits</code>、預測一段位移與提升的程式會印什麼，以及手算 <code>float</code> 的位元再用第 8 課的 <code>tohex</code> 驗證。</p>
+<h2 id="十課後討論">十、課後討論</h2>
+<p>課堂中的追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。</p>
+<ul>
+<li><a href="#1-0xa0xa0xa-%E9%83%BD%E4%B8%80%E6%A8%A3%E5%89%8D%E7%B6%B4%E8%88%87%E6%95%B8%E5%AD%97%E4%B8%8D%E5%88%86%E5%A4%A7%E5%B0%8F%E5%AF%ABxxx">第 1 章</a>：<code>0xA</code>、<code>0xa</code>、<code>0XA</code> 都一樣：前綴與數字不分大小寫，<code>%x</code>／<code>%X</code>／<code>%#x</code></li>
+</ul>
+<h3 id="1-0xa0xa0xa-都一樣前綴與數字不分大小寫xxx">1. <code>0xA</code>、<code>0xa</code>、<code>0XA</code> 都一樣：前綴與數字不分大小寫，<code>%x</code>／<code>%X</code>／<code>%#x</code></h3>
+<blockquote>
+<p>2026-11-10 課後提問：「例子裏面有0xA 寫成0xa可以嗎?0XA呢?」<br />
+正文出處：<a href="#%E5%AF%A6%E9%A9%97%E5%85%AD%E5%80%8B%E9%81%8B%E7%AE%97%E5%AD%90%E5%8D%B0%E6%88%90%E4%BA%8C%E9%80%B2%E4%BD%8D">第二節〈實驗：六個運算子印成二進位〉</a>的 <code>unsigned int b = 0xA;</code>。</p>
+</blockquote>
+<p><strong>結論：十六進位常數的前綴（<code>0x</code>／<code>0X</code>）和數字（<code>a</code>～<code>f</code>／<code>A</code>～<code>F</code>）都不分大小寫，<code>0xA</code>、<code>0xa</code>、<code>0XA</code>、<code>0Xa</code> 是同一個數；印出來的大小寫由 <code>printf</code> 的格式決定。</strong></p>
+<p><code>hexcase.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/hexcase/hexcase.c"><code>hexcase.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* hexcase.c：十六進位常數的前綴與數字不分大小寫；printf 的 %x、%X、%#x */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d %d %d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mh">0xA</span><span class="p">,</span><span class="w"> </span><span class="mh">0xa</span><span class="p">,</span><span class="w"> </span><span class="mh">0XA</span><span class="p">,</span><span class="w"> </span><span class="mh">0Xa</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mh">0xfF</span><span class="p">,</span><span class="w"> </span><span class="mh">0XFf</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%x %X %#x %#X</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">255</span><span class="p">,</span><span class="w"> </span><span class="mi">255</span><span class="p">,</span><span class="w"> </span><span class="mi">255</span><span class="p">,</span><span class="w"> </span><span class="mi">255</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra hexcase.c -o hexcase &amp;&amp; ./hexcase
+10 10 10 10
+255 255
+ff FF 0xff 0XFF
+</code></pre>
+<ul>
+<li>第 1 行：四種寫法都是 10，沒有警告。</li>
+<li>第 2 行：數字甚至可以混著大小寫（<code>0xfF</code>）。合法，但只會讓人難讀，不要這樣寫。</li>
+<li>第 3 行：<code>%x</code> 印小寫、<code>%X</code> 印大寫；加 <code>#</code> 連前綴一起印，前綴的大小寫跟著格式字母（<code>%#x</code> → <code>0xff</code>、<code>%#X</code> → <code>0XFF</code>）。格式的完整文法見 <a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#printf-%E7%9A%84%E6%A0%BC%E5%BC%8F%E5%AE%8C%E6%95%B4%E6%96%87%E6%B3%95">第 2 課第九節〈<code>printf</code> 的格式：完整文法〉</a>。</li>
+</ul>
+<p><strong>寫錯時</strong>：<code>bad.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/hexcase/bad.c"><code>bad.c</code></a>）只有一行 <code>int x = 0xG;</code>：</p>
+<pre><code class="language-text">$ gcc -c bad.c
+bad.c:2:9: error: invalid suffix &quot;xG&quot; on integer constant
+    2 | int x = 0xG;
+      |         ^~~
+</code></pre>
+<p><code>G</code> 不是十六進位數字，<code>0x</code> 後面一個數字都沒有，gcc 只好把 <code>0</code> 之後的 <code>xG</code> 當成寫錯的<strong>字尾</strong>來報。</p>
+<p><strong>跟字尾比較</strong>：<a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E5%B8%B8%E6%95%B8%E4%B9%9F%E6%9C%89%E5%9E%8B%E5%88%A50u-%E7%9A%84-u-%E6%98%AF%E4%BB%80%E9%BA%BC">第 2 課第四節〈常數也有型別：<code>0u</code> 的 <code>u</code> 是什麼〉</a>的字尾 <code>u</code>／<code>U</code>、<code>l</code>／<code>L</code> 也不分大小寫，但 <code>ll</code> 的兩個字母要同樣大小寫（<code>lL</code> 會報錯）。前綴、數字、字尾三處都能大寫，規則卻不完全一樣。</p>
+<p><strong>實際上怎麼寫</strong>：前綴用小寫 <code>0x</code>，數字的大小寫在同一個專案裡統一。本機 kernel 標頭檔（<code>/usr/src/linux-hwe-7.0-headers-7.0.0-42/include</code>，2026-11-10 用 <code>grep -rhoE</code> 數）：<code>0x</code> 加小寫數字（<code>0xff</code>）18149 處、<code>0x</code> 加大寫數字（<code>0xFF</code>）15892 處、<code>0X</code> 開頭 2494 處——前綴幾乎都是小寫，數字兩種都常見。</p>
+<hr />
+<h2 id="自我測驗">自我測驗</h2>
+<blockquote>
+<p>參考答案寫在每題下面（第一次作答、批改完才會補上）；作答時先遮住答案。作答寫在 <a href="../small-project/s1-09-bitops/quiz.html"><code>small-project/s1-09-bitops/quiz</code></a>。</p>
+</blockquote>
+<ol>
+<li>下面的程式想檢查「<code>c</code> 的每一位翻過來是不是 <code>0x0F</code>」。為什麼 <code>if</code> 永遠不成立？gcc 的警告 <code>comparison of promoted bitwise complement of an unsigned value with constant</code> 裡的 promoted 指的是什麼？要怎麼改才對？<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0xF0</span><span class="p">;</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">~</span><span class="n">c</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mh">0x0F</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;相等</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">else</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;不相等</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+編譯：<code>gcc -Wall -Wextra q1.c -o q1</code></li>
+<li>下面三個函式的 <code>-O2</code> 組合語言如下。<code>sar1(-7)</code> 和 <code>div2(-7)</code> 各回傳多少？為什麼不一樣？為什麼 <code>div2</code> 比 <code>sar1</code> 多了 <code>shrl $31</code> 和 <code>addl</code> 兩行？為什麼 <code>shr1</code> 用的是 <code>shrl</code> 而不是 <code>sarl</code>？<pre><code class="language-c"><span class="kt">int</span><span class="w"> </span><span class="nf">sar1</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">shr1</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">div2</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+</code></pre>
+<pre><code class="language-asm"><span class="nl">sar1:</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = x</span>
+<span class="w">	</span><span class="nf">sarl</span><span class="w">	</span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># 算術右移 1 位</span>
+<span class="w">	</span><span class="nf">ret</span>
+<span class="nl">shr1:</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = x</span>
+<span class="w">	</span><span class="nf">shrl</span><span class="w">	</span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># 邏輯右移 1 位</span>
+<span class="w">	</span><span class="nf">ret</span>
+<span class="nl">div2:</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = x</span>
+<span class="w">	</span><span class="nf">shrl</span><span class="w">	</span><span class="no">$31</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">         </span><span class="c1"># %eax = x 的最高位移到最低位</span>
+<span class="w">	</span><span class="nf">addl</span><span class="w">	</span><span class="nv">%edi</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span><span class="w">        </span><span class="c1"># %eax = %eax + x</span>
+<span class="w">	</span><span class="nf">sarl</span><span class="w">	</span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># 算術右移 1 位</span>
+<span class="w">	</span><span class="nf">ret</span>
+</code></pre>
+（編譯：<code>gcc -O2 -S -fno-asynchronous-unwind-tables rshift.c</code>；<code>endbr64</code> 已省略，見<a href="../../small-project/s1-09-bitops/examples/shift/rshift.c"><code>rshift.c</code></a>。）</li>
+<li>情境題：你在讀一段驅動程式，看到下面的判斷，作者想在「裝置沒有忙碌」時才送下一個命令。這段程式在 <code>status</code> 是 0（不忙）和 <code>0x10</code>（忙）時各會怎麼走？為什麼？要怎麼改？如果要把「忙不忙」存成 0 或 1 的整數，為什麼要寫 <code>!!(status &amp; DEV_BUSY)</code> 而不是 <code>status &amp; DEV_BUSY</code>？<pre><code class="language-c"><span class="cp">#define DEV_BUSY	(1u &lt;&lt; 4)</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">status</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">DEV_BUSY</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">		</span><span class="n">send_next_command</span><span class="p">();</span>
+</code></pre>
+</li>
+<li>下面的程式在本機沒有參數執行，<code>ushl(1, n)</code> 印出 <code>0x1</code>；但把同一個運算寫成常數 <code>1 &lt;&lt; 32</code>，編譯時有警告、印出 <code>0</code>。為什麼兩個結果不一樣？為什麼編譯器對 <code>ushl(1, n)</code> 沒有警告？要怎麼在測試時抓到它？寫位元運算為什麼建議用無號型別（例如 kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>）？<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">ushl</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">argc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">31</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 不給參數時 n = 32 */</span>
+
+<span class="w">	</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="n">argv</span><span class="p">;</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;0x%x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">ushl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">32</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+</li>
+<li><code>float</code> 存 16777216.0f 和 16777217.0f 會得到同樣的 32 個位元（<code>0x4b800000</code>）。為什麼 16777217 存不進去？<code>0.1f</code> 印 20 位小數是 <code>0.10000000149011611938</code>，為什麼不是 0.1？kernel 為什麼在 x86 上用 <code>-mno-sse -mno-80387</code> 這類選項編譯，不讓 gcc 產生浮點指令？</li>
+</ol>
+
+</main>
+</div>
+</body>
+</html>

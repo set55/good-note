@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>s1-09：位元運算——遮罩、位移、整數提升與浮點數</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../../index.html">🏠 首頁</a> / <a href="../README.html">small-project</a> / s1-09-bitops</div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleBoxes(true)">展開作答框</button><button onclick="toggleBoxes(false)">收起作答框</button></div>
+<ul>
+<li class="l2"><a href="#%E8%AA%AA%E6%98%8E">說明</a></li>
+<li class="l2"><a href="#%E7%AD%86%E8%A8%98%E7%9A%84%E7%AF%84%E4%BE%8B%E7%A8%8B%E5%BC%8F">筆記的範例程式</a></li>
+<li class="l2"><a href="#1-fmode%E6%8A%8A%E5%85%AB%E9%80%B2%E4%BD%8D%E7%9A%84%E6%AA%94%E6%A1%88%E6%A8%A1%E5%BC%8F%E5%8D%B0%E6%88%90-ls--l-%E7%9A%84%E6%A8%A3%E5%AD%90">1. fmode：把八進位的檔案模式印成 ls -l 的樣子</a></li>
+<li class="l3"><a href="#1-1-%E5%AF%AB%E5%A5%BD-fmodec%E8%A6%8F%E6%A0%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%89%E7%AF%80%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5%E6%AC%84%E4%BD%8D%E5%85%88%E4%BD%8D%E7%A7%BB%E5%86%8D%E9%81%AE%E7%BD%A9">1-1. 寫好 fmode.c。【規格；筆記第三節〈取出一段欄位：先位移、再遮罩〉】</a></li>
+<li class="l3"><a href="#1-2-41777-%E7%9A%84%E6%9C%80%E5%BE%8C%E4%B8%80%E5%80%8B%E5%AD%97%E5%85%83%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-t101644-%E7%9A%84%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-tsetuid-%E9%82%A3%E4%B8%80%E4%BD%8D%E6%98%AF-16-%E5%80%8B%E4%BD%8D%E5%85%83%E8%A3%A1%E7%9A%84%E7%AC%AC%E5%B9%BE%E4%BD%8D%E6%9C%80%E4%BD%8E%E4%BD%8D%E6%98%AF%E7%AC%AC-0-%E4%BD%8D%E9%81%AE%E7%BD%A9%E7%94%A8%E5%85%AB%E9%80%B2%E4%BD%8D%E5%8D%81%E5%85%AD%E9%80%B2%E4%BD%8D%E5%90%84%E6%80%8E%E9%BA%BC%E5%AF%AB%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%89%E7%AF%80%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5%E6%AC%84%E4%BD%8D%E5%85%88%E4%BD%8D%E7%A7%BB%E5%86%8D%E9%81%AE%E7%BD%A9%E7%9A%84%E5%9C%96%E4%B8%80tt-%E7%9A%84%E8%A6%8F%E5%89%87%E8%A6%8B%E6%9C%AC%E9%A1%8C%E8%A6%8F%E6%A0%BC%E7%AC%AC-5-%E9%BB%9E">1-2. 41777 的最後一個字元為什麼是 t，101644 的為什麼是 T？setuid 那一位是 16 個位元裡的第幾位（最低位是第 0 位），遮罩用八進位、十六進位各怎麼寫？【筆記第三節〈取出一段欄位：先位移、再遮罩〉的圖一；t／T 的規則見本題規格第 5 點】</a></li>
+<li class="l2"><a href="#2-bits%E5%8D%B0%E5%87%BA%E4%BD%8D%E5%85%83%E6%95%B8-1-%E7%9A%84%E5%80%8B%E6%95%B8%E5%88%A4%E6%96%B7-2-%E7%9A%84%E5%86%AA">2. bits：印出位元、數 1 的個數、判斷 2 的冪</a></li>
+<li class="l3"><a href="#2-1-%E5%AF%AB%E5%A5%BD-bitsc%E8%A6%8F%E6%A0%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%BA%8C%E7%AF%80%E7%AC%AC%E4%B8%89%E7%AF%80">2-1. 寫好 bits.c。【規格；筆記第二節、第三節】</a></li>
+<li class="l3"><a href="#2-2-%E5%85%88%E7%8C%9Cx--x---1-%E5%B0%8D-x--121100%E2%82%82%E7%AE%97%E5%87%BA%E5%A4%9A%E5%B0%91%E5%B0%8D%E4%BB%BB%E4%BD%95-x%E5%AE%83%E5%81%9A%E4%BA%86%E4%BB%80%E9%BA%BC%E4%BA%8B%E7%82%BA%E4%BB%80%E9%BA%BC-x--0--x--x---1--0-%E5%8F%AF%E4%BB%A5%E5%88%A4%E6%96%B7-x-%E6%98%AF%E4%B8%8D%E6%98%AF-2-%E7%9A%84%E5%86%AA%E5%86%8D%E7%8C%9C-x---xx-%E6%98%AF-unsigned-int%E7%AE%97%E5%87%BA%E4%BB%80%E9%BA%BC%E6%96%B0%E8%A7%80%E5%BF%B5%E5%85%88%E7%8C%9C%E6%8F%90%E7%A4%BA%E5%85%88%E6%8A%8A-x---1-%E5%AF%AB%E6%88%90%E4%BA%8C%E9%80%B2%E4%BD%8D%E8%B7%9F-x-%E6%AF%94%E8%BC%83%E5%93%AA%E5%B9%BE%E4%BD%8D%E8%AE%8A%E4%BA%86">2-2. 先猜：x &amp; (x - 1) 對 x = 12（1100₂）算出多少？對任何 x，它做了什麼事？為什麼 x != 0 &amp;&amp; (x &amp; (x - 1)) == 0 可以判斷 x 是不是 2 的冪？再猜 x &amp; -x（x 是 unsigned int）算出什麼？【新觀念，先猜；提示：先把 x - 1 寫成二進位，跟 x 比較哪幾位變了】</a></li>
+<li class="l3"><a href="#2-3-%E9%80%99%E4%B8%80%E9%A1%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81%E7%94%A8-unsigned-int-%E5%AD%98%E7%94%A8-1u-%E5%81%9A%E9%81%AE%E7%BD%A9%E8%80%8C%E4%B8%8D%E6%98%AF-int-%E5%92%8C-1%E7%94%A8-2147483648-2%C2%B3%C2%B9%E5%8F%AA%E6%9C%89%E7%AC%AC-31-%E4%BD%8D%E6%98%AF-1%E8%AA%AA%E6%98%8E%E5%A6%82%E6%9E%9C%E7%94%A8-int%E5%AD%98%E9%80%99%E5%80%8B%E5%80%BC%E5%92%8C%E6%8A%8A-1-%E7%A7%BB%E5%88%B0%E7%AC%AC-31-%E4%BD%8D%E5%90%84%E6%9C%83%E9%81%87%E5%88%B0%E4%BB%80%E9%BA%BC%E5%95%8F%E9%A1%8C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%BA%94%E7%AF%80%E5%AD%98%E4%B8%8D%E4%B8%8B%E7%9A%84%E5%80%BC%E8%BD%89%E6%88%90-int-%E8%A6%8B%E7%AC%AC-2-%E8%AA%B2%E7%AC%AC%E5%85%AD%E7%AF%80%E6%9C%89%E8%99%9F%E8%88%87%E7%84%A1%E8%99%9F%E4%B9%8B%E9%96%93%E7%9A%84%E8%BD%89%E6%8F%9B">2-3. 這一題為什麼要用 unsigned int 存、用 1u 做遮罩，而不是 int 和 1？用 2147483648（＝ 2³¹，只有第 31 位是 1）說明：如果用 int，存這個值和「把 1 移到第 31 位」各會遇到什麼問題？【筆記第五節；存不下的值轉成 int 見第 2 課第六節〈有號與無號之間的轉換〉】</a></li>
+<li class="l2"><a href="#3-%E5%85%88%E9%A0%90%E6%B8%AC%E4%BD%8D%E7%A7%BB%E6%8F%90%E5%8D%87%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F">3. 先預測：位移、提升、優先順序</a></li>
+<li class="l3"><a href="#3-1-ae-%E5%90%84%E5%8D%B0%E4%BB%80%E9%BA%BC%E7%82%BA%E4%BB%80%E9%BA%BCs-%E6%98%AF-0x82-%E9%80%99%E5%80%8B-byte-%E7%95%B6%E6%9C%89%E8%99%9F%E8%AE%80%E5%80%BC%E6%98%AF%E5%A4%9A%E5%B0%91%E7%AD%86%E8%A8%98%E7%AC%AC%E5%85%AD%E7%AF%80%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E7%AC%AC%E5%9B%9B%E7%AF%80%E5%8F%B3%E7%A7%BB0x82-%E7%95%B6%E6%9C%89%E8%99%9F%E8%AE%80%E8%A6%8B%E7%AC%AC-2-%E8%AA%B2%E7%AC%AC%E4%BA%94%E7%AF%80%E6%9C%89%E8%99%9F%E6%95%B4%E6%95%B8%E4%BA%8C%E8%A3%9C%E6%95%B8">3-1. A～E 各印什麼？為什麼？（s 是 0x82 這個 byte 當有號讀，值是多少？）【筆記第六節〈整數提升〉、第四節〈右移〉；0x82 當有號讀見第 2 課第五節〈有號整數：二補數〉】</a></li>
+<li class="l3"><a href="#3-2-fh-%E5%90%84%E5%8D%B0%E4%BB%80%E9%BA%BC%E7%82%BA%E4%BB%80%E9%BA%BCinttop0x80000000-%E8%BD%89%E6%88%90-int-%E6%98%AF%E5%A4%9A%E5%B0%91neg--3--1-%E5%85%88%E7%AE%97%E5%93%AA%E5%80%8B%E7%AD%86%E8%A8%98%E7%AC%AC%E5%9B%9B%E7%AF%80%E5%8F%B3%E7%A7%BB%E7%AC%AC%E4%B8%89%E7%AF%80%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F%E7%9A%84%E8%A1%A8%E8%BD%89%E5%9E%8B%E8%A6%8B%E7%AC%AC-2-%E8%AA%B2%E7%AC%AC%E5%85%AD%E7%AF%80">3-2. F～H 各印什麼？為什麼？（(int)top：0x80000000 轉成 int 是多少？neg / 3 &gt;&gt; 1 先算哪個？）【筆記第四節〈右移〉、第三節〈優先順序〉的表；轉型見第 2 課第六節】</a></li>
+<li class="l3"><a href="#3-3-ij-%E5%90%84%E5%8D%B0%E4%BB%80%E9%BA%BC%E7%82%BA%E4%BB%80%E9%BA%BC%E5%85%A9%E8%A1%8C%E5%8F%AA%E5%B7%AE%E4%B8%80%E5%B0%8D%E6%8B%AC%E8%99%9F%E7%B5%90%E6%9E%9C%E5%8D%BB%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%B7%A8%E8%AD%AF%E6%99%82%E5%93%AA%E4%B8%80%E8%A1%8C%E6%9C%83%E6%9C%89%E8%AD%A6%E5%91%8A%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%89%E7%AF%80%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">3-3. I、J 各印什麼？為什麼兩行只差一對括號，結果卻不一樣？編譯時哪一行會有警告？【筆記第三節〈優先順序：&amp; 比 == 低〉】</a></li>
+<li class="l2"><a href="#4-%E6%89%8B%E7%AE%97-float-%E7%9A%84%E4%BD%8D%E5%85%83%E5%86%8D%E7%94%A8-tohex-%E9%A9%97%E8%AD%89">4. 手算 float 的位元，再用 tohex 驗證</a></li>
+<li class="l3"><a href="#4-1-%E5%85%88%E6%89%8B%E7%AE%97%E5%86%8D%E9%A9%97%E8%AD%8965-%E5%92%8C--0375-%E5%AD%98%E6%88%90-float%E5%90%84%E6%98%AF%E5%93%AA-32-%E5%80%8B%E4%BD%8D%E5%85%83%E5%AF%AB%E5%87%BA%E2%91%A0%E4%BA%8C%E9%80%B2%E4%BD%8D%E7%A7%91%E5%AD%B8%E8%A8%98%E8%99%9F-%E2%91%A1%E7%AC%A6%E8%99%9F-%E2%91%A2%E6%8C%87%E6%95%B8%E5%AD%98%E7%9A%84%E5%80%BC%E5%8D%81%E9%80%B2%E4%BD%8D%E8%88%87-8-%E4%BD%8D%E4%BA%8C%E9%80%B2%E4%BD%8D%E2%91%A3%E6%9C%89%E6%95%88%E6%95%B8%E5%AD%97%E7%9A%84-23-%E4%BD%8D-%E2%91%A4%E7%B5%84%E8%B5%B7%E4%BE%86%E7%9A%84%E5%8D%81%E5%85%AD%E9%80%B2%E4%BD%8D%E7%AE%97%E5%AE%8C%E5%86%8D%E5%9F%B7%E8%A1%8C-tohex-float-65--0375%E5%B0%8D%E7%85%A7-value-%E9%82%A3%E4%B8%80%E8%A1%8C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80%E6%A0%BC%E5%BC%8F%E4%BA%8C%E9%80%B2%E4%BD%8D%E7%9A%84%E7%A7%91%E5%AD%B8%E8%A8%98%E8%99%9F%E8%88%87-925-%E9%82%A3%E5%85%A9%E5%88%97%E7%9A%84%E6%8B%86%E6%B3%95">4-1. 先手算再驗證：6.5 和 -0.375 存成 float，各是哪 32 個位元？寫出①二進位科學記號 ②符號 ③指數存的值（十進位與 8 位二進位）④有效數字的 23 位 ⑤組起來的十六進位。算完再執行 tohex float 6.5 -0.375，對照 value 那一行。【筆記第七節〈格式：二進位的科學記號〉與 9、−2.5 那兩列的拆法】</a></li>
+<li class="l3"><a href="#4-2-33554432-2%C2%B2%E2%81%B53355443333554436-%E4%B8%89%E5%80%8B%E6%95%B4%E6%95%B8%E5%93%AA%E5%B9%BE%E5%80%8B%E8%83%BD%E7%B2%BE%E7%A2%BA%E5%AD%98%E9%80%B2-float%E7%82%BA%E4%BB%80%E9%BA%BC%E5%9C%A8-2%C2%B2%E2%81%B5-%E9%80%99%E5%80%8B%E7%AF%84%E5%9C%8D%E7%9B%B8%E9%84%B0%E5%85%A9%E5%80%8B-float-%E5%B7%AE%E5%A4%9A%E5%B0%91%E5%AF%AB%E4%B8%8B%E5%88%A4%E6%96%B7%E5%BE%8C%E5%9F%B7%E8%A1%8C-tohex-float-33554432-33554433-33554436-%E9%A9%97%E8%AD%89%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80-1677721616777217-%E9%82%A3%E4%B8%80%E5%88%97%E9%96%93%E8%B7%9D-2e23">4-2. 33554432（＝ 2²⁵）、33554433、33554436 三個整數，哪幾個能精確存進 float？為什麼？在 2²⁵ 這個範圍，相鄰兩個 float 差多少？寫下判斷後執行 tohex float 33554432 33554433 33554436 驗證。【筆記第七節 16777216／16777217 那一列：間距 2^(e−23)】</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="s1-09位元運算遮罩位移整數提升與浮點數">s1-09：位元運算——遮罩、位移、整數提升與浮點數</h1>
+<blockquote>
+<p>對應課程：第 ① 站第 9 課（C 補完第一課）<br />
+課程筆記：<a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html">位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.html</a><br />
+自我測驗：寫在同資料夾的 <a href="quiz.html">quiz</a></p>
+</blockquote>
+<h2 id="說明">說明</h2>
+<ul>
+<li>每一題一個資料夾（<code>hw1/</code>～<code>hw4/</code>），程式檔自己建。</li>
+<li>編譯一律用 <code>gcc -Wall -Wextra</code>，<strong>有警告就要處理</strong>。</li>
+<li><strong>寫程式的題目，驗證由 Claude 執行</strong>：題目列出要跑的指令，你只要寫好程式、說一聲；Claude 編譯、執行，把實際輸出貼在批改裡。先過規格，再評 good taste（<code>CLAUDE.md</code>「批改」的四個階段）。</li>
+<li>可以用的函式：前幾課教過的（<code>printf</code>、<code>fprintf</code>、<code>putchar</code>、<code>strtol</code>、<code>strcmp</code>）。位元運算要<strong>自己用 <code>&amp;</code>、<code>|</code>、<code>^</code>、<code>~</code>、<code>&lt;&lt;</code>、<code>&gt;&gt;</code> 寫</strong>，不要用現成的轉換函式。</li>
+</ul>
+<p>每題「解釋原因」的地方都標了答案的來源：</p>
+<ul>
+<li>【筆記第 X 節】：本課教過，回筆記那一節找。</li>
+<li>【新觀念，先猜】：還沒教過，寫下你的猜測就好，猜錯不算錯。</li>
+</ul>
+<p><strong>「先預測」的題目，一定要先把預測寫進作答框，再執行。</strong> 預測錯了沒關係，把錯在哪裡寫下來，這才是練習的重點。</p>
+<p><strong>怎麼作答</strong>：每個小題下面有作答框，直接寫在裡面（把 <code>YYYY-MM-DD</code> 換成作答日期）。程式碼寫在 <code>hw1/</code> 等資料夾的 <code>.c</code> 檔裡。批改與參考答案寫在作答框正下方，不重答。</p>
+<hr />
+<h2 id="筆記的範例程式">筆記的範例程式</h2>
+<p>課程筆記裡每個實驗的原始碼都放在 <a href="../../../small-project/s1-09-bitops/examples/"><code>examples/</code></a>，一個實驗一個子資料夾。<strong>它們是範例，不是作業</strong>；作業寫在 <code>hw1/</code>～<code>hw4/</code>。</p>
+<table>
+<thead>
+<tr>
+<th>資料夾</th>
+<th>檔案</th>
+<th>筆記裡的位置</th>
+<th>示範什麼</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/ops/"><code>examples/ops/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/ops/bitops.c"><code>bitops.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E4%BA%8C%E5%85%AD%E5%80%8B%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E5%AD%90">第二節</a>〈實驗：六個運算子印成二進位〉</td>
+<td>六個位元運算子印成二進位；<code>~</code> 翻 32 位；<code>&amp;</code> 與 <code>&amp;&amp;</code></td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/mask/"><code>examples/mask/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/mask/mask4.c"><code>mask4.c</code></a>、<a href="../../../small-project/s1-09-bitops/examples/mask/flags.c"><code>flags.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E4%B8%89%E9%81%AE%E7%BD%A9%E8%A8%AD%E5%AE%9A%E6%B8%85%E9%99%A4%E5%88%87%E6%8F%9B%E6%B8%AC%E8%A9%A6%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5">第三節</a>開頭的表、〈實驗：四個動作〉</td>
+<td>同一組 <code>x</code>、<code>m</code> 逐位看四個動作；設定、清除、切換、測試旗標；<code>!!</code></td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/perm/"><code>examples/perm/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/perm/perm.c"><code>perm.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5%E6%AC%84%E4%BD%8D%E5%85%88%E4%BD%8D%E7%A7%BB%E5%86%8D%E9%81%AE%E7%BD%A9">第三節</a>〈取出一段欄位：先位移、再遮罩〉</td>
+<td>從檔案模式取出類型位元與三組 <code>rwx</code></td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/prec/"><code>examples/prec/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/prec/prec.c"><code>prec.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">第三節</a>〈優先順序：<code>&amp;</code> 比 <code>==</code> 低〉</td>
+<td><code>flags &amp; F_EXEC == 0</code> 永遠是假</td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/shift/"><code>examples/shift/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/shift/rshift.c"><code>rshift.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E5%9B%9B%E5%8F%B3%E7%A7%BB%E7%AE%97%E8%A1%93%E5%8F%B3%E7%A7%BB%E8%88%87%E9%82%8F%E8%BC%AF%E5%8F%B3%E7%A7%BB">第四節</a></td>
+<td>有號右移、無號右移、<code>x / 2</code>；<code>sar</code>／<code>shr</code></td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/shiftub/"><code>examples/shiftub/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/shiftub/shiftub.c"><code>shiftub.c</code></a>、<a href="../../../small-project/s1-09-bitops/examples/shiftub/const32.c"><code>const32.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第五節</a></td>
+<td>位移的三種未定義行為；UBSan；常數與變數的 <code>1 &lt;&lt; 32</code> 結果不同</td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/promote/"><code>examples/promote/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/promote/promote.c"><code>promote.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E5%85%AD%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E6%AF%94-int-%E5%B0%8F%E7%9A%84%E5%85%88%E8%AE%8A%E6%88%90-int">第六節</a></td>
+<td><code>sizeof(a + b)</code>、<code>~c</code> 變負數、存回時才截斷</td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/float/"><code>examples/float/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/float/fbits.c"><code>fbits.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E4%B8%83%E6%B5%AE%E9%BB%9E%E6%95%B8ieee-754-%E7%9A%84%E4%B8%89%E6%AE%B5">第七節</a></td>
+<td>把 <code>float</code> 拆成符號、指數、有效數字；0.1、16777217、inf、nan</td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-09-bitops/examples/hexcase/"><code>examples/hexcase/</code></a></td>
+<td><a href="../../../small-project/s1-09-bitops/examples/hexcase/hexcase.c"><code>hexcase.c</code></a>、<a href="../../../small-project/s1-09-bitops/examples/hexcase/bad.c"><code>bad.c</code></a></td>
+<td><a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#1-0xa0xa0xa-%E9%83%BD%E4%B8%80%E6%A8%A3%E5%89%8D%E7%B6%B4%E8%88%87%E6%95%B8%E5%AD%97%E4%B8%8D%E5%88%86%E5%A4%A7%E5%B0%8F%E5%AF%ABxxx">第十節第 1 章</a></td>
+<td>十六進位常數的前綴與數字不分大小寫；<code>%x</code>／<code>%X</code>／<code>%#x</code>；<code>0xG</code> 的錯誤</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="1-fmode把八進位的檔案模式印成-ls--l-的樣子">1. <code>fmode</code>：把八進位的檔案模式印成 <code>ls -l</code> 的樣子</h2>
+<p>在 <code>hw1/</code> 寫 <code>fmode.c</code>，編譯：<code>gcc -Wall -Wextra fmode.c -o fmode</code>。</p>
+<p><strong>用法</strong>：<code>./fmode MODE...</code>——每個參數是一個<strong>八進位</strong>的檔案模式（例如 <code>100644</code>），印出 <code>ls -l</code> 開頭那 10 個字元。</p>
+<p><strong>規格</strong>：</p>
+<ol>
+<li>
+<p>沒有參數：印 <code>usage: fmode MODE...</code> 到 <code>stderr</code>，回傳 2。</p>
+</li>
+<li>
+<p>每個參數用 <code>strtol(s, &amp;end, 8)</code> 轉（第三個參數 <code>8</code> 表示八進位，數字只能是 0～7；其他規則跟第 8 課作業 4 用的 <code>strtol</code> 一樣）。沒有數字、後面有多餘的字元、或值不在 0～<code>0177777</code> 之間，印 <code>fmode: '&lt;原字串&gt;': not a valid mode</code> 到 <code>stderr</code>，<strong>繼續下一個</strong>，最後回傳 1。</p>
+</li>
+<li>
+<p>成功的印一行到 <code>stdout</code>：<code>&lt;原字串&gt; &lt;10 個字元&gt;</code>。</p>
+</li>
+<li>
+<p>第 1 個字元是<strong>檔案類型</strong>，看 <code>mode &amp; 0170000</code>：</p>
+<table>
+<thead>
+<tr>
+<th><code>mode &amp; 0170000</code></th>
+<th>字元</th>
+<th>類型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0100000</code></td>
+<td><code>-</code></td>
+<td>一般檔案</td>
+</tr>
+<tr>
+<td><code>0040000</code></td>
+<td><code>d</code></td>
+<td>目錄</td>
+</tr>
+<tr>
+<td><code>0120000</code></td>
+<td><code>l</code></td>
+<td>符號連結</td>
+</tr>
+<tr>
+<td><code>0020000</code></td>
+<td><code>c</code></td>
+<td>字元裝置</td>
+</tr>
+<tr>
+<td><code>0060000</code></td>
+<td><code>b</code></td>
+<td>區塊裝置</td>
+</tr>
+<tr>
+<td><code>0010000</code></td>
+<td><code>p</code></td>
+<td>具名管線（FIFO）</td>
+</tr>
+<tr>
+<td><code>0140000</code></td>
+<td><code>s</code></td>
+<td>socket</td>
+</tr>
+<tr>
+<td>其他</td>
+<td><code>?</code></td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p>後面 9 個字元是三組 <code>rwx</code>（擁有者、群組、其他人；有那個權限印字母，沒有印 <code>-</code>）。另外三個<strong>特殊位元</strong>會改掉每一組的第 3 個字元：</p>
+<table>
+<thead>
+<tr>
+<th>特殊位元</th>
+<th>改哪一組的第 3 個字元</th>
+<th>那一組有 <code>x</code></th>
+<th>那一組沒有 <code>x</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>04000</code>（setuid）</td>
+<td>擁有者</td>
+<td><code>s</code></td>
+<td><code>S</code></td>
+</tr>
+<tr>
+<td><code>02000</code>（setgid）</td>
+<td>群組</td>
+<td><code>s</code></td>
+<td><code>S</code></td>
+</tr>
+<tr>
+<td><code>01000</code>（sticky）</td>
+<td>其他人</td>
+<td><code>t</code></td>
+<td><code>T</code></td>
+</tr>
+</tbody>
+</table>
+<p>例如 <code>104755</code> → <code>-rwsr-xr-x</code>、<code>41777</code> → <code>drwxrwxrwt</code>。</p>
+</li>
+<li>
+<p>全部成功回傳 0。</p>
+</li>
+</ol>
+<h3 id="1-1-寫好-fmodec規格筆記第三節取出一段欄位先位移再遮罩">1-1. 寫好 <code>fmode.c</code>。【規格；筆記第三節〈取出一段欄位：先位移、再遮罩〉】</h3>
+<p>驗證由 Claude 執行，會跑的指令（你也可以自己跑跑看，不用貼輸出）：</p>
+<pre><code class="language-sh"><span class="nb">cd</span><span class="w"> </span>hw1
+./fmode<span class="w"> </span><span class="m">100644</span><span class="w"> </span><span class="m">100755</span><span class="w"> </span><span class="m">40755</span><span class="w"> </span><span class="m">41777</span><span class="w"> </span><span class="m">104755</span><span class="w"> </span><span class="m">102755</span><span class="w"> </span><span class="m">104644</span><span class="w"> </span><span class="m">101644</span><span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./fmode<span class="w"> </span><span class="m">120777</span><span class="w"> </span><span class="m">20620</span><span class="w"> </span><span class="m">60660</span><span class="w"> </span><span class="m">10644</span><span class="w"> </span><span class="m">140755</span><span class="w"> </span><span class="m">100000</span><span class="w"> </span><span class="m">644</span><span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./fmode<span class="w"> </span><span class="m">999</span><span class="w"> </span>12x<span class="w"> </span><span class="s1">&#39;&#39;</span><span class="w"> </span><span class="m">200000</span><span class="w"> </span>-1<span class="w"> </span><span class="m">100644</span><span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./fmode<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+mkdir<span class="w"> </span>-p<span class="w"> </span>t<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>touch<span class="w"> </span>t/f<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>chmod<span class="w"> </span><span class="m">4754</span><span class="w"> </span>t/f<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>stat<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;%a %A&#39;</span><span class="w"> </span>t/f<span class="w"> </span>/tmp
+</code></pre>
+<p>最後一行的 <code>stat -c '%a %A'</code> 印出真實檔案的權限（八進位）與 <code>ls</code> 格式，可以拿來跟 <code>./fmode</code> 對照。</p>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="92"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="1-2-41777-的最後一個字元為什麼是-t101644-的為什麼是-tsetuid-那一位是-16-個位元裡的第幾位最低位是第-0-位遮罩用八進位十六進位各怎麼寫筆記第三節取出一段欄位先位移再遮罩的圖一tt-的規則見本題規格第-5-點">1-2. <code>41777</code> 的最後一個字元為什麼是 <code>t</code>，<code>101644</code> 的為什麼是 <code>T</code>？setuid 那一位是 16 個位元裡的第幾位（最低位是第 0 位），遮罩用八進位、十六進位各怎麼寫？【筆記第三節〈取出一段欄位：先位移、再遮罩〉的圖一；<code>t</code>／<code>T</code> 的規則見本題規格第 5 點】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="98"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="2-bits印出位元數-1-的個數判斷-2-的冪">2. <code>bits</code>：印出位元、數 1 的個數、判斷 2 的冪</h2>
+<p>在 <code>hw2/</code> 寫 <code>bits.c</code>，編譯：<code>gcc -Wall -Wextra bits.c -o bits</code>。</p>
+<p><strong>用法</strong>：<code>./bits N...</code>——每個參數是一個十進位的非負整數，存進 <code>unsigned int</code> 後分析它的位元。</p>
+<p><strong>規格</strong>：</p>
+<ol>
+<li>
+<p>沒有參數：印 <code>usage: bits N...</code> 到 <code>stderr</code>，回傳 2。</p>
+</li>
+<li>
+<p>每個參數用 <code>strtol(s, &amp;end, 10)</code> 轉成 <code>long</code>；沒有數字、後面有多餘的字元、超出範圍、或不在 0～<code>UINT_MAX</code>（<code>&lt;limits.h&gt;</code>，本機是 4294967295）之間，印 <code>bits: '&lt;原字串&gt;': not a valid unsigned int</code> 到 <code>stderr</code>，<strong>繼續下一個</strong>，最後回傳 1。合法的存進 <code>unsigned int</code> 變數。</p>
+</li>
+<li>
+<p>成功的印一行到 <code>stdout</code>：</p>
+<pre><code class="language-text">&lt;原字串&gt; &lt;32 個 0／1，高位在左，每 4 位之間用 _ 隔開&gt; ones=&lt;1 的個數&gt; pow2=&lt;yes 或 no&gt; lowest=&lt;最低的那個 1 代表的值&gt;
+</code></pre>
+<p>例如 <code>./bits 12</code> 印：</p>
+<pre><code class="language-text">12 0000_0000_0000_0000_0000_0000_0000_1100 ones=2 pow2=no lowest=4
+</code></pre>
+<ul>
+<li><code>pow2</code>：是不是 2 的冪（1、2、4、8…；<strong>0 不是</strong>）。</li>
+<li><code>lowest</code>：最低的那個 1 代表的值（12 ＝ <code>1100</code>₂，最低的 1 在第 2 位，代表 4）；沒有 1（也就是 0）時印 0。</li>
+</ul>
+</li>
+<li>
+<p>全部成功回傳 0。</p>
+</li>
+</ol>
+<h3 id="2-1-寫好-bitsc規格筆記第二節第三節">2-1. 寫好 <code>bits.c</code>。【規格；筆記第二節、第三節】</h3>
+<p><code>ones</code>、<code>pow2</code>、<code>lowest</code> 怎麼算自己決定：可以用迴圈一位一位看，也可以用你猜到的技巧（2-2）。</p>
+<p>驗證由 Claude 執行，會跑的指令：</p>
+<pre><code class="language-sh"><span class="nb">cd</span><span class="w"> </span>hw2
+./bits<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="m">64</span><span class="w"> </span><span class="m">255</span><span class="w"> </span><span class="m">4294967295</span><span class="w"> </span><span class="m">2147483648</span><span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./bits<span class="w"> </span>-1<span class="w"> </span><span class="m">4294967296</span><span class="w"> </span>x<span class="w"> </span><span class="m">3</span>.5<span class="w"> </span><span class="s1">&#39;&#39;</span><span class="w"> </span><span class="m">7</span><span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./bits<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+</code></pre>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="143"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="2-2-先猜x--x---1-對-x--121100₂算出多少對任何-x它做了什麼事為什麼-x--0--x--x---1--0-可以判斷-x-是不是-2-的冪再猜-x---xx-是-unsigned-int算出什麼新觀念先猜提示先把-x---1-寫成二進位跟-x-比較哪幾位變了">2-2. 先猜：<code>x &amp; (x - 1)</code> 對 <code>x = 12</code>（<code>1100</code>₂）算出多少？對任何 <code>x</code>，它做了什麼事？為什麼 <code>x != 0 &amp;&amp; (x &amp; (x - 1)) == 0</code> 可以判斷 <code>x</code> 是不是 2 的冪？再猜 <code>x &amp; -x</code>（<code>x</code> 是 <code>unsigned int</code>）算出什麼？【新觀念，先猜；提示：先把 <code>x - 1</code> 寫成二進位，跟 <code>x</code> 比較哪幾位變了】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="149"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="2-3-這一題為什麼要用-unsigned-int-存用-1u-做遮罩而不是-int-和-1用-2147483648-2³¹只有第-31-位是-1說明如果用-int存這個值和把-1-移到第-31-位各會遇到什麼問題筆記第五節存不下的值轉成-int-見第-2-課第六節有號與無號之間的轉換">2-3. 這一題為什麼要用 <code>unsigned int</code> 存、用 <code>1u</code> 做遮罩，而不是 <code>int</code> 和 <code>1</code>？用 <code>2147483648</code>（＝ 2³¹，只有第 31 位是 1）說明：如果用 <code>int</code>，存這個值和「把 1 移到第 31 位」各會遇到什麼問題？【筆記第五節；存不下的值轉成 <code>int</code> 見第 2 課第六節〈有號與無號之間的轉換〉】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="155"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="3-先預測位移提升優先順序">3. 先預測：位移、提升、優先順序</h2>
+<p>在 <code>hw3/</code> 建 <code>predict.c</code>，內容照抄下面這段，<strong>先不要編譯</strong>：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">u</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0x82</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">signed</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">signed</span><span class="w"> </span><span class="kt">char</span><span class="p">)</span><span class="mh">0x82</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 同一個 byte，當有號讀 */</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">top</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mh">0x80000000u</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">neg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">-20</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;A: %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;B: %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;C: %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;D: 0x%x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="p">)(</span><span class="n">u</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">1</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;E: %zu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">1</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;F: %u</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">top</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">31</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;G: %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="p">)</span><span class="n">top</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">31</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;H: %d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">neg</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="n">neg</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;I: %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mh">0x80</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mh">0x80</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;J: %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mh">0x80</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mh">0x80</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>編譯：<code>gcc -Wall -Wextra predict.c -o predict</code>。先在作答框寫下每一行的預測與理由，寫完跟 Claude 說，Claude 執行並批改（你也可以自己執行對答案，把錯的地方寫下為什麼錯）。</p>
+<h3 id="3-1-ae-各印什麼為什麼s-是-0x82-這個-byte-當有號讀值是多少筆記第六節整數提升第四節右移0x82-當有號讀見第-2-課第五節有號整數二補數">3-1. A～E 各印什麼？為什麼？（<code>s</code> 是 <code>0x82</code> 這個 byte 當有號讀，值是多少？）【筆記第六節〈整數提升〉、第四節〈右移〉；<code>0x82</code> 當有號讀見第 2 課第五節〈有號整數：二補數〉】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="193"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="3-2-fh-各印什麼為什麼inttop0x80000000-轉成-int-是多少neg--3--1-先算哪個筆記第四節右移第三節優先順序的表轉型見第-2-課第六節">3-2. F～H 各印什麼？為什麼？（<code>(int)top</code>：<code>0x80000000</code> 轉成 <code>int</code> 是多少？<code>neg / 3 &gt;&gt; 1</code> 先算哪個？）【筆記第四節〈右移〉、第三節〈優先順序〉的表；轉型見第 2 課第六節】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="199"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="3-3-ij-各印什麼為什麼兩行只差一對括號結果卻不一樣編譯時哪一行會有警告筆記第三節優先順序-比--低">3-3. I、J 各印什麼？為什麼兩行只差一對括號，結果卻不一樣？編譯時哪一行會有警告？【筆記第三節〈優先順序：<code>&amp;</code> 比 <code>==</code> 低〉】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="205"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="4-手算-float-的位元再用-tohex-驗證">4. 手算 <code>float</code> 的位元，再用 <code>tohex</code> 驗證</h2>
+<p>不用寫新程式：用第 8 課作業 4 你自己寫的 <code>tohex</code>（<a href="../../../small-project/s1-08-wc-cat/hw4/tohex.c"><code>../s1-08-wc-cat/hw4/tohex.c</code></a>；如果已經照 <a href="../../linux/bin%E8%88%87sbin%E7%9A%84%E5%B7%AE%E5%88%A5-%E4%BB%A5%E5%8F%8A%E6%80%8E%E9%BA%BC%E6%AD%A3%E7%A2%BA%E6%89%BE%E5%88%B0%E5%9F%B7%E8%A1%8C%E6%AA%94.html#1-%E8%87%AA%E5%B7%B1%E5%AF%AB%E7%9A%84%E5%B7%A5%E5%85%B7%E8%A3%9D%E5%88%B0%E5%93%AA%E8%A3%A1localbininstallrehash">bin與sbin的差別第六節第 1 章</a> 裝進 <code>~/.local/bin</code>，直接打 <code>tohex</code>）。</p>
+<h3 id="4-1-先手算再驗證65-和--0375-存成-float各是哪-32-個位元寫出①二進位科學記號-②符號-③指數存的值十進位與-8-位二進位④有效數字的-23-位-⑤組起來的十六進位算完再執行-tohex-float-65--0375對照-value-那一行筆記第七節格式二進位的科學記號與-925-那兩列的拆法">4-1. 先手算再驗證：<code>6.5</code> 和 <code>-0.375</code> 存成 <code>float</code>，各是哪 32 個位元？寫出①二進位科學記號 ②符號 ③指數存的值（十進位與 8 位二進位）④有效數字的 23 位 ⑤組起來的十六進位。算完再執行 <code>tohex float 6.5 -0.375</code>，對照 <code>value</code> 那一行。【筆記第七節〈格式：二進位的科學記號〉與 9、−2.5 那兩列的拆法】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="217"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="4-2-33554432-2²⁵3355443333554436-三個整數哪幾個能精確存進-float為什麼在-2²⁵-這個範圍相鄰兩個-float-差多少寫下判斷後執行-tohex-float-33554432-33554433-33554436-驗證筆記第七節-1677721616777217-那一列間距-2e23">4-2. <code>33554432</code>（＝ 2²⁵）、<code>33554433</code>、<code>33554436</code> 三個整數，哪幾個能<strong>精確</strong>存進 <code>float</code>？為什麼？在 2²⁵ 這個範圍，相鄰兩個 <code>float</code> 差多少？寫下判斷後執行 <code>tohex float 33554432 33554433 33554436</code> 驗證。【筆記第七節 16777216／16777217 那一列：間距 2^(e−23)】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-09-bitops/README.md" data-line="223"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+
+</main>
+</div>
+</body>
+</html>
