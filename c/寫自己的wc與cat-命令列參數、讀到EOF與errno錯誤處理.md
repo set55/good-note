@@ -420,6 +420,8 @@ write(2, "nofile.txt: No such file or dire"..., 38) = 38
 
 kernel 讓 `openat` 回傳 −1 並帶回 `ENOENT`；glibc 把 `ENOENT` 存進 `errno`、讓 `fopen` 回傳 `NULL`；`perror` 讀 `errno`，用 `write(2, …)` 寫到 fd 2，也就是 `stderr`。（`countch` 是[第六節](#六接起來countch-與用-strace-看它做了哪些系統呼叫)的範例，開檔失敗的處理跟 `openfail` 一樣。）
 
+> 課後討論：[第十節第 6 章〈`perror` 為什麼有時寫到 fd 3：`dup(2)` 與 fd 2 的開檔模式〉](#6-perror-為什麼有時寫到-fd-3dup2-與-fd-2-的開檔模式)
+
 ### 實驗：成功的呼叫不會把 `errno` 清成 0
 
 `stale.c`（檔案：[`stale.c`](../small-project/s1-08-wc-cat/examples/errno/stale.c)，跟 `openfail` 放在同一個資料夾，用到同一個 `ok.txt`）完整原始碼：
@@ -1309,6 +1311,7 @@ c^AM-d$
 - [第 3 章](#3-系統呼叫是-kernel-的介面c-的包裝函式syscall-指令其他語言也一樣)：系統呼叫是 kernel 的介面：C 的包裝函式、`syscall` 指令、其他語言也一樣
 - [第 4 章](#4-數行的規則最後一行沒有換行時要多判斷什麼)：數行的規則：最後一行沒有換行時要多判斷什麼
 - [第 5 章](#5-檔名以---開頭-l--l-與選項結束記號---)：檔名以 `-` 開頭：`./-l`、`< -l` 與選項結束記號 `--`
+- [第 6 章](#6-perror-為什麼有時寫到-fd-3dup2-與-fd-2-的開檔模式)：`perror` 為什麼有時寫到 fd 3：`dup(2)` 與 fd 2 的開檔模式
 
 ### 1. `strace` 輸出逐行讀：格式、7 個系統呼叫的參數、`ld.so` 那 30 行
 
@@ -1995,6 +1998,101 @@ exit=1
 
 最危險的例子是 `rm`：目錄裡有一個叫 `-rf` 的檔案時，`rm *` 會把它當成選項。所以刪檔的腳本要寫 `rm -- *` 或 `rm ./*`。
 
+### 6. `perror` 為什麼有時寫到 fd 3：`dup(2)` 與 fd 2 的開檔模式
+
+> 2026-11-10 課後提問（寫自我測驗 7-3 時）：「你的實驗跟我的結果不同,我是寫在fd3」
+> 正文出處：[第四節〈實驗：四種開檔結果〉](#實驗四種開檔結果)最後一段（「`perror` 讀 `errno`，用 `write(2, …)` 寫到 fd 2」）；自我測驗第 7 題原本給的輸出。
+> 這一章碰到的 `dup`、檔案描述符表是**第 ② 站**（行程與檔案 I/O）的內容，這裡只講到看得懂 `strace` 輸出為止。
+
+**結論：`perror` 的訊息一定寫到 fd 2 指向的地方，但走哪個 fd 號碼要看 fd 2 是怎麼打開的。** fd 2 可讀可寫（`O_RDWR`，終端機通常是這樣）時，glibc 先複製一份 fd 2 變成 fd 3，從 fd 3 寫；fd 2 只能寫（`O_WRONLY`，例如 `2> 檔案`、接管線）時，直接寫 fd 2。自我測驗第 7 題原本附的輸出是在 Claude 的環境跑的（fd 2 不是終端機），又省略了中間三行，跟使用者在終端機看到的不一樣，是出題的錯；題目已改成 `2>err.txt` 的版本（2026-11-10）。
+
+#### 實驗：同一個指令，fd 2 接到三種地方
+
+用的程式是 `savemsg.c`（檔案：[`savemsg.c`](../small-project/s1-08-wc-cat/examples/savemsg/savemsg.c)）：
+
+```c
+/* savemsg.c：把第二個參數寫進第一個參數指定的檔案（檔案不存在就建立、存在就清空） */
+#include <stdio.h>
+
+int main(int argc, char *argv[])
+{
+    if (argc != 3) {
+        fprintf(stderr, "用法：%s 檔名 訊息\n", argv[0]);
+        return 2;
+    }
+    FILE *fp = fopen(argv[1], "w");
+    if (fp == NULL) {
+        perror(argv[1]);
+        return 1;
+    }
+    fprintf(fp, "%s\n", argv[2]);
+    fclose(fp);
+    return 0;
+}
+```
+
+編譯：`gcc -Wall savemsg.c -o savemsg`。三次都用一般使用者跑（寫 `/etc/passwd` 一定 `EACCES`），只看 `tr.txt` 第 33 行以後。
+
+**① fd 2 是終端機：經過 fd 3 寫**
+
+```text
+$ strace -o tr.txt ./savemsg /etc/passwd hi     # 直接在終端機跑
+/etc/passwd: Permission denied
+$ cat -n tr.txt | sed -n '33,40p'
+    33	openat(AT_FDCWD, "/etc/passwd", O_WRONLY|O_CREAT|O_TRUNC, 0666) = -1 EACCES (Permission denied)
+    34	dup(2)                                  = 3
+    35	fcntl(3, F_GETFL)                       = 0x2 (flags O_RDWR)
+    36	fstat(3, {st_mode=S_IFCHR|0620, st_rdev=makedev(0x88, 0x5), ...}) = 0
+    37	write(3, "/etc/passwd: Permission denied\n", 31) = 31
+    38	close(3)                                = 0
+    39	exit_group(1)                           = ?
+    40	+++ exited with 1 +++
+```
+
+- 第 34 行 `dup(2)`：**複製**一個 fd。新的號碼照「最小沒用到的」給，`openat` 剛失敗、3 還空著，所以是 3。fd 3 跟 fd 2 指向**同一個打開的檔案**（這裡是同一個終端機），寫哪一個都到同一個地方。
+- 第 35 行 `fcntl(3, F_GETFL)`：問這個 fd 是用什麼模式打開的。回答 `O_RDWR`：可讀可寫。終端機在登入時就以讀寫模式打開，0、1、2 都指向它。
+- 第 36～38 行：`fstat` 看它是字元裝置（`S_IFCHR`，終端機），從 fd 3 寫出訊息，寫完 `close(3)` 把複製的那份還回去。
+- 終端機上看到的訊息跟 fd 2 直接寫一模一樣。
+
+**② `2> 檔案`：fd 2 只能寫，直接寫 fd 2**
+
+```text
+$ strace -o tr.txt ./savemsg /etc/passwd hi 2>err.txt
+$ cat -n tr.txt | sed -n '33,38p'
+    33	openat(AT_FDCWD, "/etc/passwd", O_WRONLY|O_CREAT|O_TRUNC, 0666) = -1 EACCES (Permission denied)
+    34	dup(2)                                  = 3
+    35	fcntl(3, F_GETFL)                       = 0x8001 (flags O_WRONLY|O_LARGEFILE)
+    36	close(3)                                = 0
+    37	write(2, "/etc/passwd: Permission denied\n", 31) = 31
+    38	exit_group(1)                           = ?
+$ cat err.txt
+/etc/passwd: Permission denied
+```
+
+- shell 處理 `2>err.txt` 時用**只寫**（`O_WRONLY`）打開 `err.txt` 當 fd 2。
+- `perror` 一樣先 `dup(2)`、問模式；這次是 `O_WRONLY`，就把 fd 3 關掉，改成直接 `write(2, …)`。
+- 原本題目附的 `write(2, …)` 就是這種情況（Claude 跑實驗的環境裡 fd 2 不是終端機）。
+
+**③ `2<> 檔案`：同樣是檔案，但用讀寫打開，又走 fd 3**
+
+```text
+$ strace -o tr.txt ./savemsg /etc/passwd hi 2<>err2.txt
+$ cat -n tr.txt | sed -n '33,38p'
+    33	openat(AT_FDCWD, "/etc/passwd", O_WRONLY|O_CREAT|O_TRUNC, 0666) = -1 EACCES (Permission denied)
+    34	dup(2)                                  = 3
+    35	fcntl(3, F_GETFL)                       = 0x8002 (flags O_RDWR|O_LARGEFILE)
+    36	fstat(3, {st_mode=S_IFREG|0664, st_size=0, ...}) = 0
+    37	write(3, "/etc/passwd: Permission denied\n", 31) = 31
+    38	close(3)                                = 0
+```
+
+- `<>` 是 shell 的「讀寫打開」重新導向。fd 2 一樣接到檔案，但模式是 `O_RDWR`，`perror` 就又走 fd 3。
+- 這證明決定走哪條路的是 **fd 2 的開檔模式**，不是「是不是終端機」。
+
+#### 為什麼 glibc 要繞這一圈
+
+上面三個實驗只看得到「行為」：先 `dup(2)`、檢查模式，可讀寫就用複製的 fd 寫。**原因是我記得的 glibc 原始碼（`perror` 的實作與註解），這次沒有在本機對照原始碼驗證**：C 標準規定 `perror` 不能改變 `stderr` 這個串流的「寬窄方向」（orientation：之後要用一般字元還是寬字元 `wchar_t` 輸出）。`stderr` 還沒被用過、方向還沒定時，glibc 不直接用它，而是在複製出來的 fd 上另外開一個臨時串流（`fdopen` 的模式是要求可讀寫的 `"w+"`，所以 fd 2 只能寫時開不成）來寫，寫完關掉；開不成就退回直接用 `stderr`（fd 2）。寬字元是後面的主題，現在只要記得：**不管走哪條，訊息都到 fd 2 指向的地方**。
+
 ---
 
 ## 自我測驗
@@ -2163,6 +2261,25 @@ exit=1
    > **詳細說明**：本機實測刪掉 `if (ferror(fp)) { … }` 那段後：`./noferr adir a` 印 `0 adir`、`exit=0`，什麼錯誤訊息都沒有。對照空檔案或沒有 `a` 的檔案，輸出一模一樣，使用者和腳本都分不出來。
 4. 情境題：用第 3 題的 `countch`（`./countch 檔名 字元` 把「次數 檔名」用 `printf` 印到 `stdout`、回傳 0；開檔失敗時用 `perror(檔名)` 印到 `stderr`、回傳 1；完整原始碼在第 3 題），`printf 'banana\n' > fruit.txt` 之後執行 `./countch fruit.txt a > result.txt; ./countch nofile.txt a >> result.txt; echo "exit=$?"`。(1) 終端機上會看到哪幾行？`result.txt` 裡有什麼？為什麼？(2) 用 `printf 'hello world\n' > one.txt; printf 'no newline at end' > nonl.txt` 建兩個檔案（`nofile.txt` 不存在），GNU `wc one.txt nofile.txt nonl.txt` 印了兩個檔案的結果、一行錯誤和 `total`，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？
 
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **4-1**【[第五節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#結果寫-stdout錯誤寫-stderr)〈結果寫 `stdout`，錯誤寫 `stderr`〉】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 終端機上：`nofile.txt: No such file or directory` 和 `exit=1`；`result.txt` 裡只有 `3 fruit.txt`。
+   > 2. `>`、`>>` 只把 fd 1（`stdout`）導進檔案；`perror` 寫的是 fd 2（`stderr`），沒被導走，所以還是出現在終端機上。
+   >
+   > **詳細說明**：本機實測：終端機印 `nofile.txt: No such file or directory`、`exit=1`；`cat result.txt` 是 `3 fruit.txt`。`>>` 是附加，但第二個 `countch` 開檔失敗，沒有寫任何東西到 `stdout`，所以檔案沒有多一行。`exit=1` 是 `$?`，也就是**最後一個**指令（第二個 `countch`）的結束狀態；第一個成功的 0 被蓋掉了。
+   >
+   > **4-2**【[第五節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#結束狀態return-的值)〈結束狀態：`return` 的值〉的「為什麼 `wc`、`cat` 遇到一個壞檔案不馬上停」】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 不馬上停：使用者要的還是其他檔案的結果，一個壞檔案不該讓好檔案的結果拿不到；所以每個檔案各自處理，壞的印錯誤到 `stderr`、繼續下一個。
+   > 2. 最後回傳 1：結束狀態是給**呼叫者**（腳本的 `if`、`&&`）判斷的；有一個失敗就回傳 1，呼叫者才知道結果不完整，錯誤不會被吞掉。
+   >
+   > **詳細說明**：本機實測 `wc one.txt nofile.txt nonl.txt`：印 ` 1  2 12 one.txt`、`wc: nofile.txt: No such file or directory`、` 0  4 17 nonl.txt`、` 1  6 29 total`，`exit=1`。`total` 只算讀得到的兩個檔案。如果回傳 0，`wc *.txt > report && 寄出 report` 就會把不完整的報告寄出去——跟第 3-2 題「刪掉 `ferror` 後回傳 0」是同一種錯。
 5. 情境題：資料夾裡有 `a.txt`、`b.txt` 兩個檔案，用下面的 `args.c`。(1) `./args '*.txt' *.txt` 的 `argc` 是多少？`argv[1]`～`argv[argc]` 各是什麼？為什麼 `'*.txt'` 和 `*.txt` 的結果不一樣？(2) 誰把 `*.txt` 換成檔名、在什麼時候？程式有沒有辦法知道使用者原本打的是 `*.txt`？為什麼？(3) 換到一個**沒有任何 `.txt`** 的資料夾執行 `../args *.txt`，在 bash 和 zsh 下各會怎樣？
 
    ```c
@@ -2181,6 +2298,34 @@ exit=1
 
    編譯：`gcc -Wall args.c -o args`
 
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **5-1**【[第二節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#實驗把-argv-一格一格印出來)〈實驗：把 `argv` 一格一格印出來〉】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `argc` ＝ 4：`argv[0]` ＝ `"./args"`、`argv[1]` ＝ `"*.txt"`、`argv[2]` ＝ `"a.txt"`、`argv[3]` ＝ `"b.txt"`、`argv[4]` ＝ `NULL`（`printf` 的 `%p` 印成 `(nil)`）。
+   > 2. 單引號告訴 shell「不要展開」，`*.txt` 原樣變成一格（引號被 shell 拿掉）；沒加引號的 `*.txt` 被 shell 換成符合的檔名，變成兩格。
+   >
+   > **詳細說明**：本機實測輸出跟上面一樣。程式拿到的字串裡沒有引號：引號是給 shell 看的，shell 用完就拿掉了。
+   >
+   > **5-2**【[第二節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#誰把-txt-換成檔名shell在-execve-之前)〈誰把 `*.txt` 換成檔名：shell，在 `execve` 之前〉】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. **shell**（bash、zsh）展開的，時間是在呼叫 `execve` **之前**。
+   > 2. 程式沒辦法知道：`execve` 交給 kernel 的就是已經展開好的字串陣列，原本打的 `*.txt` 根本沒傳進來，`argv` 只有展開後的結果。
+   >
+   > **詳細說明**：shell 先展開萬用字元、處理引號、切好每一格，再把陣列交給 `execve`；kernel 把它放到新程式的堆疊上，C 的啟動程式碼再交給 `main` 當 `argv`。
+   >
+   > **5-3**【[第二節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#誰把-txt-換成檔名shell在-execve-之前)〈誰把 `*.txt` 換成檔名：shell，在 `execve` 之前〉的「沒有任何檔案符合時」】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. bash：沒有符合的就把 `*.txt` 原樣傳進去，`argc` ＝ 2、`argv[1]` ＝ `"*.txt"`。
+   > 2. zsh：預設報錯 `zsh: no matches found: *.txt`，**程式根本沒有執行**。
+   >
+   > **詳細說明**：本機實測：`bash -c '../args *.txt'` 印 `argc = 2`、`argv[1] = "*.txt"`、`exit=0`；`zsh -c '../args *.txt'` 印 `zsh:1: no matches found: *.txt`、`exit=1`——這個 1 是 zsh 自己給的，不是 `args` 回傳的。bash 的行為讓 `wc *.txt` 在空資料夾會說 `wc: '*.txt': No such file or directory`。
 6. （2026-11-04 課後討論第 1 章延伸）用第 3 題的 `countch.c` 跑 `strace -o tr.txt ./countch fruit.txt n`（`fruit.txt` 用 `printf 'banana\nbandana\n' > fruit.txt` 建、`gcc -Wall countch.c -o countch` 編），`cat -n tr.txt` 裡有下面幾行（行號是 `cat -n` 加的）：(1) 第 4 行和第 36 行各代表什麼結果？為什麼第 36 行不算錯誤？(2) 第 35 行的 `4096` 和 `15` 各是什麼？為什麼兩個數字不一樣？引號裡的字串是傳進去的，還是讀出來的？(3) 第 33 行的 `AT_FDCWD` 是什麼意思？回傳的 `3` 是什麼、為什麼剛好是 3？(4) 第 40 行的回傳值為什麼是 `?`？第 41 行是不是系統呼叫？
 
    ```text
@@ -2192,6 +2337,46 @@ exit=1
        41	+++ exited with 0 +++
    ```
 
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **6-1**【[第十節第 1 章](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#1-strace-輸出逐行讀格式7-個系統呼叫的參數ldso-那-30-行)〈`strace` 輸出逐行讀〉的〈一行的格式〉、〈`countch` 自己用到的 7 個系統呼叫〉、〈`ld.so` 與 libc 初始化的那 30 行〉】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 第 4 行：`access` **失敗**（`-1 ENOENT`）——`ld.so` 檢查有沒有 `/etc/ld.so.preload` 這個「每支程式都強制預先載入函式庫」的設定檔，`ENOENT` ＝ 沒有這個檔，所以不用預先載入任何東西。
+   > 2. 第 36 行：`read` 回傳 **0** ＝ 讀到檔案結尾。
+   > 3. 不算錯誤：`read` 失敗是回傳 **−1** 加錯誤碼；0 是規定好的「沒有資料了」，`getc` 因此回傳 `EOF`、迴圈正常結束。
+   >
+   > **詳細說明**：`strace` 一行的格式是 `名稱(參數…) = 回傳值`；失敗的寫成 `= -1 錯誤碼 (說明)`（glibc 讓函式回傳 −1、把錯誤碼存進 `errno`）。第 4 行雖然是失敗，但對程式沒有影響：這個檔本來就不一定存在。
+   >
+   > **6-2**【[第十節第 1 章](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#1-strace-輸出逐行讀格式7-個系統呼叫的參數ldso-那-30-行)〈`strace` 輸出逐行讀〉的〈`countch` 自己用到的 7 個系統呼叫〉`read` 那一列、〈一行的格式〉後面那段】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `4096` 是 `read(fd, buf, count)` 的第 3 個參數 `count`：呼叫者（stdio）要求**最多**讀幾 byte，也就是它的緩衝區大小。
+   > 2. `15` 是回傳值：**實際讀到**幾 byte。不一樣是因為檔案只有 15 byte，要 4096 也只給得出 15。
+   > 3. 引號裡的字串是**讀出來的**：`strace` 印的是呼叫**完之後**緩衝區的內容，呼叫前那塊記憶體是空的。
+   >
+   > **詳細說明**：4096 是 stdio 自己決定的：它先 `fstat`（第 34 行）拿檔案的區塊大小（`stat -c %o fruit.txt` 實測 4096），照這個大小配緩衝區。跟「kernel 開一個分頁」無關，`read` 不配記憶體，只把資料複製到呼叫者給的 `buf`。第 36 行再要 4096、拿到 0，就是檔尾。
+   >
+   > **6-3**【[第十節第 1 章](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#1-strace-輸出逐行讀格式7-個系統呼叫的參數ldso-那-30-行)〈`strace` 輸出逐行讀〉的〈`countch` 自己用到的 7 個系統呼叫〉`openat` 那一列；正文[第六節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#用-strace-看-fopengetcprintf-底下是哪些系統呼叫)〈用 `strace` 看 `fopen`、`getc`、`printf` 底下是哪些系統呼叫〉】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `AT_FDCWD` 是 `openat` 的第 1 個參數 `dirfd`：相對路徑（`"fruit.txt"`）從**目前工作目錄**算起。
+   > 2. `3` 是 `openat` 回傳的**檔案描述符**（fd），之後 `read`、`close` 都用這個號碼指這個檔。
+   > 3. 剛好是 3：0、1、2 已經被 `stdin`、`stdout`、`stderr` 佔了，kernel 給的是**目前沒用到的最小號碼**。
+   >
+   > **詳細說明**：`openat` 可以給一個目錄的 fd 當起點；給 `AT_FDCWD` 就等於舊的 `open()`。本機實測：在子資料夾裡跑 `../countch fruit.txt n`，`openat(AT_FDCWD, "fruit.txt", O_RDONLY) = -1 ENOENT`——路徑是從目前目錄（子資料夾）算的，那裡沒有 `fruit.txt`。`close(3)` 之後，下一次 `openat` 又可以拿到 3。
+   >
+   > **6-4**【[第十節第 1 章](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#1-strace-輸出逐行讀格式7-個系統呼叫的參數ldso-那-30-行)〈`strace` 輸出逐行讀〉的〈一行的格式〉、`exit_group` 那一列】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `exit_group` **不會返回**（行程直接結束），所以沒有回傳值，`strace` 印 `?`。
+   > 2. 第 41 行**不是**系統呼叫，是 **`strace` 自己**報告行程結束、結束狀態 0。
+   >
+   > **詳細說明**：`exit_group(0)` 的參數 0 才是結束狀態，shell 的 `$?` 拿到的就是它；`?` 跟 shell 的 `$?` 沒有關係，只是 `strace` 表示「沒有回傳值」的寫法。第 41 行是 `strace` 從 kernel 收到「被追蹤的行程結束了」的通知後印的，寫在 `-o tr.txt` 的檔案裡，跟 zsh 無關。
 7. （2026-11-04 課後討論第 1 章延伸）情境題：下面的 `savemsg.c` 用 `fopen(…, "w")` 把一行訊息寫進檔案（檔案：[`savemsg.c`](../small-project/s1-08-wc-cat/examples/savemsg/savemsg.c)，編譯：`gcc -Wall savemsg.c -o savemsg`）。執行前 `note.txt` 不存在，`strace -o tr.txt ./savemsg note.txt hello` 裡跟這個檔案有關的是：(1) 第一次的 `openat` 多了第 4 個參數 `0666`，`countch` 開 `fruit.txt` 那次（`openat(AT_FDCWD, "fruit.txt", O_RDONLY) = 3`）沒有，為什麼？(2) 第一次的 `write` 第一個參數是 `3`，`countch` 最後印結果的 `write(1, "4 fruit.txt\n", 12)` 是 `1`，為什麼不一樣？各寫到哪裡？(3) 第二次從 `openat` 失敗到第 37 行的 `write`，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 `"Permission denied"` 這段字？
 
    ```c
@@ -2222,9 +2407,44 @@ exit=1
        36	close(3)                                = 0
    ```
 
-   一般使用者換成執行 `strace -o tr.txt ./savemsg /etc/passwd hi`，則是：
+   一般使用者換成執行 `strace -o tr.txt ./savemsg /etc/passwd hi 2>err.txt`（錯誤訊息導到 `err.txt`），`tr.txt` 第 33 行以後是：
 
    ```text
        33	openat(AT_FDCWD, "/etc/passwd", O_WRONLY|O_CREAT|O_TRUNC, 0666) = -1 EACCES (Permission denied)
+       34	dup(2)                                  = 3
+       35	fcntl(3, F_GETFL)                       = 0x8001 (flags O_WRONLY|O_LARGEFILE)
+       36	close(3)                                = 0
        37	write(2, "/etc/passwd: Permission denied\n", 31) = 31
    ```
+
+   （第 34～36 行是 `perror` 先檢查 fd 2 的開檔模式，見[第十節第 6 章](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#6-perror-為什麼有時寫到-fd-3dup2-與-fd-2-的開檔模式)，這題不考。2026-11-10 修正：原本附的輸出省略了這三行，而且沒有 `2>err.txt`；直接在終端機跑會看到 `write(3, …)`，原因也在第 6 章。）
+
+   > **參考答案**（核心關鍵＋詳細說明；7-3 題目 2026-11-10 修正後重出）
+   >
+   > **7-1**【[第八節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#fopen-的模式)〈`fopen` 的模式〉、[第十節第 1 章](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#1-strace-輸出逐行讀格式7-個系統呼叫的參數ldso-那-30-行)〈`countch` 自己用到的 7 個系統呼叫〉`openat` 那一列】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `"w"` 在檔案不存在時要**建立新檔**，所以旗標有 `O_CREAT`；有 `O_CREAT` 時 `openat` 才有第 4 個參數：新檔的權限（`0666`）。
+   > 2. `countch` 用 `"r"`（`O_RDONLY`）只讀既有的檔案，不會建立新檔，用不到權限，所以沒有第 4 個參數。
+   >
+   > **詳細說明**：`"w"` 變成 `O_WRONLY|O_CREAT|O_TRUNC`：只寫、不存在就建立、存在就截成 0 byte。`0666` 是「建立時要給的權限」，對已經存在的檔案沒有作用。第 34 行 `fstat` 看到新檔是 `0664` 而不是 `0666`，差在 umask（這裡沒教，題目也不考）。
+   >
+   > **7-2**【[第十節第 1 章](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#1-strace-輸出逐行讀格式7-個系統呼叫的參數ldso-那-30-行)〈`countch` 自己用到的 7 個系統呼叫〉`openat`、`write` 那兩列】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `write` 的第 1 個參數是 fd：`3` 是 `openat` 開 `note.txt` 回傳的 fd，寫到 `note.txt`。
+   > 2. `1` 是 `stdout`，寫到標準輸出（沒有重新導向時是終端機）。
+   >
+   > **詳細說明**：fd 3 是 0、1、2 之後最小沒用到的號碼；`fprintf(fp, …)` 寫的是 `fp` 底下的 fd 3，`printf` 寫的是 `stdout` 底下的 fd 1。兩者都先進 stdio 緩衝區，`fclose`／`return` 時才一次 `write`。
+   >
+   > **7-3**【[第四節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#錯誤回報的慣例回傳值說失敗了errno-說為什麼)〈錯誤回報的慣例：回傳值說「失敗了」，`errno` 說「為什麼」〉、[第四節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#實驗四種開檔結果)〈實驗：四種開檔結果〉最後一段】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. **kernel** 讓 `openat` 回傳 −1、帶回錯誤碼 `EACCES`；**glibc** 把 `EACCES` 存進 `errno`，讓 `fopen` 回傳 `NULL`。
+   > 2. 程式看到 `NULL`，呼叫 **`perror`**；`perror` 讀 `errno`，用 `strerror` 查出說明字串，前面加上參數（檔名）和 `": "`，**寫到 `stderr`**。`stderr` 就是 fd 2，所以第 37 行是 `write(2, …)`。
+   > 3. 程式不必自己寫 `"Permission denied"`：kernel 只給一個數字（錯誤碼 13），翻成文字是 `perror`／`strerror` 依 `errno` 查表做的。
+   >
+   > **詳細說明**：寫到 `stderr` 是 `perror` 固定的行為（錯誤訊息的慣例：結果寫 `stdout`、錯誤寫 `stderr`），跟錯誤是不是 kernel 發出的無關。`strerror(13)` 就是 `"Permission denied"`。這次 fd 2 被 `2>err.txt` 導到檔案，所以訊息進了 `err.txt`；第 34～36 行的 `dup`／`fcntl`／`close` 是 `perror` 先檢查 fd 2 的開檔模式（第十節第 6 章），跟這題的主線無關。

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2026-11-11 複習：函式庫、ELF</title>
+<title>2026-11-11 複習：wc、函式庫、ELF</title>
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/app.js"></script>
 </head>
@@ -15,6 +15,13 @@
 <div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleBoxes(true)">展開作答框</button><button onclick="toggleBoxes(false)">收起作答框</button></div>
 <ul>
 <li class="l2"><a href="#%E4%BB%8A%E5%A4%A9%E7%9A%84%E9%A1%8C%E7%9B%AE">今天的題目</a></li>
+<li class="l2"><a href="#wc%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E8%AE%80%E5%88%B0eof%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86">wc：寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理</a></li>
+<li class="l3"><a href="#wc-1-eof-%E8%88%87-int%E7%94%A8-char-%E6%8E%A5-getchar">wc 1. EOF 與 int：用 char 接 getchar()</a></li>
+<li class="l3"><a href="#wc-2-errno%E6%88%90%E5%8A%9F%E7%9A%84%E5%91%BC%E5%8F%AB%E4%B8%8D%E6%B8%85-errno">wc 2. errno：成功的呼叫不清 errno</a></li>
+<li class="l3"><a href="#wc-3-eof-%E7%9A%84%E5%85%A9%E7%A8%AE%E5%8E%9F%E5%9B%A0%E9%96%8B%E7%9B%AE%E9%8C%84ferror">wc 3. EOF 的兩種原因：開目錄、ferror</a></li>
+<li class="l3"><a href="#wc-4-%E6%83%85%E5%A2%83stdoutstderr-%E8%88%87%E7%B5%90%E6%9D%9F%E7%8B%80%E6%85%8B">wc 4. 情境：stdout／stderr 與結束狀態</a></li>
+<li class="l3"><a href="#wc-6-strace-%E8%BC%B8%E5%87%BA%E6%80%8E%E9%BA%BC%E8%AE%802026-11-04-%E8%BF%BD%E5%8A%A0%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96%E7%AC%AC-1-%E7%AB%A0">wc 6. strace 輸出怎麼讀（2026-11-04 追加，課後討論第 1 章）</a></li>
+<li class="l3"><a href="#wc-7-%E6%83%85%E5%A2%83fopen-%E7%94%A8-w-%E5%AF%AB%E6%AA%94%E7%9A%84%E7%B3%BB%E7%B5%B1%E5%91%BC%E5%8F%AB2026-11-04-%E8%BF%BD%E5%8A%A0%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96%E7%AC%AC-1-%E7%AB%A0">wc 7. 情境：fopen 用 &quot;w&quot; 寫檔的系統呼叫（2026-11-04 追加，課後討論第 1 章）</a></li>
 <li class="l2"><a href="#%E5%87%BD%E5%BC%8F%E5%BA%AB%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87a-fpic%E8%88%87so%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0so">函式庫：靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so</a></li>
 <li class="l3"><a href="#%E5%87%BD%E5%BC%8F%E5%BA%AB-6-gotdrip-%E7%9A%84%E8%B7%9D%E9%9B%A2got-%E9%82%A3%E4%B8%80%E6%A0%BC%E8%88%87%E8%AE%8A%E6%95%B8%E6%9C%AC%E8%BA%AB10-25-%E8%BF%BD%E5%95%8F%E6%96%B0%E5%A2%9E">函式庫 6. GOT：D(%rip) 的距離、GOT 那一格與變數本身（10-25 追問新增）</a></li>
 <li class="l2"><a href="#elfelf%E6%98%AF%E4%BB%80%E9%BA%BC-%E5%8F%AF%E5%9F%B7%E8%A1%8C%E8%88%87%E5%8F%AF%E9%80%A3%E7%B5%90%E6%A0%BC%E5%BC%8F%E7%9A%84%E5%85%A9%E7%A8%AE%E8%A6%96%E8%A7%92">ELF：ELF是什麼-可執行與可連結格式的兩種視角</a></li>
@@ -22,9 +29,11 @@
 </ul>
 </nav>
 <main>
-<h1 id="2026-11-11-複習函式庫elf">2026-11-11 複習：函式庫、ELF</h1>
+<h1 id="2026-11-11-複習wc函式庫elf">2026-11-11 複習：wc、函式庫、ELF</h1>
 <blockquote>
-<p>依<a href="../learning/%E8%A4%87%E7%BF%92%E6%8E%92%E7%A8%8B.html">複習排程</a>出 2026-11-11 到期的全部題目（每天出完所有到期題），共 <strong>2 題、6 個作答框</strong>（函式庫 6 的 5 個小題＋ELF 1），沒有過期的。2026-11-10 應使用者要求提前建立。函式庫 6 在盒子 3（11-04 作答，6-1～6-5 全對）；ELF 1 在盒子 4（10-28 作答）。函式庫 6 還是 11-09 以前的整題列，這次 5 個小題全考，批改後拆成小題各一列、各自升降（2026-11-09 起每個小題各自排程）；ELF 1 沒有拆小題（第 1 課的舊題），照舊一個作答框。題目依筆記分節（盒子小的筆記排前面）；每題照原題複製，用到的程式碼都附在題目裡，「過去的作答」連到之前每一次作答（含批改與參考答案）。目前在第 8 課自我測驗 3-1，到期題跟第 8 課沒有直接關係，所以照盒子排。</p>
+<p>依<a href="../learning/%E8%A4%87%E7%BF%92%E6%8E%92%E7%A8%8B.html">複習排程</a>出 2026-11-11 到期的全部題目（每天出完所有到期題），共 <strong>8 題、16 個作答框</strong>（wc 10 個小題＋函式庫 6 的 5 個小題＋ELF 1），沒有過期的。2026-11-10 應使用者要求提前建立；同一天第 8 課自我測驗全部過關、進排程，把它到期的 10 個小題（盒子 1）加在最前面。函式庫 6 在盒子 3（11-04 作答，6-1～6-5 全對）；ELF 1 在盒子 4（10-28 作答）。函式庫 6 還是 11-09 以前的整題列，這次 5 個小題全考，批改後拆成小題各一列、各自升降（2026-11-09 起每個小題各自排程）；ELF 1 沒有拆小題（第 1 課的舊題），照舊一個作答框。題目依筆記分節（盒子小的筆記排前面）；每題照原題複製，用到的程式碼都附在題目裡，「過去的作答」連到之前每一次作答（含批改與參考答案）。
+wc 的題目是第 8 課自我測驗不是「對」的小題（盒子 1，下次 11-11）；對的小題在盒子 2，下次 11-13。第 8 課剛學完，盒子也最小，排在最前面。函式庫、ELF 跟第 8 課沒有直接關係，照盒子排。
+wc 7-3 用的是 2026-11-10 修正後的題目（<code>2&gt;err.txt</code> 版本）。</p>
 <p><strong>怎麼寫</strong>：闔上筆記，每題寫 1～2 句關鍵句就好。可以分幾次寫，寫完一部分就可以先說「幫我批改」。複習不重答，批改會直接附參考答案。已拆小題的題目，每個小題一個作答框，每個小題各自排程。</p>
 </blockquote>
 <h2 id="今天的題目">今天的題目</h2>
@@ -40,18 +49,263 @@
 <tbody>
 <tr>
 <td>1</td>
+<td>wc 1-3、2-2、3-1、3-2、4-2、6-1～6-4、7-3（10 小題）</td>
+<td>1</td>
+<td>2026-11-11</td>
+</tr>
+<tr>
+<td>2</td>
 <td>函式庫 6（5 小題）</td>
 <td>3</td>
 <td>2026-11-11</td>
 </tr>
 <tr>
-<td>2</td>
+<td>3</td>
 <td>ELF 1</td>
 <td>4</td>
 <td>2026-11-11</td>
 </tr>
 </tbody>
 </table>
+<hr />
+<h2 id="wc寫自己的wc與cat-命令列參數讀到eof與errno錯誤處理">wc：<a href="../c/%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html">寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理</a></h2>
+<h3 id="wc-1-eof-與-int用-char-接-getchar">wc 1. <code>EOF</code> 與 <code>int</code>：用 <code>char</code> 接 <code>getchar()</code></h3>
+<blockquote>
+<p>盒子 1｜過去的作答（第一次作答，含批改與參考答案）：<a href="../small-project/s1-08-wc-cat/quiz.html#1-3-getchar-%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81%E5%9B%9E%E5%82%B3-int%E4%B8%8D%E8%83%BD%E7%9B%B4%E6%8E%A5%E5%9B%9E%E5%82%B3-char">1-3 quiz</a></p>
+</blockquote>
+<p>下面的 <code>charbug.c</code> 用 <code>char</code> 接 <code>getchar()</code> 的回傳值。用 <code>printf 'AB\xffCD' &gt; ff.bin</code> 做一個 5 byte 的檔案（第 3 個 byte 是 <code>0xff</code>），在 x86-64 Ubuntu 上 <code>gcc -Wall charbug.c -o charbug &amp;&amp; ./charbug &lt; ff.bin</code>，只印出「讀到 2 個 byte」；改用 <code>gcc -Wall -funsigned-char charbug.c -o charbug_u</code> 編，<code>./charbug_u &lt; ff.bin</code> 卻永遠停不下來。(1) 為什麼預設版只數到 2？(2) 為什麼 <code>-funsigned-char</code> 版停不下來？(3) <code>getchar</code> 為什麼要回傳 <code>int</code>，不能直接回傳 <code>char</code>？</p>
+<pre><code class="language-c"><span class="cm">/* charbug.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="p">;</span><span class="w">                </span><span class="cm">/* 錯誤示範：用 char 裝 getchar() 的回傳值 */</span>
+<span class="w">    </span><span class="kt">long</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+
+<span class="w">    </span><span class="k">while</span><span class="w"> </span><span class="p">((</span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">getchar</span><span class="p">())</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">EOF</span><span class="p">)</span>
+<span class="w">        </span><span class="n">n</span><span class="o">++</span><span class="p">;</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;讀到 %ld 個 byte</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<blockquote>
+<p>1-1、1-2 下次 11-13，今天不考。</p>
+</blockquote>
+<h4 id="wc-1-3-getchar-為什麼要回傳-int不能直接回傳-char">wc 1-3. <code>getchar</code> 為什麼要回傳 <code>int</code>，不能直接回傳 <code>char</code>？</h4>
+<blockquote>
+<p>題目：<code>getchar</code> 為什麼要回傳 <code>int</code>，不能直接回傳 <code>char</code>？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="51"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="wc-2-errno成功的呼叫不清-errno">wc 2. <code>errno</code>：成功的呼叫不清 <code>errno</code></h3>
+<blockquote>
+<p>盒子 1｜過去的作答（第一次作答，含批改與參考答案）：<a href="../small-project/s1-08-wc-cat/quiz.html#2-2-%E6%89%80%E4%BB%A5%E8%A6%81%E6%80%8E%E9%BA%BC%E5%88%A4%E6%96%B7%E4%B8%80%E5%80%8B%E5%87%BD%E5%BC%8F%E6%9C%89%E6%B2%92%E6%9C%89%E5%A4%B1%E6%95%97%E4%BB%80%E9%BA%BC%E6%99%82%E5%80%99%E8%AE%80-errno-%E6%89%8D%E6%9C%89%E6%84%8F%E7%BE%A9">2-2 quiz</a></p>
+</blockquote>
+<p>下面的 <code>stale.c</code> 在同一個資料夾執行（<code>ok.txt</code> 存在、<code>nofile.txt</code> 不存在：<code>echo hi &gt; ok.txt</code>），編譯 <code>gcc -Wall stale.c -o stale &amp;&amp; ./stale</code>，第二行印出「成功之後：good = 0x612d78eab2a0, errno = 2 (No such file or directory)」。(1) <code>good</code> 開成功了，<code>errno</code> 為什麼還是 2？(2) 所以要怎麼判斷一個函式有沒有失敗？什麼時候讀 <code>errno</code> 才有意義？(3) 同學把錯誤處理寫成下面第二段那樣：<code>fopen</code> 失敗後先 <code>printf(&quot;開檔失敗\n&quot;);</code> 再 <code>perror(argv[1]);</code>。這樣寫有什麼風險？</p>
+<pre><code class="language-c"><span class="cm">/* stale.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;errno.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">bad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="s">&quot;nofile.txt&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;r&quot;</span><span class="p">);</span><span class="w">      </span><span class="cm">/* 失敗：設 errno */</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;失敗之後：bad = %p, errno = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">bad</span><span class="p">,</span><span class="w"> </span><span class="n">errno</span><span class="p">);</span>
+
+<span class="w">    </span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">good</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="s">&quot;ok.txt&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;r&quot;</span><span class="p">);</span><span class="w">         </span><span class="cm">/* 成功：不會把 errno 清成 0 */</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;成功之後：good = %p, errno = %d (%s)</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">good</span><span class="p">,</span><span class="w"> </span><span class="n">errno</span><span class="p">,</span><span class="w"> </span><span class="n">strerror</span><span class="p">(</span><span class="n">errno</span><span class="p">));</span>
+
+<span class="w">    </span><span class="n">errno</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">                                 </span><span class="cm">/* 要拿 errno 判斷，得自己先清 */</span>
+<span class="w">    </span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">good2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="s">&quot;ok.txt&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;r&quot;</span><span class="p">);</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;先清 0 再成功：errno = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">errno</span><span class="p">);</span>
+
+<span class="w">    </span><span class="n">fclose</span><span class="p">(</span><span class="n">good</span><span class="p">);</span>
+<span class="w">    </span><span class="n">fclose</span><span class="p">(</span><span class="n">good2</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* 同學的寫法（片段） */</span>
+<span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="s">&quot;r&quot;</span><span class="p">);</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fp</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nb">NULL</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;開檔失敗</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">    </span><span class="n">perror</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<blockquote>
+<p>2-1、2-3 下次 11-13，今天不考。</p>
+</blockquote>
+<h4 id="wc-2-2-所以要怎麼判斷一個函式有沒有失敗什麼時候讀-errno-才有意義">wc 2-2. 所以要怎麼判斷一個函式有沒有失敗？什麼時候讀 <code>errno</code> 才有意義？</h4>
+<blockquote>
+<p>題目：所以要怎麼判斷一個函式有沒有失敗？什麼時候讀 <code>errno</code> 才有意義？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="102"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="wc-3-eof-的兩種原因開目錄ferror">wc 3. <code>EOF</code> 的兩種原因：開目錄、<code>ferror</code></h3>
+<blockquote>
+<p>盒子 1｜過去的作答（第一次作答，含批改與參考答案）：<a href="../small-project/s1-08-wc-cat/quiz.html#3-1-%E9%8C%AF%E8%AA%A4%E6%98%AF%E5%9C%A8-fopen-%E9%82%A3%E4%B8%80%E6%AD%A5%E9%82%84%E6%98%AF%E4%B9%8B%E5%BE%8C%E6%89%8D%E7%99%BC%E7%94%9F%E7%9A%84%E7%82%BA%E4%BB%80%E9%BA%BC">3-1 quiz</a>、<a href="../small-project/s1-08-wc-cat/quiz.html#3-2-%E5%A6%82%E6%9E%9C%E6%8A%8A-while-%E8%BF%B4%E5%9C%88%E5%BE%8C%E9%9D%A2%E7%9A%84-if-ferrorfp----%E6%95%B4%E6%AE%B5%E5%88%AA%E6%8E%89countch-adir-a-%E6%9C%83%E5%8D%B0%E5%87%BA%E4%BB%80%E9%BA%BC%E7%B5%90%E6%9D%9F%E7%8B%80%E6%85%8B%E6%98%AF%E5%A4%9A%E5%B0%91%E7%82%BA%E4%BB%80%E9%BA%BC%E9%80%99%E6%A8%A3%E6%98%AF%E9%8C%AF%E7%9A%84">3-2 quiz</a></p>
+</blockquote>
+<p>下面的 <code>countch.c</code> 數一個檔案裡某個字元有幾個。<code>mkdir adir &amp;&amp; ./countch adir a</code> 印出「<code>adir: Is a directory</code>」、結束狀態 1。(1) 錯誤是在 <code>fopen</code> 那一步還是之後才發生的？為什麼？(2) 如果把 <code>while</code> 迴圈後面的 <code>if (ferror(fp)) { ... }</code> 整段刪掉，<code>./countch adir a</code> 會印出什麼、結束狀態是多少？為什麼這樣是錯的？</p>
+<pre><code class="language-c"><span class="cm">/* countch.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cm">/* 用法：./countch 檔名 字元 —— 數這個檔案裡有幾個該字元 */</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">argc</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="sc">&#39;\0&#39;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="sc">&#39;\0&#39;</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;用法：%s 檔名 單一字元</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="s">&quot;r&quot;</span><span class="p">);</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fp</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nb">NULL</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">perror</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">target</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="p">)</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">];</span>
+<span class="w">    </span><span class="kt">long</span><span class="w"> </span><span class="n">hits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">c</span><span class="p">;</span>
+<span class="w">    </span><span class="k">while</span><span class="w"> </span><span class="p">((</span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">getc</span><span class="p">(</span><span class="n">fp</span><span class="p">))</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">EOF</span><span class="p">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">c</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">target</span><span class="p">)</span>
+<span class="w">            </span><span class="n">hits</span><span class="o">++</span><span class="p">;</span>
+
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ferror</span><span class="p">(</span><span class="n">fp</span><span class="p">))</span><span class="w"> </span><span class="p">{</span><span class="w">                 </span><span class="cm">/* 迴圈停下來，是讀完了還是出錯？ */</span>
+<span class="w">        </span><span class="n">perror</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
+<span class="w">        </span><span class="n">fclose</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">fclose</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
+
+<span class="w">    </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%ld %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">hits</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>編譯：<code>gcc -Wall countch.c -o countch</code></p>
+<h4 id="wc-3-1-錯誤是在-fopen-那一步還是之後才發生的為什麼">wc 3-1. 錯誤是在 <code>fopen</code> 那一步還是之後才發生的？為什麼？</h4>
+<blockquote>
+<p>題目：錯誤是在 <code>fopen</code> 那一步還是之後才發生的？為什麼？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="156"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="wc-3-2-如果把-while-迴圈後面的-if-ferrorfp----整段刪掉countch-adir-a-會印出什麼結束狀態是多少為什麼這樣是錯的">wc 3-2. 如果把 <code>while</code> 迴圈後面的 <code>if (ferror(fp)) { ... }</code> 整段刪掉，<code>./countch adir a</code> 會印出什麼、結束狀態是多少？為什麼這樣是錯的？</h4>
+<blockquote>
+<p>題目：如果把 <code>while</code> 迴圈後面的 <code>if (ferror(fp)) { ... }</code> 整段刪掉，<code>./countch adir a</code> 會印出什麼、結束狀態是多少？為什麼這樣是錯的？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="163"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="wc-4-情境stdoutstderr-與結束狀態">wc 4. 情境：<code>stdout</code>／<code>stderr</code> 與結束狀態</h3>
+<blockquote>
+<p>盒子 1｜過去的作答（第一次作答，含批改與參考答案）：<a href="../small-project/s1-08-wc-cat/quiz.html#4-2-gnu-wc-onetxt-nofiletxt-nonltxt-%E5%8D%B0%E4%BA%86%E5%85%A9%E5%80%8B%E6%AA%94%E6%A1%88%E7%9A%84%E7%B5%90%E6%9E%9C%E5%92%8C%E4%B8%80%E8%A1%8C%E9%8C%AF%E8%AA%A4%E7%B5%90%E6%9D%9F%E7%8B%80%E6%85%8B%E5%8D%BB%E6%98%AF-1%E7%82%BA%E4%BB%80%E9%BA%BC%E9%80%99%E9%A1%9E%E5%B7%A5%E5%85%B7%E9%81%87%E5%88%B0%E5%A3%9E%E6%AA%94%E6%A1%88%E4%B8%8D%E9%A6%AC%E4%B8%8A%E5%81%9C%E4%BD%86%E6%9C%80%E5%BE%8C%E8%A6%81%E5%9B%9E%E5%82%B3-1">4-2 quiz</a></p>
+</blockquote>
+<p>情境題：用第 3 題的 <code>countch</code>（<code>./countch 檔名 字元</code> 把「次數 檔名」用 <code>printf</code> 印到 <code>stdout</code>、回傳 0；開檔失敗時用 <code>perror(檔名)</code> 印到 <code>stderr</code>、回傳 1；完整原始碼在本檔 wc 3），<code>printf 'banana\n' &gt; fruit.txt</code> 之後執行 <code>./countch fruit.txt a &gt; result.txt; ./countch nofile.txt a &gt;&gt; result.txt; echo &quot;exit=$?&quot;</code>。(1) 終端機上會看到哪幾行？<code>result.txt</code> 裡有什麼？為什麼？(2) 用 <code>printf 'hello world\n' &gt; one.txt; printf 'no newline at end' &gt; nonl.txt</code> 建兩個檔案（<code>nofile.txt</code> 不存在），GNU <code>wc one.txt nofile.txt nonl.txt</code> 印了兩個檔案的結果、一行錯誤和 <code>total</code>，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？</p>
+<blockquote>
+<p>4-1 下次 11-13，今天不考。</p>
+</blockquote>
+<h4 id="wc-4-2-gnu-wc-onetxt-nofiletxt-nonltxt-印了兩個檔案的結果和一行錯誤結束狀態卻是-1為什麼這類工具遇到壞檔案不馬上停但最後要回傳-1">wc 4-2. GNU <code>wc one.txt nofile.txt nonl.txt</code> 印了兩個檔案的結果和一行錯誤，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？</h4>
+<blockquote>
+<p>題目：GNU <code>wc one.txt nofile.txt nonl.txt</code> 印了兩個檔案的結果和一行錯誤，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="180"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="wc-6-strace-輸出怎麼讀2026-11-04-追加課後討論第-1-章">wc 6. <code>strace</code> 輸出怎麼讀（2026-11-04 追加，課後討論第 1 章）</h3>
+<blockquote>
+<p>盒子 1｜過去的作答（第一次作答，含批改與參考答案）：<a href="../small-project/s1-08-wc-cat/quiz.html#6-1-%E7%AC%AC-4-%E8%A1%8C%E5%92%8C%E7%AC%AC-36-%E8%A1%8C%E5%90%84%E4%BB%A3%E8%A1%A8%E4%BB%80%E9%BA%BC%E7%B5%90%E6%9E%9C%E7%82%BA%E4%BB%80%E9%BA%BC%E7%AC%AC-36-%E8%A1%8C%E4%B8%8D%E7%AE%97%E9%8C%AF%E8%AA%A4">6-1 quiz</a>、<a href="../small-project/s1-08-wc-cat/quiz.html#6-2-%E7%AC%AC-35-%E8%A1%8C%E7%9A%84-4096-%E5%92%8C-15-%E5%90%84%E6%98%AF%E4%BB%80%E9%BA%BC%E7%82%BA%E4%BB%80%E9%BA%BC%E5%85%A9%E5%80%8B%E6%95%B8%E5%AD%97%E4%B8%8D%E4%B8%80%E6%A8%A3%E5%BC%95%E8%99%9F%E8%A3%A1%E7%9A%84%E5%AD%97%E4%B8%B2%E6%98%AF%E5%82%B3%E9%80%B2%E5%8E%BB%E7%9A%84%E9%82%84%E6%98%AF%E8%AE%80%E5%87%BA%E4%BE%86%E7%9A%84">6-2 quiz</a>、<a href="../small-project/s1-08-wc-cat/quiz.html#6-3-%E7%AC%AC-33-%E8%A1%8C%E7%9A%84-at_fdcwd-%E6%98%AF%E4%BB%80%E9%BA%BC%E6%84%8F%E6%80%9D%E5%9B%9E%E5%82%B3%E7%9A%84-3-%E6%98%AF%E4%BB%80%E9%BA%BC%E7%82%BA%E4%BB%80%E9%BA%BC%E5%89%9B%E5%A5%BD%E6%98%AF-3">6-3 quiz</a>、<a href="../small-project/s1-08-wc-cat/quiz.html#6-4-%E7%AC%AC-40-%E8%A1%8C%E7%9A%84%E5%9B%9E%E5%82%B3%E5%80%BC%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-%E7%AC%AC-41-%E8%A1%8C%E6%98%AF%E4%B8%8D%E6%98%AF%E7%B3%BB%E7%B5%B1%E5%91%BC%E5%8F%AB">6-4 quiz</a></p>
+</blockquote>
+<p>用第 3 題的 <code>countch.c</code> 跑 <code>strace -o tr.txt ./countch fruit.txt n</code>（<code>fruit.txt</code> 用 <code>printf 'banana\nbandana\n' &gt; fruit.txt</code> 建、<code>gcc -Wall countch.c -o countch</code> 編），<code>cat -n tr.txt</code> 裡有下面幾行（行號是 <code>cat -n</code> 加的）：</p>
+<pre><code class="language-text">     4	access(&quot;/etc/ld.so.preload&quot;, R_OK)      = -1 ENOENT (No such file or directory)
+    33	openat(AT_FDCWD, &quot;fruit.txt&quot;, O_RDONLY) = 3
+    35	read(3, &quot;banana\nbandana\n&quot;, 4096)      = 15
+    36	read(3, &quot;&quot;, 4096)                       = 0
+    40	exit_group(0)                           = ?
+    41	+++ exited with 0 +++
+</code></pre>
+<p>（<code>countch.c</code> 的完整原始碼見本檔 wc 3。）</p>
+<h4 id="wc-6-1-第-4-行和第-36-行各代表什麼結果為什麼第-36-行不算錯誤">wc 6-1. 第 4 行和第 36 行各代表什麼結果？為什麼第 36 行不算錯誤？</h4>
+<blockquote>
+<p>題目：第 4 行和第 36 行各代表什麼結果？為什麼第 36 行不算錯誤？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="206"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="wc-6-2-第-35-行的-4096-和-15-各是什麼為什麼兩個數字不一樣引號裡的字串是傳進去的還是讀出來的">wc 6-2. 第 35 行的 <code>4096</code> 和 <code>15</code> 各是什麼？為什麼兩個數字不一樣？引號裡的字串是傳進去的，還是讀出來的？</h4>
+<blockquote>
+<p>題目：第 35 行的 <code>4096</code> 和 <code>15</code> 各是什麼？為什麼兩個數字不一樣？引號裡的字串是傳進去的，還是讀出來的？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="213"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="wc-6-3-第-33-行的-at_fdcwd-是什麼意思回傳的-3-是什麼為什麼剛好是-3">wc 6-3. 第 33 行的 <code>AT_FDCWD</code> 是什麼意思？回傳的 <code>3</code> 是什麼、為什麼剛好是 3？</h4>
+<blockquote>
+<p>題目：第 33 行的 <code>AT_FDCWD</code> 是什麼意思？回傳的 <code>3</code> 是什麼、為什麼剛好是 3？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="220"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h4 id="wc-6-4-第-40-行的回傳值為什麼是-第-41-行是不是系統呼叫">wc 6-4. 第 40 行的回傳值為什麼是 <code>?</code>？第 41 行是不是系統呼叫？</h4>
+<blockquote>
+<p>題目：第 40 行的回傳值為什麼是 <code>?</code>？第 41 行是不是系統呼叫？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="227"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h3 id="wc-7-情境fopen-用-w-寫檔的系統呼叫2026-11-04-追加課後討論第-1-章">wc 7. 情境：<code>fopen</code> 用 <code>&quot;w&quot;</code> 寫檔的系統呼叫（2026-11-04 追加，課後討論第 1 章）</h3>
+<blockquote>
+<p>盒子 1｜過去的作答（第一次作答，含批改與參考答案）：<a href="../small-project/s1-08-wc-cat/quiz.html#7-3-%E7%AC%AC%E4%BA%8C%E6%AC%A1%E5%BE%9E-openat-%E5%A4%B1%E6%95%97%E5%88%B0%E7%AC%AC-37-%E8%A1%8C%E7%9A%84-write%E4%B8%AD%E9%96%93%E7%99%BC%E7%94%9F%E4%BA%86%E4%BB%80%E9%BA%BC%E8%AA%B0%E6%8A%8A%E9%8C%AF%E8%AA%A4%E7%A2%BC%E4%BA%A4%E7%B5%A6%E8%AA%B0%E8%AA%B0%E5%8D%B0%E5%87%BA%E8%A8%8A%E6%81%AF%E7%82%BA%E4%BB%80%E9%BA%BC%E5%AF%AB%E5%88%B0-fd-2%E7%82%BA%E4%BB%80%E9%BA%BC%E7%A8%8B%E5%BC%8F%E4%B8%8D%E5%BF%85%E8%87%AA%E5%B7%B1%E5%AF%AB-permission-denied-%E9%80%99%E6%AE%B5%E5%AD%97">7-3 quiz</a></p>
+</blockquote>
+<p>情境題：下面的 <code>savemsg.c</code> 用 <code>fopen(…, &quot;w&quot;)</code> 把一行訊息寫進檔案（檔案：<a href="../../review/examples/savemsg/savemsg.c"><code>savemsg.c</code></a>，編譯：<code>gcc -Wall savemsg.c -o savemsg</code>）。執行前 <code>note.txt</code> 不存在，<code>strace -o tr.txt ./savemsg note.txt hello</code> 裡跟這個檔案有關的是：</p>
+<pre><code class="language-c"><span class="cm">/* savemsg.c：把第二個參數寫進第一個參數指定的檔案（檔案不存在就建立、存在就清空） */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">argc</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;用法：%s 檔名 訊息</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="s">&quot;w&quot;</span><span class="p">);</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fp</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nb">NULL</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">perror</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">fprintf</span><span class="p">(</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;%s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]);</span>
+<span class="w">    </span><span class="n">fclose</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">    33	openat(AT_FDCWD, &quot;note.txt&quot;, O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+    34	fstat(3, {st_mode=S_IFREG|0664, st_size=0, ...}) = 0
+    35	write(3, &quot;hello\n&quot;, 6)                  = 6
+    36	close(3)                                = 0
+</code></pre>
+<p>一般使用者換成執行 <code>strace -o tr.txt ./savemsg /etc/passwd hi 2&gt;err.txt</code>（錯誤訊息導到 <code>err.txt</code>），<code>tr.txt</code> 第 33 行以後是：</p>
+<pre><code class="language-text">    33	openat(AT_FDCWD, &quot;/etc/passwd&quot;, O_WRONLY|O_CREAT|O_TRUNC, 0666) = -1 EACCES (Permission denied)
+    34	dup(2)                                  = 3
+    35	fcntl(3, F_GETFL)                       = 0x8001 (flags O_WRONLY|O_LARGEFILE)
+    36	close(3)                                = 0
+    37	write(2, &quot;/etc/passwd: Permission denied\n&quot;, 31) = 31
+</code></pre>
+<p>（第 34～36 行是 <code>perror</code> 先檢查 fd 2 的開檔模式，見<a href="../c/%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#6-perror-%E7%82%BA%E4%BB%80%E9%BA%BC%E6%9C%89%E6%99%82%E5%AF%AB%E5%88%B0-fd-3dup2-%E8%88%87-fd-2-%E7%9A%84%E9%96%8B%E6%AA%94%E6%A8%A1%E5%BC%8F">第十節第 6 章</a>，這題不考。）</p>
+<blockquote>
+<p>7-1、7-2 下次 11-13，今天不考。</p>
+</blockquote>
+<h4 id="wc-7-3-第二次從-openat-失敗到第-37-行的-write中間發生了什麼誰把錯誤碼交給誰誰印出訊息為什麼寫到-fd-2為什麼程式不必自己寫-permission-denied-這段字">wc 7-3. 第二次從 <code>openat</code> 失敗到第 37 行的 <code>write</code>，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 <code>&quot;Permission denied&quot;</code> 這段字？</h4>
+<blockquote>
+<p>題目：第二次從 <code>openat</code> 失敗到第 37 行的 <code>write</code>，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 <code>&quot;Permission denied&quot;</code> 這段字？</p>
+</blockquote>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="284"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
 <hr />
 <h2 id="函式庫靜態與動態函式庫-ar與a-fpic與so執行時怎麼找到so">函式庫：<a href="../c/%E9%9D%9C%E6%85%8B%E8%88%87%E5%8B%95%E6%85%8B%E5%87%BD%E5%BC%8F%E5%BA%AB-ar%E8%88%87.a%E3%80%81-fPIC%E8%88%87.so%E3%80%81%E5%9F%B7%E8%A1%8C%E6%99%82%E6%80%8E%E9%BA%BC%E6%89%BE%E5%88%B0.so.html">靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so</a></h2>
 <h3 id="函式庫-6-gotdrip-的距離got-那一格與變數本身10-25-追問新增">函式庫 6. GOT：<code>D(%rip)</code> 的距離、GOT 那一格與變數本身（10-25 追問新增）</h3>
@@ -83,23 +337,23 @@
 <p>（檔案：<a href="../../small-project/s1-07-libraries/examples/pic/tally.c"><code>tally.c</code></a>）</p>
 <h4 id="函式庫-6-1-111a-那一行的-0x2eaf-是從哪裡到哪裡的距離用這段的數字算出右邊註解的-3fd0">函式庫 6-1. <code>111a</code> 那一行的 <code>0x2eaf</code> 是從哪裡到哪裡的距離？用這段的數字算出右邊註解的 <code>3fd0</code>。</h4>
 <details class="answer-fold" open><summary>作答</summary>
-<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="55"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="325"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
 </details>
 <h4 id="函式庫-6-2-112b-那一行的-d-是-0x2e9e跟-0x2eaf-不一樣為什麼算出來還是-3fd0">函式庫 6-2. <code>112b</code> 那一行的 <code>D</code> 是 <code>0x2e9e</code>，跟 <code>0x2eaf</code> 不一樣，為什麼算出來還是 <code>3fd0</code>？</h4>
 <details class="answer-fold" open><summary>作答</summary>
-<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="60"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="330"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
 </details>
 <h4 id="函式庫-6-3-註解-total-0x48-是說-total-放在-0x3fd0-嗎0x3fd0-是什麼total-本身在哪">函式庫 6-3. 註解 <code>&lt;total-0x48&gt;</code> 是說 <code>total</code> 放在 <code>0x3fd0</code> 嗎？<code>0x3fd0</code> 是什麼、<code>total</code> 本身在哪？</h4>
 <details class="answer-fold" open><summary>作答</summary>
-<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="65"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="335"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
 </details>
 <h4 id="函式庫-6-4-執行完-111a-那一行rax-裡裝的是什麼1121-讀到的又是什麼">函式庫 6-4. 執行完 <code>111a</code> 那一行，<code>%rax</code> 裡裝的是什麼？<code>1121</code> 讀到的又是什麼？</h4>
 <details class="answer-fold" open><summary>作答</summary>
-<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="70"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="340"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
 </details>
 <h4 id="函式庫-6-5-為什麼用-objdump--s--j-got-libtallyso-看0x3fd0-那格在檔案裡是-0">函式庫 6-5. 為什麼用 <code>objdump -s -j .got libtally.so</code> 看，<code>0x3fd0</code> 那格在檔案裡是 0？</h4>
 <details class="answer-fold" open><summary>作答</summary>
-<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="75"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="345"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
 </details>
 <hr />
 <h2 id="elfelf是什麼-可執行與可連結格式的兩種視角">ELF：<a href="../c/ELF%E6%98%AF%E4%BB%80%E9%BA%BC-%E5%8F%AF%E5%9F%B7%E8%A1%8C%E8%88%87%E5%8F%AF%E9%80%A3%E7%B5%90%E6%A0%BC%E5%BC%8F%E7%9A%84%E5%85%A9%E7%A8%AE%E8%A6%96%E8%A7%92.html">ELF是什麼-可執行與可連結格式的兩種視角</a></h2>
@@ -111,7 +365,7 @@
 <p>題目：ELF 三個字母各代表什麼？為什麼說「Executable」和「Linkable」對應兩種不同的讀者？</p>
 </blockquote>
 <details class="answer-fold" open><summary>作答</summary>
-<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="88"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+<div class="answer-box" data-file="review/2026-11-11-函式庫-ELF.md" data-line="358"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
 </details>
 <hr />
 
