@@ -2142,6 +2142,25 @@ exit=1
 
    編譯：`gcc -Wall countch.c -o countch`
 
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **3-1**【[第四節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#實驗四種開檔結果)〈實驗：四種開檔結果〉、[第四節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#eof-有兩種意思讀完了或出錯了)〈`EOF` 有兩種意思：讀完了，或出錯了〉】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 錯誤發生在 `fopen` **之後**：`fopen` 成功（kernel 允許用唯讀打開目錄，`openat(…, O_RDONLY) = 3`）。
+   > 2. 是迴圈裡**第一次 `getc`** 底下的 `read` 系統呼叫失敗（`EISDIR`），`getc` 回傳 `EOF`、迴圈停下；`ferror(fp)` 只是事後檢查這個 `FILE` 的錯誤記號，把它認出來、回報。
+   >
+   > **詳細說明**：本機 `strace -e trace=openat,read ./countch adir a`：`openat(AT_FDCWD, "adir", O_RDONLY) = 3`、`read(3, …, 4096) = -1 EISDIR (Is a directory)`，接著 `perror` 印出 `adir: Is a directory`、`exited with 1`。所以 `fopen` 回傳的不是 `NULL`；`errno` 是 `read` 失敗時設成 21 的。
+   >
+   > **3-2**【[第四節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#eof-有兩種意思讀完了或出錯了)〈`EOF` 有兩種意思：讀完了，或出錯了〉、[第五節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#結束狀態return-的值)〈結束狀態：`return` 的值〉】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 印出 `0 adir`，結束狀態 0。
+   > 2. 錯在：讀取錯誤被當成「正常讀完」——`getc` 出錯和讀到檔尾都回傳 `EOF`，不檢查 `ferror` 就分不出來；結果看起來像「這個檔案裡沒有 `a`」，結束狀態 0 又告訴呼叫者（shell 的 `&&`、腳本）成功了，錯誤被靜靜吞掉。
+   >
+   > **詳細說明**：本機實測刪掉 `if (ferror(fp)) { … }` 那段後：`./noferr adir a` 印 `0 adir`、`exit=0`，什麼錯誤訊息都沒有。對照空檔案或沒有 `a` 的檔案，輸出一模一樣，使用者和腳本都分不出來。
 4. 情境題：用第 3 題的 `countch`（`./countch 檔名 字元` 把「次數 檔名」用 `printf` 印到 `stdout`、回傳 0；開檔失敗時用 `perror(檔名)` 印到 `stderr`、回傳 1；完整原始碼在第 3 題），`printf 'banana\n' > fruit.txt` 之後執行 `./countch fruit.txt a > result.txt; ./countch nofile.txt a >> result.txt; echo "exit=$?"`。(1) 終端機上會看到哪幾行？`result.txt` 裡有什麼？為什麼？(2) 用 `printf 'hello world\n' > one.txt; printf 'no newline at end' > nonl.txt` 建兩個檔案（`nofile.txt` 不存在），GNU `wc one.txt nofile.txt nonl.txt` 印了兩個檔案的結果、一行錯誤和 `total`，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？
 
 5. 情境題：資料夾裡有 `a.txt`、`b.txt` 兩個檔案，用下面的 `args.c`。(1) `./args '*.txt' *.txt` 的 `argc` 是多少？`argv[1]`～`argv[argc]` 各是什麼？為什麼 `'*.txt'` 和 `*.txt` 的結果不一樣？(2) 誰把 `*.txt` 換成檔名、在什麼時候？程式有沒有辦法知道使用者原本打的是 `*.txt`？為什麼？(3) 換到一個**沒有任何 `.txt`** 的資料夾執行 `../args *.txt`，在 bash 和 zsh 下各會怎樣？

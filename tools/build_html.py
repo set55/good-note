@@ -444,7 +444,14 @@ Menlo,Consolas,"Noto Sans Mono CJK TC",monospace}
 .answer-bar .status{font-size:13px;color:var(--muted)}.answer-bar .status.err{color:#cf222e}
 .answer-box.dirty .status{color:var(--accent)}
 .practice{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 6px}
-.practice a{border:1px solid var(--line);border-radius:6px;padding:6px 12px}.practice a.reading{border-color:var(--link);font-weight:600}
+.practice a{border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+.todo{border:2px solid var(--link);border-radius:8px;padding:10px 18px 4px;margin:0 0 14px}
+.todo.stale{border-color:#cf222e}
+.todo-head{display:flex;align-items:center;gap:12px;font-weight:700;font-size:1.1em}
+.todo-head a{margin-left:auto;font-size:.8em;font-weight:400}
+.todo-stale{color:#cf222e;font-size:.85em}
+.todo h2{font-size:1.05em;margin:.6em 0 .3em;border:0}.todo h3{font-size:.95em;margin:.8em 0 .2em}
+.todo ul{margin:.2em 0 .6em}
 .course{display:inline-block;margin-top:3px;font-size:.82em;color:var(--muted)}
 @media (max-width:900px){.layout{display:block}nav.side{position:fixed;z-index:10;left:0;top:0;
 transform:translateX(-100%);transition:transform .2s;box-shadow:2px 0 12px rgba(0,0,0,.25)}
@@ -678,26 +685,30 @@ def add_course_tags(list_html, courses):
     return re.sub(r'<td><a href="([^"]+\.html)"[^>]*>.*?</a>', tag, list_html)
 
 
-PROGRESS = ROOT / "learning" / "學習進度.md"
-MD_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+\.md)(#[^)\s]*)?\)")
 
 
-def reading_link():
-    """首頁的「繼續閱讀」按鈕（2026-11-03 使用者指定）：讀學習進度「目前位置」表的「閱讀進度」那一列，
-    取第一個連到 .md 的連結（筆記，或作業 README.md／quiz.md：2026-11-05 起指向最後的課程行為），
-    換成 html/ 底下的 .html（錨點不變）。那一列沒有連結就不放按鈕。"""
-    if not PROGRESS.is_file():
+TODO = ROOT / "learning" / "今日待辦.md"
+
+
+def todo_block(converted, md):
+    """首頁最上面的「今日待辦」區（2026-11-10 使用者指定，取代原本的「📖 繼續閱讀」按鈕）：
+    畫出 learning/今日待辦.md 從「## 今天」那一行到檔尾的內容。標題裡的日期跟瀏覽器的今天不同時，
+    由 JS 標「⚠️ 還沒更新」（在瀏覽器比，隔天沒重建也看得出來）。"""
+    if not TODO.is_file():
         return ""
-    row = next((l for l in PROGRESS.read_text(encoding="utf-8").split("\n") if l.startswith("| 閱讀進度 |")), "")
-    m = MD_LINK.search(row)
-    if not m:
+    lines = TODO.read_text(encoding="utf-8").split("\n")
+    start = next((i for i, l in enumerate(lines) if l.startswith("## 今天")), None)
+    if start is None:
         return ""
-    text, target, frag = m.group(1), m.group(2), m.group(3) or ""
-    rel = (PROGRESS.parent / unquote(target)).resolve().relative_to(ROOT).with_suffix(".html")
-    date = re.search(r"\d{4}-\d{2}-\d{2}", row)
-    label = re.sub(r"[`*]", "", text) + (f"（{date.group(0)[5:]}）" if date else "")
-    return (f'<a class="reading" href="{quote(rel.as_posix())}{html.escape(frag)}">'
-            f'📖 繼續閱讀：{html.escape(label)}</a>')
+    m = re.search(r"\d{4}-\d{2}-\d{2}", lines[start])
+    date = m.group(0) if m else ""
+    body, _ = render_readme_part("\n".join(lines[start:]), TODO.relative_to(ROOT), "todo", converted, md)
+    return (f'<section class="todo" data-date="{date}">'
+            f'<div class="todo-head">📝 今日待辦<span class="todo-stale" hidden>⚠️ 這份待辦是 {date[5:]} 的，還沒更新到今天</span>'
+            f'<a href="learning/{quote("今日待辦")}.html">原檔</a></div>{body}</section>'
+            "<script>(function(){var s=document.querySelector('.todo');if(!s)return;"
+            "var d=new Date(),t=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);"
+            "if(s.dataset.date!==t){s.classList.add('stale');s.querySelector('.todo-stale').hidden=false;}})();</script>")
 
 
 def build_index(domains, converted, md, courses):
@@ -724,14 +735,14 @@ def build_index(domains, converted, md, courses):
     side = ('<div class="crumbs">🏠 首頁</div><div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>'
             "<ul>" + "".join(side_items) + "</ul>")
     reviews = sorted((ROOT / "review").glob("20*.md"))
-    practice = ('<div class="practice">' + reading_link() +
+    practice = ('<div class="practice">' +
                 '<a href="learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html">📚 課程目錄</a>'
                 '<a href="small-project/README.html">✍️ 課程練習區（small-project）</a>'
                 '<a href="review/README.html">🔁 間隔複習（review）</a>'
                 '<a href="CLAUDE.html">📜 上課與筆記規則（CLAUDE.md）</a>'
                 + (f'<a href="review/{quote(reviews[-1].stem)}.html">📅 最新複習：{html.escape(reviews[-1].stem)}</a>'
                    if reviews else "") + "</div>")
-    body = ('<h1>筆記總索引</h1>' + practice +
+    body = ('<h1>筆記總索引</h1>' + todo_block(converted, md) + practice +
             f'<input class="search" id="q" placeholder="搜尋筆記、主題、關鍵字（共 {total} 篇，空白分隔多個詞）" autofocus>'
             '<p class="empty" id="empty" hidden>沒有符合的筆記。</p>'
             + '<div class="index">' + "\n".join(blocks) + "</div>"

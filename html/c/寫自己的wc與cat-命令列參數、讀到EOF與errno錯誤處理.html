@@ -2593,6 +2593,23 @@ exit=1
 <span class="p">}</span>
 </code></pre>
 <p>編譯：<code>gcc -Wall countch.c -o countch</code></p>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>3-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E5%9B%9B%E7%A8%AE%E9%96%8B%E6%AA%94%E7%B5%90%E6%9E%9C">第四節</a>〈實驗：四種開檔結果〉、<a href="#eof-%E6%9C%89%E5%85%A9%E7%A8%AE%E6%84%8F%E6%80%9D%E8%AE%80%E5%AE%8C%E4%BA%86%E6%88%96%E5%87%BA%E9%8C%AF%E4%BA%86">第四節</a>〈<code>EOF</code> 有兩種意思：讀完了，或出錯了〉】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>錯誤發生在 <code>fopen</code> <strong>之後</strong>：<code>fopen</code> 成功（kernel 允許用唯讀打開目錄，<code>openat(…, O_RDONLY) = 3</code>）。</li>
+<li>是迴圈裡<strong>第一次 <code>getc</code></strong> 底下的 <code>read</code> 系統呼叫失敗（<code>EISDIR</code>），<code>getc</code> 回傳 <code>EOF</code>、迴圈停下；<code>ferror(fp)</code> 只是事後檢查這個 <code>FILE</code> 的錯誤記號，把它認出來、回報。</li>
+</ol>
+<p><strong>詳細說明</strong>：本機 <code>strace -e trace=openat,read ./countch adir a</code>：<code>openat(AT_FDCWD, &quot;adir&quot;, O_RDONLY) = 3</code>、<code>read(3, …, 4096) = -1 EISDIR (Is a directory)</code>，接著 <code>perror</code> 印出 <code>adir: Is a directory</code>、<code>exited with 1</code>。所以 <code>fopen</code> 回傳的不是 <code>NULL</code>；<code>errno</code> 是 <code>read</code> 失敗時設成 21 的。</p>
+<p><strong>3-2</strong>【<a href="#eof-%E6%9C%89%E5%85%A9%E7%A8%AE%E6%84%8F%E6%80%9D%E8%AE%80%E5%AE%8C%E4%BA%86%E6%88%96%E5%87%BA%E9%8C%AF%E4%BA%86">第四節</a>〈<code>EOF</code> 有兩種意思：讀完了，或出錯了〉、<a href="#%E7%B5%90%E6%9D%9F%E7%8B%80%E6%85%8Breturn-%E7%9A%84%E5%80%BC">第五節</a>〈結束狀態：<code>return</code> 的值〉】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>印出 <code>0 adir</code>，結束狀態 0。</li>
+<li>錯在：讀取錯誤被當成「正常讀完」——<code>getc</code> 出錯和讀到檔尾都回傳 <code>EOF</code>，不檢查 <code>ferror</code> 就分不出來；結果看起來像「這個檔案裡沒有 <code>a</code>」，結束狀態 0 又告訴呼叫者（shell 的 <code>&amp;&amp;</code>、腳本）成功了，錯誤被靜靜吞掉。</li>
+</ol>
+<p><strong>詳細說明</strong>：本機實測刪掉 <code>if (ferror(fp)) { … }</code> 那段後：<code>./noferr adir a</code> 印 <code>0 adir</code>、<code>exit=0</code>，什麼錯誤訊息都沒有。對照空檔案或沒有 <code>a</code> 的檔案，輸出一模一樣，使用者和腳本都分不出來。</p>
+</details>
 </li>
 <li>
 <p>情境題：用第 3 題的 <code>countch</code>（<code>./countch 檔名 字元</code> 把「次數 檔名」用 <code>printf</code> 印到 <code>stdout</code>、回傳 0；開檔失敗時用 <code>perror(檔名)</code> 印到 <code>stderr</code>、回傳 1；完整原始碼在第 3 題），<code>printf 'banana\n' &gt; fruit.txt</code> 之後執行 <code>./countch fruit.txt a &gt; result.txt; ./countch nofile.txt a &gt;&gt; result.txt; echo &quot;exit=$?&quot;</code>。(1) 終端機上會看到哪幾行？<code>result.txt</code> 裡有什麼？為什麼？(2) 用 <code>printf 'hello world\n' &gt; one.txt; printf 'no newline at end' &gt; nonl.txt</code> 建兩個檔案（<code>nofile.txt</code> 不存在），GNU <code>wc one.txt nofile.txt nonl.txt</code> 印了兩個檔案的結果、一行錯誤和 <code>total</code>，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？</p>
