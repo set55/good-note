@@ -25,6 +25,7 @@
 - [六、術語表](#六術語表)
 - [七、社群觀察](#七社群觀察)
 - [八、讀完要能回答的問題](#八讀完要能回答的問題)
+- [九、課後討論](#九課後討論)
 
 ---
 
@@ -149,6 +150,8 @@ exit=0
 - 順序就是第三節第 6 段講的：直譯器、`#!` 行的參數、腳本路徑，最後才是使用者打的 `x`、`y`。
 - 原本的 `argv[0]`（`./opt.sh`）沒有留在第 0 格，換成直譯器名；腳本路徑是 kernel 另外放進去的。
 
+> 課後討論：[第九節第 1 章〈`./opt.sh x y` 的 argv 是怎麼來的：`pathname` 和 `argv[0]` 是兩回事〉](#1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事)
+
 **② 一層包一層：5 層可以**
 
 ```sh
@@ -267,3 +270,236 @@ head -c 4 /usr/lib/python3.12/__pycache__/os.cpython-312.pyc | od -An -tx1   # .
 1. `execve()` 執行一個 `#!` 腳本時，kernel 為什麼要讀檔案開頭的一段到 `buf`？`binfmt_script` 認出 `#!` 之後做了哪三件事（改寫什麼、換掉什麼、然後呢）？
 2. 用第四節 ① 的輸出說明：`#!./show_args -a -b -c` 的腳本執行時，直譯器收到的 `argv` 為什麼是那個順序？`-a -b -c` 為什麼是一格？
 3. `binfmt_misc` 跟 `binfmt_script` 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？
+
+## 九、課後討論
+
+追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。
+
+- [第 1 章](#1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事)：`./opt.sh x y` 的 argv 是怎麼來的：`pathname` 和 `argv[0]` 是兩回事
+
+### 1. `./opt.sh x y` 的 argv 是怎麼來的：`pathname` 和 `argv[0]` 是兩回事
+
+> - 2026-11-10 提問：「我看不懂 how program get run 那個筆記裏 ./opt.sh那個例子爲什麼打印出來是這樣?」
+> - 2026-11-10 提問：「我不理解對照2, FAKE 爲什麼會沒出現?執行的時候不是execve(FAKE, [FAKE, ./opt.sh, x, y]...?」
+> - 2026-11-10 提問：「可能要先解釋exec -a 是什麼?」
+>
+> 正文出處：[第四節〈在本機實際看一次〉的 ①〈`#!` 行的選項不會被拆開：整串變成一格〉](#四在本機實際看一次)，以及[第三節第 6 段〈Script invocation〉](#三分段導讀)講的改寫順序。
+
+**結論：拆參數、排參數的是 kernel，不是 shell。shell 只呼叫一次 `execve(pathname, argv)`；kernel 讀到 `#!` 後，丟掉原本的 `argv[0]`，往前依序插入「`pathname`」「`#!` 行的參數（整串一格）」「直譯器名」，再改去執行直譯器。腳本路徑取自 `pathname`，不是原本的 `argv[0]`——兩者平常相同，所以看不出來。**
+
+以下實驗都用正文第四節的 `show_args.c`、`mkscripts.sh`（在 [`small-project/lwn-w01-how-programs-run/examples/shebang/`](../small-project/lwn-w01-how-programs-run/examples/shebang/) 裡，先照正文〈準備〉編出 `show_args`、跑 `sh mkscripts.sh`），在那個資料夾裡用 bash 執行。`opt.sh` 只有一行：
+
+```sh
+#!./show_args -a -b -c
+```
+
+#### 先認識工具：bash 的 `exec` 與 `exec -a`
+
+`exec` 是 bash 的內建命令（builtin），`help exec` 的文法：
+
+```text
+exec [-cl] [-a name] [command [argument ...]] [redirection ...]
+```
+
+- `command [argument ...]`：要執行的程式與參數，跟平常打命令一樣。
+- 選項（`help exec` 列出的**全部 3 個**）：
+  - `-a name`：把 `name` 當成新程式的第 0 個參數（`argv[0]`）。
+  - `-c`：用空的環境變數執行。
+  - `-l`：在 `argv[0]` 前面加一個 `-`（登入 shell 就是靠開頭的 `-` 認出自己是登入 shell）。
+- `[redirection ...]`：沒給 `command`、只給重導向時（例如 `exec > log.txt`），重導向直接套用在目前這個 shell 上。
+- 執行不了 `command` 時，非互動的 shell 會直接結束（除非設了 `shopt -s execfail`）。
+
+**① 不加 `exec`：shell 還在**
+
+```sh
+bash -c './show_args hi; echo "back in shell"'   # 平常的執行方式
+```
+
+```text
+argv[0] = "./show_args"
+argv[1] = "hi"
+back in shell
+```
+
+- shell 先分出一個子行程，由子行程去 `execve`；shell 本身還在，所以 `show_args` 結束後第 3 行的 `back in shell` 印得出來。（「分出子行程」就是 `fork`，第 ② 站才教，這裡知道有這一步就好。）
+
+**② 加 `exec`：shell 被換掉**
+
+```sh
+bash -c 'exec ./show_args hi; echo "back in shell"'   # 同一行，前面加 exec
+```
+
+```text
+argv[0] = "./show_args"
+argv[1] = "hi"
+```
+
+- 沒有 `back in shell`：`exec` 不分子行程，是 bash **自己**呼叫 `execve`，這個行程裡的程式從 bash 換成 `show_args`；`show_args` 結束，行程就結束了，沒有人去跑後面的 `echo`。這就是 `help exec` 寫的 "Replace the shell with the given command"。
+
+**③ 加 `-a FAKE`：自己決定 `argv[0]`**
+
+```sh
+bash -c 'exec -a FAKE ./show_args hi'   # 執行的還是 show_args，只換 argv[0]
+```
+
+```text
+argv[0] = "FAKE"
+argv[1] = "hi"
+```
+
+- 平常 shell 把你打的命令名自動放進 `argv[0]`，你改不了；`exec -a` 是 bash 讓你自己填 `argv[0]` 的方法。正文[第三節第 2 段](#三分段導讀)說過：kernel 不檢查 `argv[0]`，呼叫者愛填什麼就填什麼。
+
+**④ 外面加括號：只換掉子 shell**
+
+```sh
+bash -c '(exec -a FAKE ./show_args hi); echo "back in shell"'   # ( ) 開一個子 shell
+```
+
+```text
+argv[0] = "FAKE"
+argv[1] = "hi"
+back in shell
+```
+
+- `( … )` 開一個子 shell，被 `exec` 換掉的是子 shell，外面的 shell 還在，所以第 3 行印得出來。在互動終端機實驗時要這樣寫，不然你的 shell 被換掉，`show_args` 跑完終端機就關了。
+
+**⑤ 用 `strace` 看兩種寫法送出的 `execve`**
+
+```sh
+strace -f -e trace=execve bash -c './show_args hi; exec -a FAKE ./show_args hi'   # -f 連子行程一起追；只看 execve
+```
+
+```text
+[pid 16536] execve("./show_args", ["./show_args", "hi"], 0x5a208f162b20 /* 89 vars */) = 0
+execve("/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/show_args", ["FAKE", "hi"], 0x5a208f163cd0 /* 88 vars */) = 0
+```
+
+（只留下這兩行；`strace` 還會印出 bash 本身的 `execve`、`show_args` 的輸出和行程結束訊息。路徑是 Claude 跑實驗的暫存資料夾。）
+
+- 第 1 行是 ① 的寫法：開頭有 `[pid 16536]`，是分出來的子行程呼叫的；`pathname` 和 `argv[0]` 都是 `./show_args`。
+- 第 2 行是 `exec -a FAKE` 的寫法：沒有 `[pid …]`，是 bash 本身呼叫的。**第一個參數 `pathname` 仍是 `show_args` 的路徑，只有 `argv[0]` 變成 `FAKE`。**
+
+`execve(pathname, argv, envp)` 的前兩個參數**各管各的**：
+
+| 參數 | 是什麼 | kernel 怎麼用 |
+|---|---|---|
+| `pathname` | 要執行的**檔案** | 真的去打開它；不存在就回 `ENOENT` |
+| `argv` | 交給新程式的**一串字串** | 不檢查內容，原樣（或照 `#!` 改寫後）放上新程式的堆疊 |
+
+平常 shell 把兩者填成一樣的字（都是 `./opt.sh`），所以很容易誤以為是同一個東西；`exec -a` 讓它們不一樣（bash 這時把 `pathname` 填成完整路徑，是 bash 實作的細節，跟這裡的重點無關）。
+
+#### `./opt.sh x y` 的四個步驟
+
+**步驟一：shell 只呼叫一次 `execve`**
+
+```sh
+strace -f -e trace=execve bash -c './opt.sh x y'   # 看 bash 送出的 execve
+```
+
+```text
+execve("/usr/bin/bash", ["bash", "-c", "./opt.sh x y"], 0x7ffd32b257e8 /* 89 vars */) = 0
+execve("./opt.sh", ["./opt.sh", "x", "y"], 0x5ff0dd64fb00 /* 89 vars */) = 0
+```
+
+（只留下 `execve` 那兩行。）
+
+- 第 1 行是 `strace` 啟動 bash 本身，不用管。
+- 第 2 行：bash 用空白把 `./opt.sh x y` 切成三格，`argv` 是 `["./opt.sh", "x", "y"]`。`-a -b -c` 還沒出現，它寫在檔案**裡面**，bash 沒讀這個檔。
+- 這裡只有 `opt.sh` 一次 `execve`，沒有 `show_args` 的：換成 `show_args` 是 kernel 在**同一次** `execve` 裡面做的，不是另一次系統呼叫。
+
+**步驟二：kernel 讀檔案開頭，認出 `#!`**
+
+kernel 把 `opt.sh` 開頭讀進 `linux_binprm` 的 `buf`，看到 `#!./show_args -a -b -c`，由 `binfmt_script` 處理。它只切**第一個空白**：
+
+- 之前的 `./show_args` 是直譯器；
+- 之後的**整段** `"-a -b -c"` 是**一個**參數。
+
+**步驟三：改寫 `argv`**（倒著往前插，所以結果的順序是 直譯器 → `#!` 參數 → 腳本路徑 → 使用者的參數）
+
+1. 丟掉原本的 `argv[0]`（`"./opt.sh"`）→ `["x", "y"]`
+2. 往前插入**腳本路徑，取自 `pathname`** → `["./opt.sh", "x", "y"]`
+3. 往前插入 `#!` 行的參數 → `["-a -b -c", "./opt.sh", "x", "y"]`
+4. 往前插入直譯器名 → `["./show_args", "-a -b -c", "./opt.sh", "x", "y"]`
+
+**步驟四：換成直譯器，再問一輪**
+
+要執行的檔案換成 `./show_args`，重讀它的開頭、再問一輪格式處理器；這次是 ELF，正常載入。`show_args` 照順序印出收到的 `argv`，就是正文 ① 的輸出：
+
+```text
+argv[0] = "./show_args"
+argv[1] = "-a -b -c"
+argv[2] = "./opt.sh"
+argv[3] = "x"
+argv[4] = "y"
+```
+
+圖一：`./opt.sh x y` 從 shell 到 `show_args`（`argv` 的值對應上面步驟一的 `strace` 與步驟四的輸出）
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as bash
+    participant K as kernel（execve）
+    participant S as binfmt_script
+    participant E as binfmt_elf
+    participant P as show_args
+    B->>K: execve("./opt.sh",<br/>["./opt.sh","x","y"])
+    K->>K: 讀 opt.sh 開頭到 buf
+    K->>S: 認得嗎？（開頭是 #!）
+    S->>S: 切出直譯器 ./show_args<br/>與一個參數 "-a -b -c"
+    S->>S: 丟掉 argv[0]，往前插入<br/>pathname、"-a -b -c"、./show_args
+    S->>K: 改執行 ./show_args，再問一輪
+    K->>E: 認得嗎？（開頭是 ELF）
+    E->>P: 載入並開始執行
+    P->>P: 印出 ["./show_args","-a -b -c",<br/>"./opt.sh","x","y"]
+```
+
+這張圖要看的是：從 bash 的角度只有第 1 步一次 `execve`；第 2～8 步全在 kernel 裡，`argv` 是在第 5 步被改寫的。
+
+#### 對照 1：同一串交給 shell，就會拆成三格
+
+```sh
+./show_args -a -b -c ./opt.sh x y   # 把 kernel 組出來的那串，自己在 shell 打一次
+```
+
+```text
+argv[0] = "./show_args"
+argv[1] = "-a"
+argv[2] = "-b"
+argv[3] = "-c"
+argv[4] = "./opt.sh"
+argv[5] = "x"
+argv[6] = "y"
+```
+
+- 第 2～4 行：`-a`、`-b`、`-c` 各一格。差別只在**誰切字串**：shell 碰到空白就切；kernel 的 `#!` 只切第一個空白，後面整段一格。
+
+#### 對照 2：腳本路徑取自 `pathname`，不是原本的 `argv[0]`
+
+```sh
+bash -c '(exec -a FAKE ./opt.sh x y)'   # 把 argv[0] 故意填成 FAKE
+```
+
+```text
+argv[0] = "./show_args"
+argv[1] = "-a -b -c"
+argv[2] = "/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/opt.sh"
+argv[3] = "x"
+argv[4] = "y"
+```
+
+這時 bash 送出的 `execve` 是：
+
+```sh
+strace -f -e trace=execve bash -c '(exec -a FAKE ./opt.sh x y)'   # 看 exec -a 送出什麼
+```
+
+```text
+[pid 16350] execve("/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/opt.sh", ["FAKE", "x", "y"], 0x59aaabc11b10 /* 89 vars */) = 0
+```
+
+（只留下這一行。）
+
+- 常見的誤會是以為送出的是 `execve(FAKE, [FAKE, ./opt.sh, x, y])`。實際上：`pathname` 還是 `opt.sh` 的路徑（`FAKE` 不是檔案，填進去 kernel 會找不到）；`-a FAKE` 是**取代**第 0 格，不是多插一格，所以 `argv` 是 `["FAKE", "x", "y"]`。
+- 套上步驟三：第 1 步丟掉 `argv[0]`，`FAKE` 就在這裡消失；第 2 步插入的腳本路徑取自 `pathname`，所以第 3 行的 `argv[2]` 是完整路徑。
+- 這就是正文 ① 那句「腳本路徑是 kernel 另外放進去的」的證據：平常 `pathname` 與 `argv[0]` 一樣，看不出腳本路徑是從哪一個來的；把 `argv[0]` 換成 `FAKE`，結果 `FAKE` 沒出現，出現的是 `pathname`。

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LWN 導讀第 1 週：How programs get run —— kernel 怎麼決定一個檔案要怎麼執行？</title>
 <link rel="stylesheet" href="../assets/style.css">
+<script src="../../tools/vendor/mermaid.min.js"></script>
 <script src="../assets/app.js"></script>
 </head>
 <body>
@@ -23,6 +24,8 @@
 <li class="l2"><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
 <li class="l2"><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
 <li class="l2"><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+<li class="l2"><a href="#%E4%B9%9D%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96">九、課後討論</a></li>
+<li class="l3"><a href="#1-optsh-x-y-%E7%9A%84-argv-%E6%98%AF%E6%80%8E%E9%BA%BC%E4%BE%86%E7%9A%84pathname-%E5%92%8C-argv0-%E6%98%AF%E5%85%A9%E5%9B%9E%E4%BA%8B">1. ./opt.sh x y 的 argv 是怎麼來的：pathname 和 argv[0] 是兩回事</a></li>
 </ul>
 </nav>
 <main>
@@ -51,6 +54,7 @@
 <li><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
 <li><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
 <li><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+<li><a href="#%E4%B9%9D%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96">九、課後討論</a></li>
 </ul>
 <hr />
 <h2 id="一為什麼選這篇">一、為什麼選這篇</h2>
@@ -195,6 +199,9 @@ exit=0
 <li>順序就是第三節第 6 段講的：直譯器、<code>#!</code> 行的參數、腳本路徑，最後才是使用者打的 <code>x</code>、<code>y</code>。</li>
 <li>原本的 <code>argv[0]</code>（<code>./opt.sh</code>）沒有留在第 0 格，換成直譯器名；腳本路徑是 kernel 另外放進去的。</li>
 </ul>
+<blockquote>
+<p>課後討論：<a href="#1-optsh-x-y-%E7%9A%84-argv-%E6%98%AF%E6%80%8E%E9%BA%BC%E4%BE%86%E7%9A%84pathname-%E5%92%8C-argv0-%E6%98%AF%E5%85%A9%E5%9B%9E%E4%BA%8B">第九節第 1 章〈<code>./opt.sh x y</code> 的 argv 是怎麼來的：<code>pathname</code> 和 <code>argv[0]</code> 是兩回事〉</a></p>
+</blockquote>
 <p><strong>② 一層包一層：5 層可以</strong></p>
 <pre><code class="language-sh">cat<span class="w"> </span>s4<span class="p">;</span><span class="w"> </span>./s4<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span><span class="w">    </span><span class="c1"># s4 的直譯器是 s3，s3 的是 s2……s0 的是 show_args</span>
 </code></pre>
@@ -363,6 +370,199 @@ magic cb0d0d0a
 <li>用第四節 ① 的輸出說明：<code>#!./show_args -a -b -c</code> 的腳本執行時，直譯器收到的 <code>argv</code> 為什麼是那個順序？<code>-a -b -c</code> 為什麼是一格？</li>
 <li><code>binfmt_misc</code> 跟 <code>binfmt_script</code> 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？</li>
 </ol>
+<h2 id="九課後討論">九、課後討論</h2>
+<p>追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。</p>
+<ul>
+<li><a href="#1-optsh-x-y-%E7%9A%84-argv-%E6%98%AF%E6%80%8E%E9%BA%BC%E4%BE%86%E7%9A%84pathname-%E5%92%8C-argv0-%E6%98%AF%E5%85%A9%E5%9B%9E%E4%BA%8B">第 1 章</a>：<code>./opt.sh x y</code> 的 argv 是怎麼來的：<code>pathname</code> 和 <code>argv[0]</code> 是兩回事</li>
+</ul>
+<h3 id="1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事">1. <code>./opt.sh x y</code> 的 argv 是怎麼來的：<code>pathname</code> 和 <code>argv[0]</code> 是兩回事</h3>
+<blockquote>
+<ul>
+<li>2026-11-10 提問：「我看不懂 how program get run 那個筆記裏 ./opt.sh那個例子爲什麼打印出來是這樣?」</li>
+<li>2026-11-10 提問：「我不理解對照2, FAKE 爲什麼會沒出現?執行的時候不是execve(FAKE, [FAKE, ./opt.sh, x, y]...?」</li>
+<li>2026-11-10 提問：「可能要先解釋exec -a 是什麼?」</li>
+</ul>
+<p>正文出處：<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節〈在本機實際看一次〉的 ①〈<code>#!</code> 行的選項不會被拆開：整串變成一格〉</a>，以及<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 6 段〈Script invocation〉</a>講的改寫順序。</p>
+</blockquote>
+<p><strong>結論：拆參數、排參數的是 kernel，不是 shell。shell 只呼叫一次 <code>execve(pathname, argv)</code>；kernel 讀到 <code>#!</code> 後，丟掉原本的 <code>argv[0]</code>，往前依序插入「<code>pathname</code>」「<code>#!</code> 行的參數（整串一格）」「直譯器名」，再改去執行直譯器。腳本路徑取自 <code>pathname</code>，不是原本的 <code>argv[0]</code>——兩者平常相同，所以看不出來。</strong></p>
+<p>以下實驗都用正文第四節的 <code>show_args.c</code>、<code>mkscripts.sh</code>（在 <a href="../../small-project/lwn-w01-how-programs-run/examples/shebang/"><code>small-project/lwn-w01-how-programs-run/examples/shebang/</code></a> 裡，先照正文〈準備〉編出 <code>show_args</code>、跑 <code>sh mkscripts.sh</code>），在那個資料夾裡用 bash 執行。<code>opt.sh</code> 只有一行：</p>
+<pre><code class="language-sh"><span class="ch">#!./show_args -a -b -c</span>
+</code></pre>
+<h4 id="先認識工具bash-的-exec-與-exec--a">先認識工具：bash 的 <code>exec</code> 與 <code>exec -a</code></h4>
+<p><code>exec</code> 是 bash 的內建命令（builtin），<code>help exec</code> 的文法：</p>
+<pre><code class="language-text">exec [-cl] [-a name] [command [argument ...]] [redirection ...]
+</code></pre>
+<ul>
+<li><code>command [argument ...]</code>：要執行的程式與參數，跟平常打命令一樣。</li>
+<li>選項（<code>help exec</code> 列出的<strong>全部 3 個</strong>）：
+<ul>
+<li><code>-a name</code>：把 <code>name</code> 當成新程式的第 0 個參數（<code>argv[0]</code>）。</li>
+<li><code>-c</code>：用空的環境變數執行。</li>
+<li><code>-l</code>：在 <code>argv[0]</code> 前面加一個 <code>-</code>（登入 shell 就是靠開頭的 <code>-</code> 認出自己是登入 shell）。</li>
+</ul>
+</li>
+<li><code>[redirection ...]</code>：沒給 <code>command</code>、只給重導向時（例如 <code>exec &gt; log.txt</code>），重導向直接套用在目前這個 shell 上。</li>
+<li>執行不了 <code>command</code> 時，非互動的 shell 會直接結束（除非設了 <code>shopt -s execfail</code>）。</li>
+</ul>
+<p><strong>① 不加 <code>exec</code>：shell 還在</strong></p>
+<pre><code class="language-sh">bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;./show_args hi; echo &quot;back in shell&quot;&#39;</span><span class="w">   </span><span class="c1"># 平常的執行方式</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_args&quot;
+argv[1] = &quot;hi&quot;
+back in shell
+</code></pre>
+<ul>
+<li>shell 先分出一個子行程，由子行程去 <code>execve</code>；shell 本身還在，所以 <code>show_args</code> 結束後第 3 行的 <code>back in shell</code> 印得出來。（「分出子行程」就是 <code>fork</code>，第 ② 站才教，這裡知道有這一步就好。）</li>
+</ul>
+<p><strong>② 加 <code>exec</code>：shell 被換掉</strong></p>
+<pre><code class="language-sh">bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;exec ./show_args hi; echo &quot;back in shell&quot;&#39;</span><span class="w">   </span><span class="c1"># 同一行，前面加 exec</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_args&quot;
+argv[1] = &quot;hi&quot;
+</code></pre>
+<ul>
+<li>沒有 <code>back in shell</code>：<code>exec</code> 不分子行程，是 bash <strong>自己</strong>呼叫 <code>execve</code>，這個行程裡的程式從 bash 換成 <code>show_args</code>；<code>show_args</code> 結束，行程就結束了，沒有人去跑後面的 <code>echo</code>。這就是 <code>help exec</code> 寫的 &quot;Replace the shell with the given command&quot;。</li>
+</ul>
+<p><strong>③ 加 <code>-a FAKE</code>：自己決定 <code>argv[0]</code></strong></p>
+<pre><code class="language-sh">bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;exec -a FAKE ./show_args hi&#39;</span><span class="w">   </span><span class="c1"># 執行的還是 show_args，只換 argv[0]</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;FAKE&quot;
+argv[1] = &quot;hi&quot;
+</code></pre>
+<ul>
+<li>平常 shell 把你打的命令名自動放進 <code>argv[0]</code>，你改不了；<code>exec -a</code> 是 bash 讓你自己填 <code>argv[0]</code> 的方法。正文<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 2 段</a>說過：kernel 不檢查 <code>argv[0]</code>，呼叫者愛填什麼就填什麼。</li>
+</ul>
+<p><strong>④ 外面加括號：只換掉子 shell</strong></p>
+<pre><code class="language-sh">bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;(exec -a FAKE ./show_args hi); echo &quot;back in shell&quot;&#39;</span><span class="w">   </span><span class="c1"># ( ) 開一個子 shell</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;FAKE&quot;
+argv[1] = &quot;hi&quot;
+back in shell
+</code></pre>
+<ul>
+<li><code>( … )</code> 開一個子 shell，被 <code>exec</code> 換掉的是子 shell，外面的 shell 還在，所以第 3 行印得出來。在互動終端機實驗時要這樣寫，不然你的 shell 被換掉，<code>show_args</code> 跑完終端機就關了。</li>
+</ul>
+<p><strong>⑤ 用 <code>strace</code> 看兩種寫法送出的 <code>execve</code></strong></p>
+<pre><code class="language-sh">strace<span class="w"> </span>-f<span class="w"> </span>-e<span class="w"> </span><span class="nv">trace</span><span class="o">=</span>execve<span class="w"> </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;./show_args hi; exec -a FAKE ./show_args hi&#39;</span><span class="w">   </span><span class="c1"># -f 連子行程一起追；只看 execve</span>
+</code></pre>
+<pre><code class="language-text">[pid 16536] execve(&quot;./show_args&quot;, [&quot;./show_args&quot;, &quot;hi&quot;], 0x5a208f162b20 /* 89 vars */) = 0
+execve(&quot;/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/show_args&quot;, [&quot;FAKE&quot;, &quot;hi&quot;], 0x5a208f163cd0 /* 88 vars */) = 0
+</code></pre>
+<p>（只留下這兩行；<code>strace</code> 還會印出 bash 本身的 <code>execve</code>、<code>show_args</code> 的輸出和行程結束訊息。路徑是 Claude 跑實驗的暫存資料夾。）</p>
+<ul>
+<li>第 1 行是 ① 的寫法：開頭有 <code>[pid 16536]</code>，是分出來的子行程呼叫的；<code>pathname</code> 和 <code>argv[0]</code> 都是 <code>./show_args</code>。</li>
+<li>第 2 行是 <code>exec -a FAKE</code> 的寫法：沒有 <code>[pid …]</code>，是 bash 本身呼叫的。<strong>第一個參數 <code>pathname</code> 仍是 <code>show_args</code> 的路徑，只有 <code>argv[0]</code> 變成 <code>FAKE</code>。</strong></li>
+</ul>
+<p><code>execve(pathname, argv, envp)</code> 的前兩個參數<strong>各管各的</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>參數</th>
+<th>是什麼</th>
+<th>kernel 怎麼用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pathname</code></td>
+<td>要執行的<strong>檔案</strong></td>
+<td>真的去打開它；不存在就回 <code>ENOENT</code></td>
+</tr>
+<tr>
+<td><code>argv</code></td>
+<td>交給新程式的<strong>一串字串</strong></td>
+<td>不檢查內容，原樣（或照 <code>#!</code> 改寫後）放上新程式的堆疊</td>
+</tr>
+</tbody>
+</table>
+<p>平常 shell 把兩者填成一樣的字（都是 <code>./opt.sh</code>），所以很容易誤以為是同一個東西；<code>exec -a</code> 讓它們不一樣（bash 這時把 <code>pathname</code> 填成完整路徑，是 bash 實作的細節，跟這裡的重點無關）。</p>
+<h4 id="optsh-x-y-的四個步驟"><code>./opt.sh x y</code> 的四個步驟</h4>
+<p><strong>步驟一：shell 只呼叫一次 <code>execve</code></strong></p>
+<pre><code class="language-sh">strace<span class="w"> </span>-f<span class="w"> </span>-e<span class="w"> </span><span class="nv">trace</span><span class="o">=</span>execve<span class="w"> </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;./opt.sh x y&#39;</span><span class="w">   </span><span class="c1"># 看 bash 送出的 execve</span>
+</code></pre>
+<pre><code class="language-text">execve(&quot;/usr/bin/bash&quot;, [&quot;bash&quot;, &quot;-c&quot;, &quot;./opt.sh x y&quot;], 0x7ffd32b257e8 /* 89 vars */) = 0
+execve(&quot;./opt.sh&quot;, [&quot;./opt.sh&quot;, &quot;x&quot;, &quot;y&quot;], 0x5ff0dd64fb00 /* 89 vars */) = 0
+</code></pre>
+<p>（只留下 <code>execve</code> 那兩行。）</p>
+<ul>
+<li>第 1 行是 <code>strace</code> 啟動 bash 本身，不用管。</li>
+<li>第 2 行：bash 用空白把 <code>./opt.sh x y</code> 切成三格，<code>argv</code> 是 <code>[&quot;./opt.sh&quot;, &quot;x&quot;, &quot;y&quot;]</code>。<code>-a -b -c</code> 還沒出現，它寫在檔案<strong>裡面</strong>，bash 沒讀這個檔。</li>
+<li>這裡只有 <code>opt.sh</code> 一次 <code>execve</code>，沒有 <code>show_args</code> 的：換成 <code>show_args</code> 是 kernel 在<strong>同一次</strong> <code>execve</code> 裡面做的，不是另一次系統呼叫。</li>
+</ul>
+<p><strong>步驟二：kernel 讀檔案開頭，認出 <code>#!</code></strong></p>
+<p>kernel 把 <code>opt.sh</code> 開頭讀進 <code>linux_binprm</code> 的 <code>buf</code>，看到 <code>#!./show_args -a -b -c</code>，由 <code>binfmt_script</code> 處理。它只切<strong>第一個空白</strong>：</p>
+<ul>
+<li>之前的 <code>./show_args</code> 是直譯器；</li>
+<li>之後的<strong>整段</strong> <code>&quot;-a -b -c&quot;</code> 是<strong>一個</strong>參數。</li>
+</ul>
+<p><strong>步驟三：改寫 <code>argv</code></strong>（倒著往前插，所以結果的順序是 直譯器 → <code>#!</code> 參數 → 腳本路徑 → 使用者的參數）</p>
+<ol>
+<li>丟掉原本的 <code>argv[0]</code>（<code>&quot;./opt.sh&quot;</code>）→ <code>[&quot;x&quot;, &quot;y&quot;]</code></li>
+<li>往前插入<strong>腳本路徑，取自 <code>pathname</code></strong> → <code>[&quot;./opt.sh&quot;, &quot;x&quot;, &quot;y&quot;]</code></li>
+<li>往前插入 <code>#!</code> 行的參數 → <code>[&quot;-a -b -c&quot;, &quot;./opt.sh&quot;, &quot;x&quot;, &quot;y&quot;]</code></li>
+<li>往前插入直譯器名 → <code>[&quot;./show_args&quot;, &quot;-a -b -c&quot;, &quot;./opt.sh&quot;, &quot;x&quot;, &quot;y&quot;]</code></li>
+</ol>
+<p><strong>步驟四：換成直譯器，再問一輪</strong></p>
+<p>要執行的檔案換成 <code>./show_args</code>，重讀它的開頭、再問一輪格式處理器；這次是 ELF，正常載入。<code>show_args</code> 照順序印出收到的 <code>argv</code>，就是正文 ① 的輸出：</p>
+<pre><code class="language-text">argv[0] = &quot;./show_args&quot;
+argv[1] = &quot;-a -b -c&quot;
+argv[2] = &quot;./opt.sh&quot;
+argv[3] = &quot;x&quot;
+argv[4] = &quot;y&quot;
+</code></pre>
+<p>圖一：<code>./opt.sh x y</code> 從 shell 到 <code>show_args</code>（<code>argv</code> 的值對應上面步驟一的 <code>strace</code> 與步驟四的輸出）</p>
+<pre class="mermaid">sequenceDiagram
+    autonumber
+    participant B as bash
+    participant K as kernel（execve）
+    participant S as binfmt_script
+    participant E as binfmt_elf
+    participant P as show_args
+    B-&gt;&gt;K: execve(&quot;./opt.sh&quot;,&lt;br/&gt;[&quot;./opt.sh&quot;,&quot;x&quot;,&quot;y&quot;])
+    K-&gt;&gt;K: 讀 opt.sh 開頭到 buf
+    K-&gt;&gt;S: 認得嗎？（開頭是 #!）
+    S-&gt;&gt;S: 切出直譯器 ./show_args&lt;br/&gt;與一個參數 &quot;-a -b -c&quot;
+    S-&gt;&gt;S: 丟掉 argv[0]，往前插入&lt;br/&gt;pathname、&quot;-a -b -c&quot;、./show_args
+    S-&gt;&gt;K: 改執行 ./show_args，再問一輪
+    K-&gt;&gt;E: 認得嗎？（開頭是 ELF）
+    E-&gt;&gt;P: 載入並開始執行
+    P-&gt;&gt;P: 印出 [&quot;./show_args&quot;,&quot;-a -b -c&quot;,&lt;br/&gt;&quot;./opt.sh&quot;,&quot;x&quot;,&quot;y&quot;]
+</pre>
+<p>這張圖要看的是：從 bash 的角度只有第 1 步一次 <code>execve</code>；第 2～8 步全在 kernel 裡，<code>argv</code> 是在第 5 步被改寫的。</p>
+<h4 id="對照-1同一串交給-shell就會拆成三格">對照 1：同一串交給 shell，就會拆成三格</h4>
+<pre><code class="language-sh">./show_args<span class="w"> </span>-a<span class="w"> </span>-b<span class="w"> </span>-c<span class="w"> </span>./opt.sh<span class="w"> </span>x<span class="w"> </span>y<span class="w">   </span><span class="c1"># 把 kernel 組出來的那串，自己在 shell 打一次</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_args&quot;
+argv[1] = &quot;-a&quot;
+argv[2] = &quot;-b&quot;
+argv[3] = &quot;-c&quot;
+argv[4] = &quot;./opt.sh&quot;
+argv[5] = &quot;x&quot;
+argv[6] = &quot;y&quot;
+</code></pre>
+<ul>
+<li>第 2～4 行：<code>-a</code>、<code>-b</code>、<code>-c</code> 各一格。差別只在<strong>誰切字串</strong>：shell 碰到空白就切；kernel 的 <code>#!</code> 只切第一個空白，後面整段一格。</li>
+</ul>
+<h4 id="對照-2腳本路徑取自-pathname不是原本的-argv0">對照 2：腳本路徑取自 <code>pathname</code>，不是原本的 <code>argv[0]</code></h4>
+<pre><code class="language-sh">bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;(exec -a FAKE ./opt.sh x y)&#39;</span><span class="w">   </span><span class="c1"># 把 argv[0] 故意填成 FAKE</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_args&quot;
+argv[1] = &quot;-a -b -c&quot;
+argv[2] = &quot;/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/opt.sh&quot;
+argv[3] = &quot;x&quot;
+argv[4] = &quot;y&quot;
+</code></pre>
+<p>這時 bash 送出的 <code>execve</code> 是：</p>
+<pre><code class="language-sh">strace<span class="w"> </span>-f<span class="w"> </span>-e<span class="w"> </span><span class="nv">trace</span><span class="o">=</span>execve<span class="w"> </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;(exec -a FAKE ./opt.sh x y)&#39;</span><span class="w">   </span><span class="c1"># 看 exec -a 送出什麼</span>
+</code></pre>
+<pre><code class="language-text">[pid 16350] execve(&quot;/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/opt.sh&quot;, [&quot;FAKE&quot;, &quot;x&quot;, &quot;y&quot;], 0x59aaabc11b10 /* 89 vars */) = 0
+</code></pre>
+<p>（只留下這一行。）</p>
+<ul>
+<li>常見的誤會是以為送出的是 <code>execve(FAKE, [FAKE, ./opt.sh, x, y])</code>。實際上：<code>pathname</code> 還是 <code>opt.sh</code> 的路徑（<code>FAKE</code> 不是檔案，填進去 kernel 會找不到）；<code>-a FAKE</code> 是<strong>取代</strong>第 0 格，不是多插一格，所以 <code>argv</code> 是 <code>[&quot;FAKE&quot;, &quot;x&quot;, &quot;y&quot;]</code>。</li>
+<li>套上步驟三：第 1 步丟掉 <code>argv[0]</code>，<code>FAKE</code> 就在這裡消失；第 2 步插入的腳本路徑取自 <code>pathname</code>，所以第 3 行的 <code>argv[2]</code> 是完整路徑。</li>
+<li>這就是正文 ① 那句「腳本路徑是 kernel 另外放進去的」的證據：平常 <code>pathname</code> 與 <code>argv[0]</code> 一樣，看不出腳本路徑是從哪一個來的；把 <code>argv[0]</code> 換成 <code>FAKE</code>，結果 <code>FAKE</code> 沒出現，出現的是 <code>pathname</code>。</li>
+</ul>
 
 </main>
 </div>
