@@ -133,6 +133,8 @@ $ echo $PATH | tr ':' '\n' | nl
 > 各重複出現 4 次——通常是 shell 設定檔裡的 `export PATH=...:$PATH` 被重複執行（例如 `.zshrc`
 > 與 `.zprofile` 都加了一次）。不影響正確性，但會讓每次查指令多掃幾個目錄。
 
+> 課後討論：[第六節第 1 章〈自己寫的工具裝到哪裡：`~/.local/bin`、`install`、`rehash`〉](#1-自己寫的工具裝到哪裡localbininstallrehash)
+
 ---
 
 ## 五、完整的「這個執行檔在哪／是什麼」查法
@@ -158,6 +160,121 @@ dpkg -L <pkg> | grep -E '\.desktop$'   # GUI 程式的入口在這裡
 
 **心法：問「這個指令在哪」永遠不要用 `ls` 去猜目錄——`command -v` 一步到位，而且會告訴你
 shell 實際會執行哪一個，這跟「檔案存在於某處」是兩回事。**
+
+---
+
+## 六、課後討論
+
+追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。
+
+- [第 1 章](#1-自己寫的工具裝到哪裡localbininstallrehash)：自己寫的工具裝到哪裡：`~/.local/bin`、`install`、`rehash`
+
+### 1. 自己寫的工具裝到哪裡：`~/.local/bin`、`install`、`rehash`
+
+> 2026-11-10 提問：「像我做好的tohex搬到哪裏比較好?這樣我在終端可以直接tohex用, 不用每次都要./tohex」
+> 正文出處：[第四節〈PATH：誰先被找到〉](#四path誰先被找到)。`tohex` 是第 ① 站第 8 課的作業（原始碼：[`small-project/s1-08-wc-cat/hw4/tohex.c`](../small-project/s1-08-wc-cat/hw4/tohex.c)）。
+
+**結論：自己寫、自己用的工具放 `~/.local/bin`。它在 `PATH` 上、不用 `sudo`、只影響自己；用 `install -m 755` 複製過去。**
+
+#### 為什麼要打 `./`
+
+指令名稱裡**沒有 `/`** 時，shell 只在 `PATH` 列的目錄裡找，**不會**看目前目錄；`./tohex` 有 `/`，等於直接給了路徑，不用找。目前目錄故意不放進 `PATH`：不然有人在某個資料夾放一支叫 `ls` 的程式，你 `cd` 進去打 `ls` 就執行了它。（錯誤訊息的對照見 [root執行腳本也Permission-denied 第六節〈長得像但原因不同的錯誤〉](./root執行腳本也Permission-denied-缺執行位元.md#六長得像但原因不同的錯誤)。）
+
+```text
+$ cd small-project/s1-08-wc-cat/hw4
+$ gcc -Wall -Wextra -O2 tohex.c -o tohex
+$ tohex short 258; echo "exit=$?"      # 沒有 /：只在 PATH 裡找
+zsh: command not found: tohex
+exit=127
+$ ./tohex short 258; echo "exit=$?"    # 有 /：直接執行這個路徑
+short 258 (2 bytes)
+  memory: 02 01
+  value:  0x0102
+exit=0
+```
+
+- 第 3 行：`127` 是 shell「找不到指令」的結束狀態（[分號與結束狀態](./分號與結束狀態-命令串接與錢字號問號.md)）。
+
+#### 放哪裡：三個選擇
+
+| 目錄 | 本機在不在 `PATH` 上 | 誰能用 | 要不要 `sudo` | 適合 |
+|---|---|---|---|---|
+| **`~/.local/bin`** | 在，而且排**第 1 個** | 只有自己 | 不用 | 自己寫、自己用的工具（本機的 `claude`、`uv` 也裝在這裡） |
+| `~/bin` | 在 | 只有自己 | 不用 | 同上，比較舊的慣例（本機放了 `yt-dlp`） |
+| `/usr/local/bin` | 在 | 所有使用者 | 要 | 要給這台機器的其他人用的工具（第四節：它排在系統的 `/usr/bin` 前面） |
+
+**本機的 `~/.local/bin` 是誰加進 `PATH` 的**（2026-11-10 查）：
+
+- `~/.profile`（Ubuntu 預設內容）：登入時，這個目錄存在就把它加到 `PATH` 最前面；
+- `~/.zshrc` 第 143 行 `. "$HOME/.local/bin/env"`：`uv` 安裝時加的腳本，`PATH` 裡還沒有它時才加（用 `case ":${PATH}:"` 比對，所以不會重複加）。
+
+放之前先用 `type -a tohex` 確認沒有同名的指令（本機回答 `tohex not found`），免得蓋掉別的東西或被別的蓋掉。
+
+#### 怎麼裝：`install` 而不是 `cp`
+
+```sh
+cd ~/work/Projects/github/good-note/small-project/s1-08-wc-cat/hw4
+gcc -Wall -Wextra -O2 tohex.c -o tohex     # 先用最新的原始碼重編
+install -m 755 tohex ~/.local/bin/tohex    # 複製過去，權限設成 rwxr-xr-x
+type -a tohex                              # 確認找到的是 ~/.local/bin/tohex
+tohex short 258
+```
+
+`install` 跟 `cp` 的差別：
+
+- `-m 755` 同時設好權限，不用另外 `chmod`；
+- 目的地已經有檔案時，`install` 是**先刪掉舊檔、再建一個新檔**，不是覆寫舊檔的內容。如果有人正在執行舊的 `tohex`，它用的那份不會被改到一半。
+
+本機實測（在 scratchpad 用一個假的 `HOME` 做，不動真的 `~/.local/bin`）：
+
+```text
+$ install -m 755 tohex "$HOME/.local/bin/tohex"
+$ ls -l "$HOME/.local/bin/tohex" | awk '{print $1}'
+-rwxr-xr-x
+$ type -a tohex
+tohex is /…/home/.local/bin/tohex
+$ tohex short 258; echo "exit=$?"
+short 258 (2 bytes)
+  memory: 02 01
+  value:  0x0102
+exit=0
+```
+
+**複製還是符號連結**：`ln -s "$PWD/tohex" ~/.local/bin/tohex` 的好處是重編就自動更新；缺點是它指向 repo 裡的編譯產物，`small-project/.gitignore` 本來就不追蹤這些產物，清掉或搬了 repo 連結就斷了。工具定版後用複製，改了程式再 `install` 一次。
+
+#### `rehash`：什麼時候才需要
+
+shell 會把「指令名稱 → 路徑」記在快取（hash table）裡，下次不必重新掃 `PATH`。
+
+- **第一次放進新指令，不需要**：快取裡沒有這個名字，shell 會照常掃 `PATH`。
+- **同名指令換了位置才需要**：已經記住的名字，shell 直接用快取裡的舊路徑，即使 `PATH` 更前面多了一個新的。
+
+本機實測：目錄 `A` 裡有一支印 `old` 的 `foo`，先執行一次讓 zsh 記住；再在 `PATH` 更前面的目錄 `B` 放一支印 `new` 的 `foo`：
+
+```sh
+A=$PWD/a; B=$PWD/b; mkdir -p $A $B     # 在一個暫存資料夾裡做
+printf '#!/bin/sh\necho old\n' > $A/foo; chmod +x $A/foo
+PATH=$B:$A:/usr/bin:/bin
+foo                                   # 第一次：掃 PATH，在 A 找到，記進快取
+printf '#!/bin/sh\necho new\n' > $B/foo; chmod +x $B/foo
+foo                                   # 還是用快取裡 A 的路徑
+type foo
+rehash                                # zsh；bash 用 hash -r
+foo
+type foo
+```
+
+```text
+old
+old
+foo is /…/a/foo
+new
+foo is /…/b/foo
+```
+
+- `/…/` 是暫存資料夾的路徑，省略。第 2 行：`B/foo` 已經在 `PATH` 更前面，zsh 還是執行 `A/foo`，因為名字已經在快取裡。
+- `rehash` 清掉快取後，重新掃 `PATH`，才找到 `B/foo`。bash 一樣（`hash -r`），實測結果相同。
+- 所以 `tohex` 第一次裝進 `~/.local/bin` 不用 `rehash`；以後如果在 `~/bin` 也放了一支 `tohex`、又想換回來，才會遇到。
 
 ---
 

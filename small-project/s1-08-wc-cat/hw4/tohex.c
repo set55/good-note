@@ -18,7 +18,7 @@ union u {
 struct rule {
 	const char *name;
 	size_t size;
-	int (*parse)(union u *u, char *val);
+	int (*parse)(union u *u, const char *val);
 };
 
 static const char *const err_msg[] = {
@@ -27,15 +27,14 @@ static const char *const err_msg[] = {
 	[ERR_CHAR_INVALID] = "tohex: '%s': %s needs exactly one byte\n"
 };
 
-static void print_err(int err_code, char *origin_value, const char *name)
+static void print_err(int err_code, const char *arg, const char *name)
 {
-	fprintf(stderr, err_msg[err_code], origin_value, name);
+	fprintf(stderr, err_msg[err_code], arg, name);
 }
 
-static void print_bytes(size_t byte_length, const void *addr)
+static void print_bytes(const void *addr, size_t byte_length)
 {
 	const unsigned char *p = addr;
-	printf("(%zu bytes)\n", byte_length);
 	printf("  memory:");
 	for (size_t i = 0; i < byte_length; i++)
 		printf(" %02x", p[i]);
@@ -45,7 +44,7 @@ static void print_bytes(size_t byte_length, const void *addr)
 	putchar('\n');
 }
 
-static int parse_char(union u *out, char *val)
+static int parse_char(union u *out, const char *val)
 {
 	if (val[0] == '\0' || val[1] != '\0')
 		return ERR_CHAR_INVALID;
@@ -53,7 +52,7 @@ static int parse_char(union u *out, char *val)
 	return SUCCESS;
 }
 
-static int parse_decimal(long *re, char *val, long max, long min)
+static int parse_decimal(long *out, const char *val, long min, long max)
 {
 	char *end;
 	long temp;
@@ -64,41 +63,36 @@ static int parse_decimal(long *re, char *val, long max, long min)
 		return ERR_FORMAT_INVALID;
 	if (temp > max || temp < min || errno == ERANGE)
 		return ERR_OUTRANGE;
-	*re = temp;
+	*out = temp;
 	return SUCCESS;
 }
 
-static int parse_short(union u *out, char *val)
+static int parse_short(union u *out, const char *val)
 {
 	long temp;
-	int ret = parse_decimal(&temp, val, SHRT_MAX, SHRT_MIN);
+	int ret = parse_decimal(&temp, val, SHRT_MIN, SHRT_MAX);
 
 	if (!ret)
 		out->s = temp;
 	return ret;
 }
 
-static int parse_int(union u *out, char *val)
+static int parse_int(union u *out, const char *val)
 {
 	long temp;
-	int ret = parse_decimal(&temp, val, INT_MAX, INT_MIN);
+	int ret = parse_decimal(&temp, val, INT_MIN, INT_MAX);
 
 	if (!ret)
 		out->i = temp;
 	return ret;
 }
 
-static int parse_long(union u *out, char *val)
+static int parse_long(union u *out, const char *val)
 {
-	long temp;
-	int ret = parse_decimal(&temp, val, LONG_MAX, LONG_MIN);
-
-	if (!ret)
-		out->l = temp;
-	return ret;
+	return parse_decimal(&out->l, val, LONG_MIN, LONG_MAX);
 }
 
-static int parse_float(union u *out, char *val)
+static int parse_float(union u *out, const char *val)
 {
 	char *end;
 	float result;
@@ -110,10 +104,10 @@ static int parse_float(union u *out, char *val)
 	if (errno == ERANGE)
 		return ERR_OUTRANGE;
 	out->f = result;
-	return 0;
+	return SUCCESS;
 }
 
-static int parse_double(union u *out, char *val)
+static int parse_double(union u *out, const char *val)
 {
 	char *end;
 	double result;
@@ -125,7 +119,7 @@ static int parse_double(union u *out, char *val)
 	if (errno == ERANGE)
 		return ERR_OUTRANGE;
 	out->d = result;
-	return 0;
+	return SUCCESS;
 }
 
 static const struct rule rules[] = {
@@ -142,24 +136,24 @@ static int to_hex(const struct rule *r, int argc, char *argv[])
 	int ret = 0;
 
 	for (int i = 2; i < argc; i++) {
-		union u temp;
-		int temp_ret = r->parse(&temp, argv[i]);
+		union u v;
+		int err = r->parse(&v, argv[i]);
 
-		if (temp_ret) {
+		if (err) {
 			ret = 1;
-			print_err(temp_ret, argv[i], r->name);
+			print_err(err, argv[i], r->name);
 			continue;
 		}
-		printf("%s %s ",r->name, argv[i]);
-		print_bytes(r->size, &temp);
+		printf("%s %s (%zu bytes)\n", r->name, argv[i], r->size);
+		print_bytes(&v, r->size);
 	}
 	return ret;
 }
 
-static const struct rule *find_rule(char *c_type)
+static const struct rule *find_rule(const char *name)
 {
 	for (size_t i = 0; i < (sizeof rules / sizeof rules[0]); i++) {
-		if (!strcmp(c_type, rules[i].name))
+		if (!strcmp(name, rules[i].name))
 			return &rules[i];
 	}
 	return NULL;

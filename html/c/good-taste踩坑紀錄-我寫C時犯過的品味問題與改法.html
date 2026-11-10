@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>good taste 踩坑紀錄：我寫 C 時犯過的品味問題與改法</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">c</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>
+<ul>
+<li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
+<li class="l2"><a href="#%E4%B8%80%E9%80%99%E7%AF%87%E6%80%8E%E9%BA%BC%E7%94%A8%E8%B7%9F%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5%E7%9A%84%E5%88%86%E5%B7%A5">一、這篇怎麼用：跟準則速查的分工</a></li>
+<li class="l2"><a href="#%E4%BA%8C%E5%9D%91%E7%9A%84%E7%B8%BD%E8%A1%A8">二、坑的總表</a></li>
+<li class="l2"><a href="#%E4%B8%89%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81%E8%88%87%E9%87%8D%E8%A4%87%E5%90%8C%E4%B8%80%E4%BB%B6%E4%BA%8B%E5%AF%AB%E4%BA%86%E5%85%A9%E6%AC%A1">三、特殊情況與重複：同一件事寫了兩次</a></li>
+<li class="l2"><a href="#%E5%9B%9B%E8%B3%87%E6%96%99%E6%80%8E%E9%BA%BC%E6%94%BE%E4%B8%80%E5%80%8B%E5%80%BC%E4%B8%80%E7%B5%84%E5%80%BC%E4%B8%80%E5%BC%B5%E8%A1%A8">四、資料怎麼放：一個值、一組值、一張表</a></li>
+<li class="l2"><a href="#%E4%BA%94%E5%87%BD%E5%BC%8F%E7%9A%84%E5%88%86%E5%B7%A5%E8%88%87%E4%BB%8B%E9%9D%A2">五、函式的分工與介面</a></li>
+<li class="l2"><a href="#%E5%85%AD%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86%E8%88%87%E6%AD%A3%E7%A2%BA%E6%80%A7">六、錯誤處理與正確性</a></li>
+<li class="l2"><a href="#%E4%B8%83%E6%94%B9%E7%A8%8B%E5%BC%8F%E6%99%82%E7%9A%84%E5%9D%91%E6%94%B9%E4%BA%86%E5%AE%9A%E7%BE%A9%E6%B2%92%E6%94%B9%E5%91%BC%E5%8F%AB%E7%AB%AF">七、改程式時的坑：改了定義、沒改呼叫端</a></li>
+<li class="l2"><a href="#%E5%85%AB%E4%B8%8D%E9%81%8E%E5%BA%A6%E8%A8%AD%E8%A8%88%E8%88%87%E9%A2%A8%E6%A0%BC">八、不過度設計與風格</a></li>
+<li class="l2"><a href="#%E4%B9%9D%E8%A8%8E%E8%AB%96%E7%B4%80%E9%8C%84">九、討論紀錄</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="good-taste-踩坑紀錄我寫-c-時犯過的品味問題與改法">good taste 踩坑紀錄：我寫 C 時犯過的品味問題與改法</h1>
+<blockquote>
+<p>課程：<a href="../learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html#linux-%E8%88%87%E7%B3%BB%E7%B5%B1%E7%A8%8B%E5%BC%8F%E7%B3%BB%E7%B5%B1%E5%8C%96%E5%AD%B8%E7%BF%92">Linux 與系統程式系統化學習</a>｜第 ① 站第 8 課起・延伸（踩坑紀錄）<br />
+建立日期：2026-11-10<br />
+情境：第 8 課作業四題（<code>mycat</code>、<code>mywc</code>、<code>mywc -lwc</code>、<code>tohex</code>）每一份都照 Linus 的 good taste 批改、改了好幾輪。使用者要把<strong>自己真的踩過的坑</strong>集中成一篇，之後<strong>所有跟 good taste 有關的討論都記在這裡</strong>；原則本身留在<a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html">〈Linus 的 good taste 與 kernel coding style 速查〉</a>。<br />
+對應檔案：坑的出處是 <a href="../small-project/s1-08-wc-cat/README.html"><code>small-project/s1-08-wc-cat/</code></a> 的作業 <code>hw1/</code>～<code>hw4/</code>（使用者的作業，進 git）；<code>tohex</code> 第 4 階段每一輪的驗證紀錄在 <a href="../learning/%E5%AD%B8%E7%BF%92%E9%80%B2%E5%BA%A6.html"><code>learning/學習進度</code></a> 第五節。</p>
+</blockquote>
+<blockquote>
+<p><strong>這是紀錄，不出自我測驗、不排複習</strong>（2026-11-10 使用者確認）。準則速查第二節的「本課實例」照舊保留，用來說明準則；這裡收的是完整的踩坑經過。</p>
+</blockquote>
+<p><strong>一句話結論：我踩過的坑大多是同一件事的不同樣子——同一個規則寫在兩個地方（特殊情況、重複的錯誤處理、拆成兩半的一行輸出），以及「改了一邊、忘了另一邊」。看到「差不多的程式碼出現兩次」就停下來想：能不能只寫一次？</strong></p>
+<hr />
+<h2 id="目錄">目錄</h2>
+<ul>
+<li><a href="#%E4%B8%80%E9%80%99%E7%AF%87%E6%80%8E%E9%BA%BC%E7%94%A8%E8%B7%9F%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5%E7%9A%84%E5%88%86%E5%B7%A5">一、這篇怎麼用：跟準則速查的分工</a></li>
+<li><a href="#%E4%BA%8C%E5%9D%91%E7%9A%84%E7%B8%BD%E8%A1%A8">二、坑的總表</a></li>
+<li><a href="#%E4%B8%89%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81%E8%88%87%E9%87%8D%E8%A4%87%E5%90%8C%E4%B8%80%E4%BB%B6%E4%BA%8B%E5%AF%AB%E4%BA%86%E5%85%A9%E6%AC%A1">三、特殊情況與重複：同一件事寫了兩次</a></li>
+<li><a href="#%E5%9B%9B%E8%B3%87%E6%96%99%E6%80%8E%E9%BA%BC%E6%94%BE%E4%B8%80%E5%80%8B%E5%80%BC%E4%B8%80%E7%B5%84%E5%80%BC%E4%B8%80%E5%BC%B5%E8%A1%A8">四、資料怎麼放：一個值、一組值、一張表</a></li>
+<li><a href="#%E4%BA%94%E5%87%BD%E5%BC%8F%E7%9A%84%E5%88%86%E5%B7%A5%E8%88%87%E4%BB%8B%E9%9D%A2">五、函式的分工與介面</a></li>
+<li><a href="#%E5%85%AD%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86%E8%88%87%E6%AD%A3%E7%A2%BA%E6%80%A7">六、錯誤處理與正確性</a></li>
+<li><a href="#%E4%B8%83%E6%94%B9%E7%A8%8B%E5%BC%8F%E6%99%82%E7%9A%84%E5%9D%91%E6%94%B9%E4%BA%86%E5%AE%9A%E7%BE%A9%E6%B2%92%E6%94%B9%E5%91%BC%E5%8F%AB%E7%AB%AF">七、改程式時的坑：改了定義、沒改呼叫端</a></li>
+<li><a href="#%E5%85%AB%E4%B8%8D%E9%81%8E%E5%BA%A6%E8%A8%AD%E8%A8%88%E8%88%87%E9%A2%A8%E6%A0%BC">八、不過度設計與風格</a></li>
+<li><a href="#%E4%B9%9D%E8%A8%8E%E8%AB%96%E7%B4%80%E9%8C%84">九、討論紀錄</a></li>
+</ul>
+<hr />
+<h2 id="一這篇怎麼用跟準則速查的分工">一、這篇怎麼用：跟準則速查的分工</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html">準則速查</a></th>
+<th>本篇（踩坑紀錄）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>放什麼</td>
+<td>Linus 的六條準則、kernel coding style 22 節、工具</td>
+<td><strong>我自己</strong>的程式裡真的出現過的寫法</td>
+</tr>
+<tr>
+<td>怎麼長</td>
+<td>原則很少變動</td>
+<td>每次批改、討論到品味就<strong>往後加</strong></td>
+</tr>
+<tr>
+<td>怎麼用</td>
+<td>想知道「規則是什麼、為什麼」</td>
+<td>寫完程式、交作業前，掃一遍總表，看有沒有又犯同一個坑</td>
+</tr>
+</tbody>
+</table>
+<p><strong>每個坑的格式</strong>：出處（哪一題、第幾輪）→ 我的寫法 → 為什麼不好 → 改法 → 對應準則速查的哪一條。坑的編號照發現的順序往後加、<strong>不重排</strong>（別的地方可能連過來）；新的坑放進它所屬的那一節，總表照編號加一列。</p>
+<p><strong>以後的規則</strong>（<code>CLAUDE.md</code>「批改」一節）：批改程式碼的品味意見、使用者對品味的追問與爭論，結論都記到這篇；同一個坑再犯時，在原本那一條補「再犯」紀錄，不另開新條。</p>
+<hr />
+<h2 id="二坑的總表">二、坑的總表</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>坑</th>
+<th>一句話改法</th>
+<th>準則</th>
+<th>出處</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>「沒有參數」另外抄一份讀 <code>stdin</code> 的迴圈</td>
+<td>沒參數＝只有一個 <code>-</code>，走同一條路</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#1-%E6%B6%88%E9%99%A4%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81">消除特殊情況</a></td>
+<td>1-1</td>
+</tr>
+<tr>
+<td>2</td>
+<td>同一段錯誤處理寫兩次</td>
+<td>失敗時只記 <code>err</code>，最後印一次</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#1-%E6%B6%88%E9%99%A4%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81">消除特殊情況</a></td>
+<td>1-1</td>
+</tr>
+<tr>
+<td>3</td>
+<td>只有一個檔案時另走一條路（不印 <code>total</code>）</td>
+<td>規則是「超過一個才印總計」：迴圈後一個 <code>if</code></td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#1-%E6%B6%88%E9%99%A4%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81">消除特殊情況</a></td>
+<td>2-1</td>
+</tr>
+<tr>
+<td>4</td>
+<td>「沒選選項」在印的時候才特判</td>
+<td>解析完選項時就設成三欄全選</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#1-%E6%B6%88%E9%99%A4%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81">消除特殊情況</a></td>
+<td>3-1</td>
+</tr>
+<tr>
+<td>5</td>
+<td>欄與欄之間的空白用旗標追蹤</td>
+<td><code>sep</code> 從 <code>&quot;&quot;</code> 開始，印完一欄換成 <code>&quot; &quot;</code></td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#1-%E6%B6%88%E9%99%A4%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81">消除特殊情況</a></td>
+<td>3-1</td>
+</tr>
+<tr>
+<td>6</td>
+<td>六種型別寫成四個幾乎一樣的 <code>*_to_hex</code></td>
+<td>一個迴圈＋每種型別一個小解析函式</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#1-%E6%B6%88%E9%99%A4%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81">消除特殊情況</a></td>
+<td>4-1 第 1 輪</td>
+</tr>
+<tr>
+<td>7</td>
+<td>錯誤訊息散在每個解析函式裡</td>
+<td>解析函式只回傳錯誤種類，訊息集中成一張表、一個地方印</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#1-%E6%B6%88%E9%99%A4%E7%89%B9%E6%AE%8A%E6%83%85%E6%B3%81">消除特殊情況</a></td>
+<td>4-1 第 2 輪</td>
+</tr>
+<tr>
+<td>8</td>
+<td>用 <code>&quot;&quot;</code> 同時表示「檔名」和「讀 stdin、不印名字」</td>
+<td>一個值只代表一件事：沒有名字用 <code>NULL</code></td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#3-%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E5%84%AA%E5%85%88">資料結構優先</a></td>
+<td>2-1</td>
+</tr>
+<tr>
+<td>9</td>
+<td>三個總是一起出現的數字各自是變數</td>
+<td>綁成 <code>struct counts</code>，<code>= { 0 }</code> 一次清 0</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#3-%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E5%84%AA%E5%85%88">資料結構優先</a></td>
+<td>2-1</td>
+</tr>
+<tr>
+<td>10</td>
+<td>用三個 <code>if</code> 對應 <code>l</code>／<code>w</code>／<code>c</code></td>
+<td>字串 <code>&quot;lwc&quot;</code> 跟 <code>enum</code> 同順序，<code>strchr</code> 的位置就是索引</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#3-%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E5%84%AA%E5%85%88">資料結構優先</a></td>
+<td>3-1</td>
+</tr>
+<tr>
+<td>11</td>
+<td>型別壓成四類，之後再 <code>strcmp</code> 找回是哪一種</td>
+<td>一種型別要知道的事（名字、大小、怎麼解析）做成一張表，只判斷一次</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#3-%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E5%84%AA%E5%85%88">資料結構優先</a></td>
+<td>4-1 第 1 輪</td>
+</tr>
+<tr>
+<td>12</td>
+<td>一個指標先指 <code>long</code> 再改指 <code>int</code>／<code>short</code></td>
+<td>解析函式直接寫進 <code>union</code> 裡該型別的成員</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#3-%E8%B3%87%E6%96%99%E7%B5%90%E6%A7%8B%E5%84%AA%E5%85%88">資料結構優先</a></td>
+<td>4-1 第 1 輪</td>
+</tr>
+<tr>
+<td>13</td>
+<td>整個程式塞在 <code>main</code></td>
+<td>「處理一個檔案」抽成函式，<code>main</code> 只剩迴圈</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#2-%E7%B0%A1%E5%96%AE%E7%9B%B4%E6%8E%A5%E7%9F%AD">簡單、直接、短</a></td>
+<td>1-1</td>
+</tr>
+<tr>
+<td>14</td>
+<td>三類 byte 硬塞進兩個分支</td>
+<td>每類 byte 做一件事：空白切字、可印開字、其他不動</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#2-%E7%B0%A1%E5%96%AE%E7%9B%B4%E6%8E%A5%E7%9F%AD">簡單、直接、短</a></td>
+<td>2-3</td>
+</tr>
+<tr>
+<td>15</td>
+<td>同一行輸出拆在兩個函式裡印</td>
+<td>一行只由一個地方印</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#2-%E7%B0%A1%E5%96%AE%E7%9B%B4%E6%8E%A5%E7%9F%AD">簡單、直接、短</a></td>
+<td>4-1 第 4 輪</td>
+</tr>
+<tr>
+<td>16</td>
+<td>印 byte 的函式：永遠回傳 0、參數型別逼呼叫端轉型</td>
+<td>回傳 <code>void</code>；參數用 <code>const void *</code>，在函式裡轉一次</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#6-%E9%A2%A8%E6%A0%BC">風格</a></td>
+<td>4-1 第 1 輪</td>
+</tr>
+<tr>
+<td>17</td>
+<td>參數順序跟慣例相反：<code>(len, ptr)</code>、<code>(max, min)</code></td>
+<td>照慣例：指標在前長度在後；範圍寫 <code>(min, max)</code></td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#6-%E9%A2%A8%E6%A0%BC">風格</a></td>
+<td>4-1 第 4、5 輪</td>
+</tr>
+<tr>
+<td>18</td>
+<td>只讀的字串參數沒加 <code>const</code>；傳值參數反而加 <code>const</code></td>
+<td><code>const</code> 加在指標指向的東西上，不加在傳值的參數上</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#6-%E9%A2%A8%E6%A0%BC">風格</a></td>
+<td>4-1 第 2～5 輪</td>
+</tr>
+<tr>
+<td>19</td>
+<td>先 <code>fopen</code> 再判斷參數是不是 <code>-</code></td>
+<td>先決定 <code>fp</code> 是什麼，需要時才開</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#5-%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86%E8%88%87%E6%AD%A3%E7%A2%BA%E6%80%A7">錯誤處理與正確性</a></td>
+<td>1-1</td>
+</tr>
+<tr>
+<td>20</td>
+<td>讀到一半出錯，部分的數字照樣加進 <code>total</code></td>
+<td>先數進區域變數，成功才加到總計</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#5-%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86%E8%88%87%E6%AD%A3%E7%A2%BA%E6%80%A7">錯誤處理與正確性</a></td>
+<td>2-1</td>
+</tr>
+<tr>
+<td>21</td>
+<td>失敗時還是寫了輸出參數</td>
+<td>輸出參數只在成功時寫</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#5-%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86%E8%88%87%E6%AD%A3%E7%A2%BA%E6%80%A7">錯誤處理與正確性</a></td>
+<td>4-1 第 3 輪</td>
+</tr>
+<tr>
+<td>22</td>
+<td><code>sizeof</code> 該用的地方寫死 8／4／2</td>
+<td>用 <code>sizeof</code>：C 標準沒保證 <code>long</code> 是 8 byte</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#5-%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86%E8%88%87%E6%AD%A3%E7%A2%BA%E6%80%A7">錯誤處理與正確性</a></td>
+<td>4-1 第 1 輪</td>
+</tr>
+<tr>
+<td>23</td>
+<td>抄範例裡沒作用的一行（<code>errno = saved;</code>）</td>
+<td>每一行都要說得出它在做什麼，說不出就刪</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#2-%E7%B0%A1%E5%96%AE%E7%9B%B4%E6%8E%A5%E7%9F%AD">簡單、直接、短</a></td>
+<td>1-1</td>
+</tr>
+<tr>
+<td>24</td>
+<td>改了函式的參數順序，呼叫端沒跟著改</td>
+<td>改簽名先 <code>grep</code> 所有呼叫處；同型別的參數傳反編譯器不會警告，要靠測試</td>
+<td>—</td>
+<td>4-1 第 5 輪</td>
+</tr>
+<tr>
+<td>25</td>
+<td>改完沒先編譯、看警告就交</td>
+<td>用題目的 <code>-Wall -Wextra</code> 編一次，有警告先處理</td>
+<td>—</td>
+<td>4-1 第 3、5 輪</td>
+</tr>
+<tr>
+<td>26</td>
+<td>改寫時舊的程式碼沒刪乾淨（殘留的 <code>fprintf</code>）</td>
+<td>重構完逐個函式看一遍，「這件事現在誰負責」只有一個答案</td>
+<td>—</td>
+<td>4-1 第 3 輪</td>
+</tr>
+<tr>
+<td>27</td>
+<td>宣告了用不到的東西（<code>struct</code>、表格裡的死欄位）</td>
+<td>用不到就刪</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#4-%E4%B8%8D%E9%81%8E%E5%BA%A6%E8%A8%AD%E8%A8%88">不過度設計</a></td>
+<td>3-1、4-1 第 3 輪</td>
+</tr>
+<tr>
+<td>28</td>
+<td>名字看不出用途（<code>lwc</code>、<code>re</code>、<code>temp_ret</code>、<code>c_type</code>）</td>
+<td>名字說「它是什麼」：<code>show</code>、<code>out</code>、<code>err</code>、<code>name</code></td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#6-%E9%A2%A8%E6%A0%BC">風格</a></td>
+<td>3-1、4-1 第 4 輪</td>
+</tr>
+<tr>
+<td>29</td>
+<td>排版：tab／空格混用、大括號位置不一致、超過 80 欄、註解掉的舊程式碼</td>
+<td>交給 <code>clang-format</code>；舊程式碼交給版本控制</td>
+<td><a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#6-%E9%A2%A8%E6%A0%BC">風格</a></td>
+<td>1-1、4-1 第 1 輪</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="三特殊情況與重複同一件事寫了兩次">三、特殊情況與重複：同一件事寫了兩次</h2>
+<p>這一類是我最常踩的。共同的代價：<strong>兩份「差不多」的程式碼會慢慢長得不一樣，bug 只修到其中一份</strong>。</p>
+<h4 id="坑-1沒有參數另外抄一份讀-stdin-的迴圈">坑 1：「沒有參數」另外抄一份讀 <code>stdin</code> 的迴圈</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#1-1-%E5%AF%AB%E5%A5%BD-mycatc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E5%90%8C%E6%A8%A3%E7%9A%84%E6%8C%87%E4%BB%A4%E6%8A%8A-mycat-%E6%8F%9B%E6%88%90-cat-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%9C%89%E6%B2%92%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E5%9C%B0%E6%96%B9%E9%8C%AF%E8%AA%A4%E8%A8%8A%E6%81%AF%E9%96%8B%E9%A0%AD%E7%9A%84-mycatcat-%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%80%E5%BE%8C%E4%B8%80%E8%A1%8C%E7%94%A8-cmp-%E7%A2%BA%E8%AA%8D-byte-%E5%AE%8C%E5%85%A8%E4%B8%80%E6%A8%A3%E8%B2%BC%E4%B8%8A%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80cat%E4%BE%9D%E5%BA%8F%E6%8A%8A%E6%AF%8F%E5%80%8B%E6%AA%94%E6%A1%88%E7%9A%84-byte-%E5%8E%9F%E6%A8%A3%E5%AF%AB%E5%88%B0-stdout">作業 1-1</a>（<code>mycat</code>）。</li>
+<li><strong>我的寫法</strong>：<code>argc == 1</code> 時另外寫一個讀 <code>stdin</code> 的迴圈；抄過去的那份<strong>沒有 <code>ferror</code> 檢查</strong>。</li>
+<li><strong>為什麼不好</strong>：「沒有參數」其實就是「只有一個參數 <code>-</code>」。多一份程式碼就多一個會漏改的地方，這裡已經漏了。</li>
+<li><strong>改法</strong>：<code>if (argc == 1) return cat_one(&quot;-&quot;);</code>，跟有參數時走同一個函式。</li>
+</ul>
+<h4 id="坑-2同一段錯誤處理寫兩次">坑 2：同一段錯誤處理寫兩次</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#1-1-%E5%AF%AB%E5%A5%BD-mycatc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E5%90%8C%E6%A8%A3%E7%9A%84%E6%8C%87%E4%BB%A4%E6%8A%8A-mycat-%E6%8F%9B%E6%88%90-cat-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%9C%89%E6%B2%92%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E5%9C%B0%E6%96%B9%E9%8C%AF%E8%AA%A4%E8%A8%8A%E6%81%AF%E9%96%8B%E9%A0%AD%E7%9A%84-mycatcat-%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%80%E5%BE%8C%E4%B8%80%E8%A1%8C%E7%94%A8-cmp-%E7%A2%BA%E8%AA%8D-byte-%E5%AE%8C%E5%85%A8%E4%B8%80%E6%A8%A3%E8%B2%BC%E4%B8%8A%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80cat%E4%BE%9D%E5%BA%8F%E6%8A%8A%E6%AF%8F%E5%80%8B%E6%AA%94%E6%A1%88%E7%9A%84-byte-%E5%8E%9F%E6%A8%A3%E5%AF%AB%E5%88%B0-stdout">作業 1-1</a>。</p>
+</li>
+<li>
+<p><strong>我的寫法</strong>：開檔失敗、讀檔失敗各寫一段一字不差的「印訊息、設回傳值」。</p>
+</li>
+<li>
+<p><strong>為什麼不好</strong>：兩種失敗的差別只在「<code>errno</code> 從哪裡來」，後面要做的事一樣。</p>
+</li>
+<li>
+<p><strong>改法</strong>：失敗當下只記 <code>err = errno</code>，函式最後統一印一次：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">err</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;mycat: %s: %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">strerror</span><span class="p">(</span><span class="n">err</span><span class="p">));</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+</code></pre>
+</li>
+</ul>
+<h4 id="坑-3只有一個檔案時另走一條路">坑 3：只有一個檔案時另走一條路</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#2-1-%E5%AF%AB%E5%A5%BD-mywcc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E6%8A%8A-mywc-%E6%8F%9B%E6%88%90-lc_allc-wc-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E6%AC%84%E5%AF%AC%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E6%89%BE%E5%87%BA%E5%8E%9F%E5%9B%A0%E4%BF%AE%E5%A5%BD%E5%86%8D%E8%B2%BC%E6%9C%80%E5%BE%8C%E4%B8%80%E6%AC%A1%E7%9A%84%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E6%95%B8%E7%9A%84%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E5%A4%9A%E5%80%8B%E6%AA%94%E6%A1%88%E6%A8%99%E6%BA%96%E8%BC%B8%E5%85%A5%E9%8C%AF%E8%AA%A4">作業 2-1</a>（<code>mywc</code>），之後在 3-1 又出現一次（<code>argc &gt; 2</code> 用錯了量）。</li>
+<li><strong>我的寫法</strong>：<code>if (argc == 2) return wc_count(argv[1], …);</code>，其他情況才跑迴圈、印 <code>total</code>。</li>
+<li><strong>為什麼不好</strong>：它跟迴圈跑一圈做的事一模一樣，唯一差別是「不印 <code>total</code>」。</li>
+<li><strong>改法</strong>：真正的規則是「超過一個檔案才印總計」，寫在迴圈<strong>後面</strong>：<code>if (nfiles &gt; 1) print_total(…);</code>。</li>
+</ul>
+<h4 id="坑-45沒選選項和欄與欄之間的空白在印的時候才特判">坑 4、5：「沒選選項」和「欄與欄之間的空白」在印的時候才特判</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#3-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E4%B8%A6%E8%B7%9F-lc_allc-wc-%E7%9A%84%E5%90%8C%E4%B8%80%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%95%B8%E5%AD%97%E8%88%87%E6%AC%84%E7%9A%84%E9%A0%86%E5%BA%8F%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E7%9A%84%E5%85%A8%E9%83%A8%E9%81%B8%E9%A0%85%E9%81%B8%E9%A0%85%E6%80%8E%E9%BA%BC%E5%BE%9E-argv-%E6%8B%86%E5%87%BA%E4%BE%86%E6%98%AF%E4%BD%A0%E8%87%AA%E5%B7%B1%E7%9A%84%E8%A8%AD%E8%A8%88%E7%94%A8%E5%88%B0%E7%AC%AC%E4%BA%8C%E7%AF%80%E7%9A%84-argvij">作業 3-1</a>（<code>mywc -l -w -c</code>）。</p>
+</li>
+<li>
+<p><strong>我的寫法</strong>：<code>print_wc</code> 裡用 <code>all_print</code> 判斷「沒選任何選項」，再用旗標追蹤「前面印過欄了沒」來決定要不要加空白。</p>
+</li>
+<li>
+<p><strong>改法</strong>：「沒選 ＝ 三欄全選」在<strong>解析完選項時</strong>設一次，印的函式就只剩一種情況；分隔符用「第一欄前面印空字串、之後印空白」：</p>
+<pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">print_wc</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">n</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">show</span><span class="p">[</span><span class="mi">3</span><span class="p">])</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">sep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="p">;</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">show</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+<span class="w">			</span><span class="k">continue</span><span class="p">;</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%s%7ld&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">sep</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">[</span><span class="n">i</span><span class="p">]);</span>
+<span class="w">		</span><span class="n">sep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot; &quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot; %s&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span>
+<span class="w">	</span><span class="n">putchar</span><span class="p">(</span><span class="sc">&#39;\n&#39;</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre>
+</li>
+</ul>
+<h4 id="坑-6六種型別寫成四個幾乎一樣的函式">坑 6：六種型別寫成四個幾乎一樣的函式</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a>（<code>tohex</code>）第 1 輪品味評論。</li>
+<li><strong>我的寫法</strong>：<code>int_to_hex</code>、<code>float_to_hex</code>、<code>double_to_hex</code>…，每個都有自己的迴圈、兩種錯誤訊息、<code>ret</code>、呼叫印出函式；<code>float</code> 與 <code>double</code> 版只差 <code>strtof</code>／<code>strtod</code> 和大小。</li>
+<li><strong>為什麼不好</strong>：真正因型別而不同的只有「字串怎麼變成數值」，其他全是重複。</li>
+<li><strong>改法</strong>：一個迴圈（<code>to_hex</code>）＋每種型別一個小的解析函式，用坑 11 的表把兩者接起來。</li>
+</ul>
+<h4 id="坑-7錯誤訊息散在每個解析函式裡">坑 7：錯誤訊息散在每個解析函式裡</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4 階段第 2 輪。</p>
+</li>
+<li>
+<p><strong>我的寫法</strong>：五個 <code>parse_*</code> 各自 <code>fprintf(stderr, …)</code>。</p>
+</li>
+<li>
+<p><strong>改法</strong>：解析函式只<strong>回傳錯誤種類</strong>（<code>enum</code>），訊息做成一張以錯誤種類為索引的表，在一個地方印：</p>
+<pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="k">const</span><span class="w"> </span><span class="n">err_msg</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="p">[</span><span class="n">ERR_FORMAT_INVALID</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;tohex: &#39;%s&#39;: not a valid %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">	</span><span class="p">[</span><span class="n">ERR_OUTRANGE</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;tohex: &#39;%s&#39;: out of range for %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">	</span><span class="p">[</span><span class="n">ERR_CHAR_INVALID</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;tohex: &#39;%s&#39;: %s needs exactly one byte</span><span class="se">\n</span><span class="s">&quot;</span>
+<span class="p">};</span>
+</code></pre>
+<p>改成這樣後第 3 輪踩到坑 26：<code>parse_float</code> 裡還留著一個舊的 <code>fprintf</code>，超出範圍時印兩次。</p>
+</li>
+</ul>
+<hr />
+<h2 id="四資料怎麼放一個值一組值一張表">四、資料怎麼放：一個值、一組值、一張表</h2>
+<p>Linus 那句「好程式設計師擔心資料結構」在這幾題裡的意思是：<strong>資料放對了，坑 1～7 那種重複和特判會自己消失</strong>。</p>
+<h4 id="坑-8一個值同時代表兩件事">坑 8：一個值同時代表兩件事</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#2-1-%E5%AF%AB%E5%A5%BD-mywcc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E6%8A%8A-mywc-%E6%8F%9B%E6%88%90-lc_allc-wc-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E6%AC%84%E5%AF%AC%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E6%89%BE%E5%87%BA%E5%8E%9F%E5%9B%A0%E4%BF%AE%E5%A5%BD%E5%86%8D%E8%B2%BC%E6%9C%80%E5%BE%8C%E4%B8%80%E6%AC%A1%E7%9A%84%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E6%95%B8%E7%9A%84%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E5%A4%9A%E5%80%8B%E6%AA%94%E6%A1%88%E6%A8%99%E6%BA%96%E8%BC%B8%E5%85%A5%E9%8C%AF%E8%AA%A4">作業 2-1</a>。</li>
+<li><strong>我的寫法</strong>：<code>filename</code> 是「要開的檔名、也是要印的名字」，再讓 <code>&quot;&quot;</code> 多一個意思「讀 stdin、但不要印名字」。</li>
+<li><strong>為什麼不好</strong>：多出的意思沒有在每個用到 <code>filename</code> 的地方處理，於是出了兩個 bug：沒參數時 <code>printf</code> 多印一個空白、<code>./mywc &quot;&quot;</code> 被誤當成 stdin。</li>
+<li><strong>改法</strong>：「沒有名字」用 <code>NULL</code> 表示，它不可能是使用者打的參數。</li>
+</ul>
+<h4 id="坑-9三個總是一起出現的數字各自是變數">坑 9：三個總是一起出現的數字各自是變數</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#2-1-%E5%AF%AB%E5%A5%BD-mywcc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E6%8A%8A-mywc-%E6%8F%9B%E6%88%90-lc_allc-wc-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E6%AC%84%E5%AF%AC%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E6%89%BE%E5%87%BA%E5%8E%9F%E5%9B%A0%E4%BF%AE%E5%A5%BD%E5%86%8D%E8%B2%BC%E6%9C%80%E5%BE%8C%E4%B8%80%E6%AC%A1%E7%9A%84%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E6%95%B8%E7%9A%84%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E5%A4%9A%E5%80%8B%E6%AA%94%E6%A1%88%E6%A8%99%E6%BA%96%E8%BC%B8%E5%85%A5%E9%8C%AF%E8%AA%A4">作業 2-1</a>。</p>
+</li>
+<li>
+<p><strong>我的寫法</strong>：<code>lines</code>／<code>words</code>／<code>bytes</code>、<code>total_*</code>、函式的三個指標參數。</p>
+</li>
+<li>
+<p><strong>改法</strong>：</p>
+<pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">counts</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">lines</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">words</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">bytes</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">counts</span><span class="w"> </span><span class="n">total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">};</span><span class="w">	</span><span class="cm">/* 沒寫到的成員一律補 0 */</span>
+</code></pre>
+<p><code>long a, b, c = 0;</code> 只初始化 <code>c</code> 的 bug 就不可能發生；函式參數從 4 個變 2 個。</p>
+</li>
+</ul>
+<h4 id="坑-10用三個-if-把字母對到欄">坑 10：用三個 <code>if</code> 把字母對到欄</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#3-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E4%B8%A6%E8%B7%9F-lc_allc-wc-%E7%9A%84%E5%90%8C%E4%B8%80%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%95%B8%E5%AD%97%E8%88%87%E6%AC%84%E7%9A%84%E9%A0%86%E5%BA%8F%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E7%9A%84%E5%85%A8%E9%83%A8%E9%81%B8%E9%A0%85%E9%81%B8%E9%A0%85%E6%80%8E%E9%BA%BC%E5%BE%9E-argv-%E6%8B%86%E5%87%BA%E4%BE%86%E6%98%AF%E4%BD%A0%E8%87%AA%E5%B7%B1%E7%9A%84%E8%A8%AD%E8%A8%88%E7%94%A8%E5%88%B0%E7%AC%AC%E4%BA%8C%E7%AF%80%E7%9A%84-argvij">作業 3-1</a>。</p>
+</li>
+<li>
+<p><strong>改法</strong>：字串跟 <code>enum</code> 用同一個順序，字母在字串裡的位置就是陣列索引：</p>
+<pre><code class="language-c"><span class="k">enum</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">LINES</span><span class="p">,</span><span class="w"> </span><span class="n">WORDS</span><span class="p">,</span><span class="w"> </span><span class="n">BYTES</span><span class="p">,</span><span class="w"> </span><span class="n">NCOUNTS</span><span class="w"> </span><span class="p">};</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">opt_letters</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;lwc&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="err">…</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">pos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">strchr</span><span class="p">(</span><span class="n">opt_letters</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">pos</span><span class="p">)</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="mi">-1</span><span class="p">;</span><span class="w">			</span><span class="cm">/* 不認得的選項 */</span>
+<span class="w">	</span><span class="n">show</span><span class="p">[</span><span class="n">pos</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">opt_letters</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+</code></pre>
+</li>
+</ul>
+<h4 id="坑-1112型別資訊散掉用一個指標換來換去">坑 11、12：型別資訊散掉、用一個指標換來換去</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 1 輪。</p>
+</li>
+<li>
+<p><strong>我的寫法</strong>：<code>get_type</code> 把六種型別壓成四類，丟掉「到底是哪一種」，之後只好再 <code>strcmp(argv[1], …)</code> 四次找回來；印的時候 <code>p</code> 先指 <code>long</code> 的變數，再用 <code>if</code> 改指 <code>int</code>、<code>short</code> 的。</p>
+</li>
+<li>
+<p><strong>改法</strong>：先問「一種型別要知道哪些事」——名字、大小、怎麼解析——做成一張表，<code>main</code> 只查一次；解析函式直接寫進 <code>union</code> 裡對的成員，<code>&amp;v</code> 就是那個變數的位址，不必換指標：</p>
+<pre><code class="language-c"><span class="k">union</span><span class="w"> </span><span class="nc">u</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">short</span><span class="w"> </span><span class="n">s</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">l</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">float</span><span class="w"> </span><span class="n">f</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">double</span><span class="w"> </span><span class="n">d</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">rule</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">size_t</span><span class="w"> </span><span class="n">size</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">parse</span><span class="p">)(</span><span class="k">union</span><span class="w"> </span><span class="nc">u</span><span class="w"> </span><span class="o">*</span><span class="n">out</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">val</span><span class="p">);</span>
+<span class="p">};</span>
+
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">rule</span><span class="w"> </span><span class="n">rules</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="p">{</span><span class="w"> </span><span class="s">&quot;char&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="kt">char</span><span class="p">),</span><span class="w"> </span><span class="n">parse_char</span><span class="w"> </span><span class="p">},</span>
+<span class="w">	</span><span class="p">{</span><span class="w"> </span><span class="s">&quot;short&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="kt">short</span><span class="p">),</span><span class="w"> </span><span class="n">parse_short</span><span class="w"> </span><span class="p">},</span>
+<span class="w">	</span><span class="err">…</span>
+<span class="p">};</span>
+</code></pre>
+<p>這一步做完，坑 6、7 的重複也跟著消失：迴圈只有一個，差別全在表裡。</p>
+</li>
+</ul>
+<hr />
+<h2 id="五函式的分工與介面">五、函式的分工與介面</h2>
+<h4 id="坑-13整個程式塞在-main">坑 13：整個程式塞在 <code>main</code></h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#1-1-%E5%AF%AB%E5%A5%BD-mycatc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E5%90%8C%E6%A8%A3%E7%9A%84%E6%8C%87%E4%BB%A4%E6%8A%8A-mycat-%E6%8F%9B%E6%88%90-cat-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%9C%89%E6%B2%92%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E5%9C%B0%E6%96%B9%E9%8C%AF%E8%AA%A4%E8%A8%8A%E6%81%AF%E9%96%8B%E9%A0%AD%E7%9A%84-mycatcat-%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%80%E5%BE%8C%E4%B8%80%E8%A1%8C%E7%94%A8-cmp-%E7%A2%BA%E8%AA%8D-byte-%E5%AE%8C%E5%85%A8%E4%B8%80%E6%A8%A3%E8%B2%BC%E4%B8%8A%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80cat%E4%BE%9D%E5%BA%8F%E6%8A%8A%E6%AF%8F%E5%80%8B%E6%AA%94%E6%A1%88%E7%9A%84-byte-%E5%8E%9F%E6%A8%A3%E5%AF%AB%E5%88%B0-stdout">作業 1-1</a>。</p>
+</li>
+<li>
+<p><strong>改法</strong>：「處理一個檔案」是一個完整的動作，抽成 <code>cat_one()</code>；<code>main</code> 只剩「每個參數做一次、有失敗就回 1」：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">argc</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">ret</span><span class="w"> </span><span class="o">|=</span><span class="w"> </span><span class="n">cat_one</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="n">i</span><span class="p">]);</span>
+</code></pre>
+</li>
+</ul>
+<h4 id="坑-14三類-byte-硬塞進兩個分支">坑 14：三類 byte 硬塞進兩個分支</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#2-3-%E8%AA%AA%E6%98%8E%E4%BD%A0%E7%9A%84%E7%A8%8B%E5%BC%8F%E6%80%8E%E9%BA%BC%E6%95%B8%E5%AD%97%E6%95%B8%E7%94%A8-printf--a--bctndn-%E9%80%99-10-%E5%80%8B-byte%E9%80%90%E5%80%8B-byte-%E5%AF%AB%E5%87%BA%E4%BD%A0%E7%9A%84%E7%A8%8B%E5%BC%8F%E8%A3%A1%E8%B7%9F%E6%95%B8%E5%AD%97%E6%9C%89%E9%97%9C%E7%9A%84%E8%AE%8A%E6%95%B8%E6%80%8E%E9%BA%BC%E8%AE%8A%E4%BE%8B%E5%A6%82%E7%8F%BE%E5%9C%A8%E5%9C%A8%E4%B8%8D%E5%9C%A8%E4%B8%80%E5%80%8B%E5%AD%97%E8%A3%A1%E9%9D%A2%E7%9A%84%E8%AE%8A%E6%95%B8%E5%AD%97%E6%95%B8%E6%9C%80%E5%BE%8C%E5%AD%97%E6%95%B8%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-3%E5%86%8D%E7%94%A8-printf-ax01b-x02n-%E9%80%99-6-%E5%80%8B-byte-%E5%90%8C%E6%A8%A3%E9%80%90%E5%80%8B%E8%B5%B0%E4%B8%80%E9%81%8D%E5%AD%97%E6%95%B8%E7%82%BA%E4%BB%80%E9%BA%BC%E6%98%AF-1highbin-%E8%A3%A1%E6%9C%89-0xff0xfe-%E5%92%8C%E4%B8%AD%E6%96%87%E7%9A%84-byte%E4%BD%A0%E5%82%B3%E7%B5%A6-isspaceisprint-%E7%9A%84%E5%80%BC%E6%98%AF%E4%BB%80%E9%BA%BC%E5%9E%8B%E5%88%A5%E7%AF%84%E5%9C%8D%E6%98%AF%E5%A4%9A%E5%B0%91%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B8%8D%E8%83%BD%E7%9B%B4%E6%8E%A5%E5%82%B3-char%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E6%95%B8%E7%9A%84%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E7%AC%AC%E4%B8%89%E7%A8%AE-byte%E7%AC%AC%E4%B8%89%E7%AF%80">作業 2-3</a>。</p>
+</li>
+<li>
+<p><strong>我的寫法</strong>：「空白」和「不可印」併成同一個 <code>if</code>，但兩者該做的事不同（一個切字、一個什麼都不做）。</p>
+</li>
+<li>
+<p><strong>改法</strong>：每類 byte 做一件事，行為直接寫在程式碼上：</p>
+<pre><code class="language-c"><span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">isspace</span><span class="p">(</span><span class="n">c</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">			</span><span class="n">in_word</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">		</span><span class="cm">/* 空白：切字 */</span>
+<span class="w">		</span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">isprint</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">!</span><span class="n">in_word</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">			</span><span class="n">in_word</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">		</span><span class="cm">/* 可印：開始一個新字 */</span>
+<span class="w">			</span><span class="n">word_count</span><span class="o">++</span><span class="p">;</span>
+<span class="w">		</span><span class="p">}</span>
+<span class="w">		</span><span class="cm">/* 其他 byte：什麼都不改 */</span>
+</code></pre>
+</li>
+</ul>
+<h4 id="坑-15同一行輸出拆在兩個函式裡印">坑 15：同一行輸出拆在兩個函式裡印</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4 輪。</p>
+</li>
+<li>
+<p><strong>我的寫法</strong>：<code>to_hex</code> 印 <code>&quot;short 1 &quot;</code>，<code>print_bytes</code> 接著印 <code>&quot;(2 bytes)\n&quot;</code>。</p>
+</li>
+<li>
+<p><strong>為什麼不好</strong>：讀 <code>to_hex</code> 看不出這一行最後長什麼樣；<code>print_bytes</code> 偷偷依賴「呼叫我之前游標停在行中間」。</p>
+</li>
+<li>
+<p><strong>改法</strong>：一行只由一個地方印，<code>print_bytes</code> 只管 byte：</p>
+<pre><code class="language-c"><span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%s %s (%zu bytes)</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="o">-&gt;</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="n">i</span><span class="p">],</span><span class="w"> </span><span class="n">r</span><span class="o">-&gt;</span><span class="n">size</span><span class="p">);</span>
+<span class="w">		</span><span class="n">print_bytes</span><span class="p">(</span><span class="o">&amp;</span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="o">-&gt;</span><span class="n">size</span><span class="p">);</span>
+</code></pre>
+</li>
+</ul>
+<h4 id="坑-16印-byte-的函式介面">坑 16：印 byte 的函式介面</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 1 輪。</li>
+<li><strong>我的寫法</strong>：函式永遠回傳 0；參數是 <code>unsigned char *</code>，5 個呼叫處都要轉型；名字叫 <code>stdout_print</code>；用 <code>*(p + i)</code>；印 <code>value</code> 時算 <code>byte_length - 1 - i</code>。</li>
+<li><strong>改法</strong>：回傳 <code>void</code>；參數 <code>const void *</code>，在函式裡轉一次；叫 <code>print_bytes</code>；寫 <code>p[i]</code>；倒數用 <code>for (size_t i = len; i-- &gt; 0;)</code>，不必另外算索引。</li>
+</ul>
+<h4 id="坑-17參數順序跟慣例相反">坑 17：參數順序跟慣例相反</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4、5 輪。</li>
+<li><strong>我的寫法</strong>：<code>print_bytes(size_t byte_length, const void *addr)</code>、<code>parse_decimal(…, long max, long min)</code>。</li>
+<li><strong>為什麼不好</strong>：C 的慣例是指標在前、長度在後（<code>memcpy(dst, src, n)</code>、<code>fwrite(ptr, size, n, fp)</code>、<code>write(fd, buf, count)</code>），範圍寫「小、大」（<code>clamp(x, lo, hi)</code>）。跟慣例相反，呼叫的人很容易傳反——坑 24 就是這樣來的。</li>
+<li><strong>改法</strong>：<code>print_bytes(const void *addr, size_t len)</code>、<code>parse_decimal(…, long min, long max)</code>。</li>
+</ul>
+<h4 id="坑-18const-加錯位置">坑 18：<code>const</code> 加錯位置</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 2～5 輪（第 5 輪的討論見<a href="#%E4%B9%9D%E8%A8%8E%E8%AB%96%E7%B4%80%E9%8C%84">第九節</a>）。</li>
+<li><strong>我的寫法</strong>：只讀的字串參數寫 <code>char *val</code>；改的時候又把傳值參數也加上 <code>const</code>（<code>const int err_code</code>、<code>const long min</code>）。</li>
+<li><strong>改法</strong>：<code>const</code> 要加在<strong>指標指向的東西</strong>上（<code>const char *val</code>），那是對呼叫者的保證：你的字串不會被改。傳值參數本身加 <code>const</code> 對外沒有作用（函式拿到的是複本，連函式型別都不算進去），kernel 不這樣寫。</li>
+</ul>
+<hr />
+<h2 id="六錯誤處理與正確性">六、錯誤處理與正確性</h2>
+<p>這一類不只是好看：每一個都是「測試剛好沒測到」的 bug。</p>
+<h4 id="坑-19先-fopen-再判斷是不是--">坑 19：先 <code>fopen</code> 再判斷是不是 <code>-</code></h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#1-1-%E5%AF%AB%E5%A5%BD-mycatc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E5%90%8C%E6%A8%A3%E7%9A%84%E6%8C%87%E4%BB%A4%E6%8A%8A-mycat-%E6%8F%9B%E6%88%90-cat-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%9C%89%E6%B2%92%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E5%9C%B0%E6%96%B9%E9%8C%AF%E8%AA%A4%E8%A8%8A%E6%81%AF%E9%96%8B%E9%A0%AD%E7%9A%84-mycatcat-%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%80%E5%BE%8C%E4%B8%80%E8%A1%8C%E7%94%A8-cmp-%E7%A2%BA%E8%AA%8D-byte-%E5%AE%8C%E5%85%A8%E4%B8%80%E6%A8%A3%E8%B2%BC%E4%B8%8A%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80cat%E4%BE%9D%E5%BA%8F%E6%8A%8A%E6%AF%8F%E5%80%8B%E6%AA%94%E6%A1%88%E7%9A%84-byte-%E5%8E%9F%E6%A8%A3%E5%AF%AB%E5%88%B0-stdout">作業 1-1</a>。</li>
+<li><strong>我的寫法</strong>：不管參數是什麼都先 <code>fopen</code>，再 <code>if (strcmp(name, &quot;-&quot;) == 0) fp = stdin;</code>。</li>
+<li><strong>為什麼不好</strong>：參數是 <code>-</code> 時還是去開一個叫 <code>-</code> 的檔案；萬一真的存在，開出來的 <code>FILE *</code> 被 <code>stdin</code> 蓋掉，永遠不會關（資源洩漏），後面的 <code>fclose</code> 關到的是 <code>stdin</code>。</li>
+<li><strong>改法</strong>：先決定 <code>fp</code> 是什麼，需要時才開：<code>FILE *fp = strcmp(name, &quot;-&quot;) == 0 ? stdin : fopen(name, &quot;r&quot;);</code>；關檔時 <code>if (fp != stdin) fclose(fp);</code>。</li>
+</ul>
+<h4 id="坑-2021失敗了還是動到輸出">坑 20、21：失敗了還是動到輸出</h4>
+<ul>
+<li>
+<p><strong>出處</strong>：坑 20 是 <a href="../small-project/s1-08-wc-cat/README.html#2-1-%E5%AF%AB%E5%A5%BD-mywcc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E6%8A%8A-mywc-%E6%8F%9B%E6%88%90-lc_allc-wc-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E6%AC%84%E5%AF%AC%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E6%89%BE%E5%87%BA%E5%8E%9F%E5%9B%A0%E4%BF%AE%E5%A5%BD%E5%86%8D%E8%B2%BC%E6%9C%80%E5%BE%8C%E4%B8%80%E6%AC%A1%E7%9A%84%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E6%95%B8%E7%9A%84%E4%B8%89%E5%80%8B%E6%95%B8%E5%AD%97%E5%A4%9A%E5%80%8B%E6%AA%94%E6%A1%88%E6%A8%99%E6%BA%96%E8%BC%B8%E5%85%A5%E9%8C%AF%E8%AA%A4">作業 2-1</a>；坑 21 是 <a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4 階段第 3 輪。</p>
+</li>
+<li>
+<p><strong>我的寫法</strong>：坑 20：<code>wc_count</code> 透過指標直接改呼叫者的 <code>lines</code>／<code>words</code>／<code>bytes</code>，<code>ferror</code> 時雖然不印，<code>main</code> 照樣加進 <code>total</code>（讀到第 100 個 byte 才出錯的檔案，會把 100 加進總計；題目的測試剛好測不到）。坑 21：解析失敗時也寫了 <code>*out</code>。</p>
+</li>
+<li>
+<p><strong>改法</strong>：先算進區域變數，<strong>確定成功才寫到外面</strong>：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="o">*</span><span class="n">out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">temp</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 放在所有錯誤檢查之後 */</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">SUCCESS</span><span class="p">;</span>
+</code></pre>
+</li>
+</ul>
+<h4 id="坑-22大小寫死-842">坑 22：大小寫死 8／4／2</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 1 輪。</li>
+<li><strong>為什麼不好</strong>：假設了 <code>long</code> 是 8 byte，C 標準沒保證（64 位元 Windows 是 4）。</li>
+<li><strong>改法</strong>：一律 <code>sizeof</code>，而且放進表裡（坑 11 的 <code>size</code> 欄）。</li>
+</ul>
+<h4 id="坑-23抄範例裡沒作用的一行">坑 23：抄範例裡沒作用的一行</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#1-1-%E5%AF%AB%E5%A5%BD-mycatc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E5%90%8C%E6%A8%A3%E7%9A%84%E6%8C%87%E4%BB%A4%E6%8A%8A-mycat-%E6%8F%9B%E6%88%90-cat-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%9C%89%E6%B2%92%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E5%9C%B0%E6%96%B9%E9%8C%AF%E8%AA%A4%E8%A8%8A%E6%81%AF%E9%96%8B%E9%A0%AD%E7%9A%84-mycatcat-%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%80%E5%BE%8C%E4%B8%80%E8%A1%8C%E7%94%A8-cmp-%E7%A2%BA%E8%AA%8D-byte-%E5%AE%8C%E5%85%A8%E4%B8%80%E6%A8%A3%E8%B2%BC%E4%B8%8A%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80cat%E4%BE%9D%E5%BA%8F%E6%8A%8A%E6%AF%8F%E5%80%8B%E6%AA%94%E6%A1%88%E7%9A%84-byte-%E5%8E%9F%E6%A8%A3%E5%AF%AB%E5%88%B0-stdout">作業 1-1</a>。</li>
+<li><strong>我的寫法</strong>：照筆記的 <code>openfail.c</code> 寫了 <code>errno = saved;</code>。</li>
+<li><strong>為什麼不好</strong>：範例需要它，是因為存起來之後中間呼叫了 <code>printf</code>（可能改掉 <code>errno</code>），呼叫 <code>perror</code> 前要放回去；我的程式直接把 <code>saved</code> 傳給 <code>strerror</code>，這一行等於什麼都沒做。</li>
+<li><strong>改法</strong>：每一行都要說得出它在做什麼；說不出來，就是不懂它為什麼在那裡，先查清楚再決定留不留。</li>
+</ul>
+<p>（2-1 改版途中另外踩過六個正確性的坑：<code>long a, b, c = 0;</code>、<code>NULL</code> 先進了 <code>strcmp</code>、成功的路也讀 <code>errno</code>、<code>ferror</code> 時漏 <code>fclose</code>、印 <code>NULL</code> 字串、<code>putchar(&quot;\n&quot;)</code>。它們已經整理在準則速查<a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#5-%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86%E8%88%87%E6%AD%A3%E7%A2%BA%E6%80%A7">第二節第 5 條</a>的表裡，這裡不重抄。）</p>
+<hr />
+<h2 id="七改程式時的坑改了定義沒改呼叫端">七、改程式時的坑：改了定義、沒改呼叫端</h2>
+<p><code>tohex</code> 第 4 階段改了十一次，有三次是<strong>照品味評論改完，反而把規格改壞</strong>。這一類不是寫法的品味，是改程式的習慣。</p>
+<h4 id="坑-24改了參數順序呼叫端沒跟著改">坑 24：改了參數順序，呼叫端沒跟著改</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4 階段第 8、9 次驗證（2026-11-10）。</li>
+<li><strong>發生了什麼</strong>：
+<ul>
+<li><code>parse_decimal</code> 改成 <code>(min, max)</code>，三個呼叫端還傳 <code>(MAX, MIN)</code> → 所有整數都被判 out of range；修了 <code>short</code>、<code>int</code> 之後，<code>long</code> 那一行又漏了一次。</li>
+<li><code>print_bytes</code> 改成 <code>(addr, len)</code>，呼叫端還是 <code>print_bytes(r-&gt;size, &amp;v)</code> → 把 1 當位址讀，segfault。</li>
+</ul>
+</li>
+<li><strong>為什麼危險</strong>：<code>min</code>、<code>max</code> 兩個參數型別一樣，傳反了<strong>編譯器不會警告</strong>，只有跑起來才知道；<code>print_bytes</code> 那次因為一邊是指標、一邊是整數，gcc 有警告。</li>
+<li><strong>改法</strong>：改函式簽名時，先 <code>grep -n '函式名(' *.c</code> 列出所有呼叫處，一個一個對；改完跑一遍測試。這也是坑 17 要照慣例排參數的原因：照慣例，就比較不會傳反。</li>
+</ul>
+<h4 id="坑-25改完沒先編譯看警告">坑 25：改完沒先編譯、看警告</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4 階段第 3 次（7 個警告）、第 8 次（8 個警告）驗證。</li>
+<li><strong>改法</strong>：交之前用題目指定的 <code>gcc -Wall -Wextra</code> 編一次，<strong>有警告就先別跑</strong>。</li>
+</ul>
+<h4 id="坑-26重構時舊的程式碼沒刪乾淨">坑 26：重構時舊的程式碼沒刪乾淨</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4 階段第 3 次驗證。</li>
+<li><strong>發生了什麼</strong>：照坑 7 把錯誤訊息集中印之後，<code>parse_float</code> 裡還留著一個舊的 <code>fprintf</code>，超出範圍時同一個錯誤印兩次；同一次還把印 byte 的第二個迴圈寫成 <code>int i = p</code>（拿指標當起點），<code>value:</code> 後面全空。</li>
+<li><strong>改法</strong>：重構完逐個函式看一遍，對每一件事問「現在誰負責」，答案只能有一個。</li>
+</ul>
+<hr />
+<h2 id="八不過度設計與風格">八、不過度設計與風格</h2>
+<h4 id="坑-27宣告了用不到的東西">坑 27：宣告了用不到的東西</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#3-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E4%B8%A6%E8%B7%9F-lc_allc-wc-%E7%9A%84%E5%90%8C%E4%B8%80%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%95%B8%E5%AD%97%E8%88%87%E6%AC%84%E7%9A%84%E9%A0%86%E5%BA%8F%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E7%9A%84%E5%85%A8%E9%83%A8%E9%81%B8%E9%A0%85%E9%81%B8%E9%A0%85%E6%80%8E%E9%BA%BC%E5%BE%9E-argv-%E6%8B%86%E5%87%BA%E4%BE%86%E6%98%AF%E4%BD%A0%E8%87%AA%E5%B7%B1%E7%9A%84%E8%A8%AD%E8%A8%88%E7%94%A8%E5%88%B0%E7%AC%AC%E4%BA%8C%E7%AF%80%E7%9A%84-argvij">作業 3-1</a>（宣告了沒用到的 <code>struct string_array</code>）、<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4 階段第 3 輪（範圍改成直接傳給 <code>parse_decimal</code> 之後，表格裡的 <code>max</code>／<code>min</code> 欄變成沒人讀的死欄位）。</li>
+<li><strong>改法</strong>：用不到就刪。死欄位比沒有更糟：讀的人會以為它有用，去找誰在讀它。</li>
+</ul>
+<h4 id="坑-28名字看不出用途">坑 28：名字看不出用途</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#3-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E4%B8%A6%E8%B7%9F-lc_allc-wc-%E7%9A%84%E5%90%8C%E4%B8%80%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%95%B8%E5%AD%97%E8%88%87%E6%AC%84%E7%9A%84%E9%A0%86%E5%BA%8F%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80wc-%E7%9A%84%E5%85%A8%E9%83%A8%E9%81%B8%E9%A0%85%E9%81%B8%E9%A0%85%E6%80%8E%E9%BA%BC%E5%BE%9E-argv-%E6%8B%86%E5%87%BA%E4%BE%86%E6%98%AF%E4%BD%A0%E8%87%AA%E5%B7%B1%E7%9A%84%E8%A8%AD%E8%A8%88%E7%94%A8%E5%88%B0%E7%AC%AC%E4%BA%8C%E7%AF%80%E7%9A%84-argvij">作業 3-1</a>（<code>lwc</code>、<code>lwb</code>）、<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 4 輪（<code>re</code>、<code>temp_ret</code>、<code>union u temp</code>、<code>origin_value</code>、<code>c_type</code>）。</li>
+<li><strong>改法</strong>：名字說「它是什麼」：<code>show</code>（要不要印）、<code>n</code>（數到多少）、<code>out</code>、<code>err</code>、<code>v</code>、<code>arg</code>、<code>name</code>。<code>temp</code> 什麼都沒說。</li>
+</ul>
+<h4 id="坑-29排版">坑 29：排版</h4>
+<ul>
+<li><strong>出處</strong>：<a href="../small-project/s1-08-wc-cat/README.html#1-1-%E5%AF%AB%E5%A5%BD-mycatc%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E8%B2%BC%E4%B8%8A%E5%90%8C%E6%A8%A3%E7%9A%84%E6%8C%87%E4%BB%A4%E6%8A%8A-mycat-%E6%8F%9B%E6%88%90-cat-%E7%9A%84%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E6%AF%94%E5%B0%8D%E6%9C%89%E6%B2%92%E6%9C%89%E4%B8%8D%E4%B8%80%E6%A8%A3%E7%9A%84%E5%9C%B0%E6%96%B9%E9%8C%AF%E8%AA%A4%E8%A8%8A%E6%81%AF%E9%96%8B%E9%A0%AD%E7%9A%84-mycatcat-%E4%B8%8D%E5%90%8C%E6%98%AF%E6%AD%A3%E5%B8%B8%E7%9A%84%E6%9C%80%E5%BE%8C%E4%B8%80%E8%A1%8C%E7%94%A8-cmp-%E7%A2%BA%E8%AA%8D-byte-%E5%AE%8C%E5%85%A8%E4%B8%80%E6%A8%A3%E8%B2%BC%E4%B8%8A%E7%B5%90%E6%9E%9C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80cat%E4%BE%9D%E5%BA%8F%E6%8A%8A%E6%AF%8F%E5%80%8B%E6%AA%94%E6%A1%88%E7%9A%84-byte-%E5%8E%9F%E6%A8%A3%E5%AF%AB%E5%88%B0-stdout">作業 1-1</a>（註解掉的除錯碼、<code>{</code> 位置）、<a href="../small-project/s1-08-wc-cat/README.html#4-1-%E5%AF%AB%E5%A5%BD%E4%B9%8B%E5%BE%8C%E5%9F%B7%E8%A1%8C%E4%B8%8B%E9%9D%A2%E6%AF%8F%E4%B8%80%E8%A1%8C%E8%B2%BC%E4%B8%8A%E5%AE%8C%E6%95%B4%E8%BC%B8%E5%87%BA%E5%90%AB-exit%E5%86%8D%E7%94%A8%E6%9C%80%E5%BE%8C%E5%85%A9%E8%A1%8C%E7%9A%84-python-%E6%8C%87%E4%BB%A4%E5%8D%B0%E5%87%BA-floatdouble-%E7%9A%84-9-%E5%92%8C-01%E8%B7%9F%E4%BD%A0%E7%9A%84-memory-%E8%A1%8C%E9%80%90-byte-%E6%AF%94%E5%B0%8D%E8%A6%8F%E6%A0%BCstrtol-%E7%AD%89%E7%9A%84%E7%94%A8%E6%B3%95%E8%A6%8B%E4%B8%8A%E6%96%B9%E8%AA%AA%E6%98%8E">作業 4-1</a> 第 1 輪（tab 與空格混用、函式的 <code>{</code> 有的在同一行有的在下一行、6 行超過 80 欄、單一敘述的 <code>for</code> 加大括號）；第 5 輪還有 <code>printf(…,r-&gt;name</code> 逗號後少空白。</li>
+<li><strong>改法</strong>：排版交給 <code>clang-format</code>（準則速查第四節）；舊程式碼交給版本控制，不要註解掉留著。</li>
+</ul>
+<hr />
+<h2 id="九討論紀錄">九、討論紀錄</h2>
+<p>使用者對品味意見的追問、爭論與結論，照時間往後加。</p>
+<h4 id="2026-11-10你不是說不變的參數加-const-嗎坑-18">2026-11-10：「你不是說不變的參數加 <code>const</code> 嗎？」（坑 18）</h4>
+<ul>
+<li>
+<p><strong>背景</strong>：第 5 輪我說「只讀不寫的 <code>char *val</code> 要寫成 <code>const char *</code>」，使用者照這個原則把傳值參數也加了 <code>const</code>（<code>const int err_code</code>、<code>const long min</code>）。</p>
+</li>
+<li>
+<p><strong>結論</strong>：兩種 <code>const</code> 位置不同、意思不同。本機實測：</p>
+<pre><code class="language-c"><span class="kt">void</span><span class="w"> </span><span class="nf">f</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">);</span><span class="w">                  </span><span class="cm">/* 宣告：沒有 const */</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">f</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w">             </span><span class="cm">/* 定義：加了 const，型別仍然相容，零警告 */</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span><span class="w">                      </span><span class="cm">/* error: assignment of read-only parameter &#39;x&#39; */</span>
+<span class="p">}</span>
+
+<span class="kt">void</span><span class="w"> </span><span class="nf">g</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">s</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">s</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">                   </span><span class="cm">/* error: assignment of read-only location &#39;*s&#39; */</span>
+<span class="p">}</span>
+</code></pre>
+<ul>
+<li><code>const char *s</code> 保護的是<strong>呼叫者的字串</strong>，是函式型別的一部分，看簽名就知道可以放心把字串交出去。</li>
+<li><code>const int x</code> 只保護函式裡的<strong>複本</strong>，不算進函式型別，對呼叫者沒有任何保證。</li>
+</ul>
+</li>
+<li>
+<p><strong>判定</strong>：傳值參數加 <code>const</code> 不是錯，是風格選擇；kernel 不這樣寫（讓簽名變長、沒有資訊量，還讓那一行超過 80 欄）。這一點不擋收尾，使用者最後選擇拿掉。我第 5 輪的說法不夠精確，應該說「<strong>指標指向的資料</strong>不會被改，就加 <code>const</code>」。</p>
+</li>
+</ul>
+<hr />
+<blockquote>
+<p>新增坑或討論時：坑放進所屬的節、編號往後接，總表加一列；同一個坑再犯，在原條目補一行「再犯：出處」。</p>
+</blockquote>
+
+</main>
+</div>
+</body>
+</html>

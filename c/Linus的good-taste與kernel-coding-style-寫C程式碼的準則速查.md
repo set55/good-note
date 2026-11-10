@@ -6,6 +6,8 @@
 > 對應檔案：準則一的「本課實例」都取自 [`small-project/s1-08-wc-cat/hw2/mywc.c`](../small-project/s1-08-wc-cat/hw2/mywc.c) 的各版本（使用者的作業，進 git）；排版設定是 [`small-project/.clang-format`](../small-project/.clang-format)（Linux kernel 原檔，進 git）。
 > 適用範圍：kernel coding style 依 2026-11-06 從 kernel.org 抓的 torvalds/linux 主線 `Documentation/process/coding-style.rst`（1294 行，22 節加附錄）；`clang-format` 是 VS Code C/C++ 擴充套件內建的 23.1.1 版。
 
+> **本篇只放原則**：我自己真的踩過的坑（第 8 課作業起，每條附出處與改法）、以及對品味的追問與爭論，集中記在[〈good taste 踩坑紀錄〉](./good-taste踩坑紀錄-我寫C時犯過的品味問題與改法.md)；本篇第二節的「本課實例」是用來說明準則的例子。
+
 > **這是「參考型」筆記，不是拿來背的。** 用法是：寫完一段 C、或批改說「品味不好」時，打開第二節的檢查清單對照；想知道某條規則的原文與理由，查第三節。依使用者要求，本篇**不出自我測驗、不排複習**。
 
 **一句話結論：good taste 是「怎麼想」——先想資料怎麼放、讓邊界情況變成一般情況、流程從上往下一路讀完；kernel coding style 是「怎麼寫」——tab 縮排、K&R 大括號、80 欄、一行一個宣告、錯誤用 `goto` 集中處理。前者要靠判斷，後者交給工具（`clang-format`、`checkpatch.pl`）檢查。**
