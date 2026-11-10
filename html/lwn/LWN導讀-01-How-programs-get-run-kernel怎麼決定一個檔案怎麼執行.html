@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LWN 導讀第 1 週：How programs get run —— kernel 怎麼決定一個檔案要怎麼執行？</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">lwn</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>
+<ul>
+<li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
+<li class="l2"><a href="#%E4%B8%80%E7%82%BA%E4%BB%80%E9%BA%BC%E9%81%B8%E9%80%99%E7%AF%87">一、為什麼選這篇</a></li>
+<li class="l2"><a href="#%E4%BA%8C%E8%AE%80%E4%B9%8B%E5%89%8D%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84">二、讀之前要知道的</a></li>
+<li class="l2"><a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">三、分段導讀</a></li>
+<li class="l2"><a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">四、在本機實際看一次</a></li>
+<li class="l2"><a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">五、2015 年到現在改了什麼</a></li>
+<li class="l2"><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
+<li class="l2"><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
+<li class="l2"><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="lwn-導讀第-1-週how-programs-get-run--kernel-怎麼決定一個檔案要怎麼執行">LWN 導讀第 1 週：How programs get run —— kernel 怎麼決定一個檔案要怎麼執行？</h1>
+<blockquote>
+<p>課程：<a href="../learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html#linux-%E8%88%87%E7%B3%BB%E7%B5%B1%E7%A8%8B%E5%BC%8F%E7%B3%BB%E7%B5%B1%E5%8C%96%E5%AD%B8%E7%BF%92">Linux 與系統程式系統化學習</a>｜平行軌道 D（社群閱讀）・第 1 週<br />
+日期：2026-11-09<br />
+原文：David Drysdale，<a href="https://lwn.net/Articles/630727/">How programs get run</a>，LWN.net，2015-01-28（免費公開）。下週接著讀第二篇 <a href="https://lwn.net/Articles/631631/">How programs get run: ELF binaries</a>（2015-02-04）<br />
+情境：平行軌道 D 每週由 Claude 依進度挑一篇 LWN 文章、寫導讀；使用者讀原文，讀完在對話裡講給 Claude 聽<br />
+適用範圍：原文以 Linux 3.18 為準；跟 2026-11 的主線原始碼不同的地方整理在<a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">第五節</a>。本機實驗是 Ubuntu 24.04、kernel <code>7.0.0-42-generic</code><br />
+對應檔案：範例在 <a href="../small-project/lwn-w01-how-programs-run/README.html"><code>small-project/lwn-w01-how-programs-run/</code></a>，會進 git</p>
+</blockquote>
+<p><strong>一句話結論：<code>execve()</code> 進到 kernel 之後，kernel 先把檔案開頭讀進一塊緩衝區，再拿去問每一個「格式處理器」（binfmt）認不認得；
+<code>#!</code> 腳本的處理器只是把直譯器換上去、改寫 <code>argv</code>，然後<strong>重新問一輪</strong>，直到遇到真正的 ELF 執行檔為止。</strong></p>
+<blockquote>
+<p>這篇是<strong>導讀</strong>，不是原文的翻譯：每一段在講什麼用我的話摘要，細節請讀原文。導讀的問題（<a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">第八節</a>）在對話裡回答，不排間隔複習。</p>
+</blockquote>
+<hr />
+<h2 id="目錄">目錄</h2>
+<ul>
+<li><a href="#%E4%B8%80%E7%82%BA%E4%BB%80%E9%BA%BC%E9%81%B8%E9%80%99%E7%AF%87">一、為什麼選這篇</a></li>
+<li><a href="#%E4%BA%8C%E8%AE%80%E4%B9%8B%E5%89%8D%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84">二、讀之前要知道的</a></li>
+<li><a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">三、分段導讀</a></li>
+<li><a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">四、在本機實際看一次</a></li>
+<li><a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">五、2015 年到現在改了什麼</a></li>
+<li><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
+<li><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
+<li><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+</ul>
+<hr />
+<h2 id="一為什麼選這篇">一、為什麼選這篇</h2>
+<ul>
+<li><strong>接回已經學過的東西</strong>：第 1 課<a href="../c/hello.c%E6%80%8E%E9%BA%BC%E8%AE%8A%E6%88%90%E8%83%BD%E8%B7%91%E7%9A%84%E7%A8%8B%E5%BC%8F-%E7%B7%A8%E8%AD%AF%E7%9A%84%E5%9B%9B%E5%80%8B%E9%9A%8E%E6%AE%B5.html#%E5%85%AD%E5%9F%B7%E8%A1%8C%E5%BE%9E-execve-%E5%88%B0-write">第六節〈執行：從 <code>execve</code> 到 <code>write</code>〉</a>用 <code>strace</code> 看過 <code>execve</code> 是一切的起點；
+<a href="../c/ELF%E7%9A%84interpreter%E6%98%AF%E4%BB%80%E9%BA%BC-%E5%8B%95%E6%85%8B%E8%BC%89%E5%85%A5%E5%99%A8%E8%88%87%E4%BA%95%E5%AD%97%E8%99%9F%E9%A9%9A%E5%98%86%E8%99%9F.html#%E5%9B%9B%E8%B7%9F%E8%85%B3%E6%9C%AC%E7%9A%84--%E6%98%AF%E5%90%8C%E4%B8%80%E5%80%8B%E6%A9%9F%E5%88%B6">ELF 的 interpreter 是什麼〈四、跟腳本的 <code>#!</code> 是同一個機制〉</a>做過 <code>#!/bin/cat</code> 的實驗；第 8 課<a href="../c/%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#%E8%AA%B0%E6%8A%8A-txt-%E6%8F%9B%E6%88%90%E6%AA%94%E5%90%8Dshell%E5%9C%A8-execve-%E4%B9%8B%E5%89%8D">〈誰把 <code>*.txt</code> 換成檔名〉</a>講過 <code>argv</code> 是 shell 組好、經 <code>execve</code> 交給程式的。這篇文章把這三件事在 <strong>kernel 裡面</strong>接起來。</li>
+<li><strong>預告後面的課</strong>：第 ② 站第 3 課（<code>execve</code> 與程式載入）、②K-2（<code>execve</code> 在 kernel 裡的實作）會正式教這一段；先讀過，到時候就有地圖。</li>
+<li><strong>好讀</strong>：這是外部作者投稿的教學文，一路跟著原始碼走，不需要先懂 kernel 的其他部分。</li>
+</ul>
+<h2 id="二讀之前要知道的">二、讀之前要知道的</h2>
+<p>文章預設讀者已經懂、但課程還沒正式教的東西：</p>
+<table>
+<thead>
+<tr>
+<th>文章裡出現的</th>
+<th>白話說明</th>
+<th>課程裡什麼時候正式教</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>execve()</code></td>
+<td>「把目前這個行程換成另一支程式」的系統呼叫：行程還是同一個（PID 不變），裡面跑的程式換掉</td>
+<td>第 ② 站第 3 課</td>
+</tr>
+<tr>
+<td>行程、<code>fork</code></td>
+<td>行程是「一支正在跑的程式」；shell 先 <code>fork</code> 複製自己，再在子行程裡 <code>execve</code></td>
+<td>第 ② 站第 2 課</td>
+</tr>
+<tr>
+<td><code>struct mm_struct</code>、<code>vm_area_struct</code></td>
+<td>kernel 用來記一個行程的記憶體配置（哪段位址放什麼）的結構</td>
+<td>第 ③ 站、③K-1</td>
+</tr>
+<tr>
+<td>堆疊（stack）往下長</td>
+<td>第 5 課<a href="../c/x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80%E4%BA%8C-call%E8%88%87ret%E3%80%81%E5%A0%86%E7%96%8A%E6%A1%86%E3%80%81%E5%8F%83%E6%95%B8%E8%88%87%E5%91%BC%E5%8F%AB%E6%85%A3%E4%BE%8B.html#%E4%BA%8C%E5%A0%86%E7%96%8Arsp-%E6%8C%87%E8%91%97%E9%A0%82%E7%AB%AF%E5%BE%80%E4%BD%8E%E4%BD%8D%E5%9D%80%E9%95%B7">第二節〈堆疊：<code>%rsp</code> 指著頂端，往低位址長〉</a>教過；這篇講的是新程式<strong>一開始</strong>的堆疊上放了什麼</td>
+<td>已教</td>
+</tr>
+<tr>
+<td>LSM（Linux Security Module，Linux 安全模組）</td>
+<td>SELinux、AppArmor 這類安全機制掛進 kernel 的介面：kernel 在關鍵步驟呼叫「掛勾」（hook），讓它們決定准不准</td>
+<td>不在主線，文章裡跳過也不影響理解</td>
+</tr>
+<tr>
+<td>credentials（<code>struct cred</code>）</td>
+<td>行程的身分：UID、GID、能力（capability）。setuid 程式執行時身分會變，就是在這裡改的</td>
+<td>第 ⑤ 站（權限）</td>
+</tr>
+<tr>
+<td>函式指標</td>
+<td><code>linux_binfmt</code> 裡的 <code>load_binary</code> 是函式指標，每種格式填自己的函式</td>
+<td>第 ① 站第 10 課</td>
+</tr>
+<tr>
+<td><code>ELOOP</code></td>
+<td>錯誤碼，<code>strerror</code> 是「Too many levels of symbolic links」——本來給符號連結繞圈用，這裡借來表示「腳本包太多層」</td>
+<td>第 8 課教過 <code>errno</code> 的用法</td>
+</tr>
+</tbody>
+</table>
+<h2 id="三分段導讀">三、分段導讀</h2>
+<p>原文分七段（第一段沒有標題）。</p>
+<p><strong>1.（開頭）作者為什麼寫這篇</strong>
+作者當時在實作一個新的系統呼叫 <code>execveat()</code>：跟 <code>execve()</code> 一樣，但用「已經開好的檔案描述符＋路徑」指定要執行的檔案（跟 <code>openat()</code> 那一族一樣）。做這件事的過程中把 <code>execve</code> 的路徑整個讀了一遍，於是寫成這兩篇文章。</p>
+<p><strong>2. The view from user space：從使用者空間看</strong></p>
+<ul>
+<li>到 3.18 為止，啟動新程式只有 <code>execve()</code> 這一條路。</li>
+<li><code>argv[0]</code> 是<strong>呼叫者愛填什麼就填什麼</strong>，kernel 不檢查它是不是程式的名字。</li>
+<li>執行腳本時，程式收到的 <code>argv</code> 會被改寫：直譯器的名字擠到最前面、腳本的路徑排在後面；<code>#!</code> 行如果有選項，會多一格。</li>
+<li>腳本可以拿另一個腳本當直譯器，一層包一層；包太多層會失敗，錯誤是 <code>ELOOP</code>。（<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節</a>實際跑給你看。）</li>
+</ul>
+<p><strong>3. Into the kernel: struct linux_binprm：進到 kernel</strong></p>
+<ul>
+<li>kernel 為這次執行準備一個 <code>struct linux_binprm</code>（binprm ＝ binary program），把「要執行的檔案」的所有資訊放進去。逐個欄位介紹：打開的檔案、檔名、直譯器名（為什麼要兩個名字：因為腳本）、新的記憶體空間、<code>argc</code>／<code>envc</code>、安全相關的欄位、身分（credentials）。</li>
+<li><strong>最重要的一個欄位是 <code>buf</code></strong>：檔案開頭的一小段（當時 128 byte，現在 256 byte），拿來判斷這是什麼格式。</li>
+<li>然後把檔名、環境變數、<code>argv</code> 字串<strong>複製到新程式的堆疊頂端</strong>。文章用一個文字圖畫出這時堆疊上有什麼。</li>
+</ul>
+<p><strong>4. Binary format handler iteration：輪流問每個格式處理器</strong></p>
+<ul>
+<li>kernel 有一串 <code>struct linux_binfmt</code>，每個代表一種執行檔格式，裡面的 <code>load_binary</code> 是函式指標。</li>
+<li><code>search_binary_handler()</code> 拿著 <code>linux_binprm</code> <strong>一個一個問</strong>：回傳負的「不認得」就換下一個，認得就由它接手載入。</li>
+<li>處理器可以<strong>遞迴</strong>再問一輪（腳本就是這樣），有層數上限，超過就是 <code>ELOOP</code>。</li>
+<li>當時還有個舊機制：都不認得、看起來又像二進位檔時，試著載入名叫 <code>binfmt-XXXX</code> 的模組（現在已經拿掉，見第五節）。</li>
+</ul>
+<p><strong>5. Binary formats：有哪些格式</strong>
+列出當時所有的格式處理器：<code>#!</code> 腳本、<code>binfmt_misc</code>、ELF、a.out、flat、還有幾個很冷門的。設定在 <code>fs/Kconfig.binfmt</code>。</p>
+<p><strong>6. Script invocation: binfmt_script.c：<code>#!</code> 是怎麼處理的</strong></p>
+<ul>
+<li>開頭是 <code>#!</code> 的檔案由 <code>fs/binfmt_script.c</code> 處理：從 <code>buf</code> 裡解析出直譯器路徑和（可能有的）一個參數字串。</li>
+<li>改寫堆疊上的參數：拿掉原本的 <code>argv[0]</code>，依序放進腳本路徑、<code>#!</code> 行的參數、直譯器名。</li>
+<li>把「要執行的檔案」換成直譯器、重讀它的開頭到 <code>buf</code>，然後<strong>回去重新問一輪</strong>格式處理器。</li>
+<li>只看 <code>buf</code> 那一段，所以 <code>#!</code> 行太長會被截斷。</li>
+</ul>
+<p><strong>7. Miscellaneous interpreter detection: binfmt_misc.c：用設定檔加新格式</strong></p>
+<ul>
+<li><code>binfmt_misc</code> 讓系統管理者<strong>在執行期</strong>告訴 kernel：「開頭是這幾個 byte（或副檔名是 X）的檔案，用這個直譯器跑」，設定介面是 <code>/proc/sys/fs/binfmt_misc/</code> 這個特殊檔案系統。</li>
+<li>文章的例子是 Java 的 <code>.class</code>（開頭 <code>0xCAFEBABE</code>）；鏈可以是 misc → 腳本 → ELF。</li>
+<li>第四節有本機現成的例子：Ubuntu 用它讓 <code>.pyc</code> 檔可以直接執行。</li>
+</ul>
+<h2 id="四在本機實際看一次">四、在本機實際看一次</h2>
+<p>範例在 <a href="../small-project/lwn-w01-how-programs-run/README.html"><code>small-project/lwn-w01-how-programs-run/examples/shebang/</code></a>。</p>
+<p><code>show_args.c</code>（檔案：<a href="../../small-project/lwn-w01-how-programs-run/examples/shebang/show_args.c"><code>show_args.c</code></a>）把收到的 <code>argv</code> 一格一格印出來，拿它當 <code>#!</code> 的直譯器，就看得到 kernel 交給直譯器的參數：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">argc</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;argv[%d] = </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="n">i</span><span class="p">]);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><code>mkscripts.sh</code>（檔案：<a href="../../small-project/lwn-w01-how-programs-run/examples/shebang/mkscripts.sh"><code>mkscripts.sh</code></a>）建立實驗用的腳本：</p>
+<pre><code class="language-sh"><span class="ch">#!/bin/sh</span>
+<span class="c1"># 建立 LWN 導讀第 1 週的實驗腳本（在這個資料夾裡執行：sh mkscripts.sh）</span>
+<span class="c1"># opt.sh：#! 行的直譯器後面帶三個選項，看 kernel 怎麼把它們交給直譯器</span>
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;#!./show_args -a -b -c\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>opt.sh
+<span class="c1"># s0～s6：一層包一層的腳本。s0 的直譯器是 show_args，s1 的直譯器是 s0，依此類推</span>
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;#!./show_args\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>s0
+<span class="k">for</span><span class="w"> </span>i<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="m">5</span><span class="w"> </span><span class="m">6</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">	</span><span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;#!./s%d\n&#39;</span><span class="w"> </span><span class="k">$((</span><span class="nv">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="k">))</span><span class="w"> </span>&gt;<span class="w"> </span>s<span class="nv">$i</span>
+<span class="k">done</span>
+chmod<span class="w"> </span>+x<span class="w"> </span>opt.sh<span class="w"> </span>s0<span class="w"> </span>s1<span class="w"> </span>s2<span class="w"> </span>s3<span class="w"> </span>s4<span class="w"> </span>s5<span class="w"> </span>s6
+</code></pre>
+<p>準備（<code>#!./show_args</code> 是相對路徑，相對於<strong>執行時的目前目錄</strong>，所以以下都在這個資料夾裡執行；用 bash 執行）：</p>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>show_args.c<span class="w"> </span>-o<span class="w"> </span>show_args<span class="w">   </span><span class="c1"># 編出直譯器</span>
+sh<span class="w"> </span>mkscripts.sh<span class="w">                              </span><span class="c1"># 建立 opt.sh 與 s0～s6</span>
+</code></pre>
+<p><strong>① <code>#!</code> 行的選項不會被拆開：整串變成一格</strong></p>
+<pre><code class="language-sh">./opt.sh<span class="w"> </span>x<span class="w"> </span>y<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span><span class="w">    </span><span class="c1"># opt.sh 的第一行是 #!./show_args -a -b -c</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_args&quot;
+argv[1] = &quot;-a -b -c&quot;
+argv[2] = &quot;./opt.sh&quot;
+argv[3] = &quot;x&quot;
+argv[4] = &quot;y&quot;
+exit=0
+</code></pre>
+<ul>
+<li>第 2 行：<code>-a -b -c</code> 是<strong>一格</strong>，不是三格。Linux 的 <code>binfmt_script</code> 把直譯器名後面的整段當成一個參數（原文的讀者留言有討論：其他作業系統拆法不一樣）。</li>
+<li>順序就是第三節第 6 段講的：直譯器、<code>#!</code> 行的參數、腳本路徑，最後才是使用者打的 <code>x</code>、<code>y</code>。</li>
+<li>原本的 <code>argv[0]</code>（<code>./opt.sh</code>）沒有留在第 0 格，換成直譯器名；腳本路徑是 kernel 另外放進去的。</li>
+</ul>
+<p><strong>② 一層包一層：5 層可以</strong></p>
+<pre><code class="language-sh">cat<span class="w"> </span>s4<span class="p">;</span><span class="w"> </span>./s4<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span><span class="w">    </span><span class="c1"># s4 的直譯器是 s3，s3 的是 s2……s0 的是 show_args</span>
+</code></pre>
+<pre><code class="language-text">#!./s3
+argv[0] = &quot;./show_args&quot;
+argv[1] = &quot;./s0&quot;
+argv[2] = &quot;./s1&quot;
+argv[3] = &quot;./s2&quot;
+argv[4] = &quot;./s3&quot;
+argv[5] = &quot;./s4&quot;
+exit=0
+</code></pre>
+<ul>
+<li>第 1 行是 <code>cat s4</code> 印的 <code>#!</code> 行。</li>
+<li>每經過一層腳本，那一層的路徑就被擠進 <code>argv</code>：最後跑起來的是 <code>show_args</code>，它看得到整條鏈。</li>
+<li><code>s4</code> 到 <code>show_args</code> 中間經過 <code>s4</code>、<code>s3</code>、<code>s2</code>、<code>s1</code>、<code>s0</code> 五個腳本，也就是改寫了 5 次。</li>
+</ul>
+<p><strong>③ 6 層就失敗：<code>ELOOP</code></strong></p>
+<pre><code class="language-sh">./s5<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span><span class="w">            </span><span class="c1"># 比 s4 多包一層</span>
+</code></pre>
+<pre><code class="language-text">bash: ./s5: ./s4: bad interpreter: Too many levels of symbolic links
+exit=126
+</code></pre>
+<ul>
+<li>錯誤訊息是 bash 印的：<code>execve</code> 失敗、<code>errno</code> 是 <code>ELOOP</code>，<code>strerror</code> 翻成「Too many levels of symbolic links」——明明沒有符號連結，因為 kernel 借用了這個錯誤碼。</li>
+<li>上限寫在現在的 <code>fs/exec.c</code> 的 <code>exec_binprm()</code> 裡：註解說允許 5 層改寫，<code>depth &gt; 5</code> 就回傳 <code>-ELOOP</code>。跟 ② 的 5 層對得上。</li>
+<li><code>exit=126</code> 是 bash 的慣例：「找到了檔案但執行不了」。</li>
+</ul>
+<p><strong>④ 本機的 <code>binfmt_misc</code>：Ubuntu 讓 <code>.pyc</code> 可以直接執行</strong></p>
+<pre><code class="language-sh">ls<span class="w"> </span>/proc/sys/fs/binfmt_misc<span class="w">                     </span><span class="c1"># 列出已註冊的格式</span>
+</code></pre>
+<pre><code class="language-text">python3.12
+register
+status
+</code></pre>
+<pre><code class="language-sh">cat<span class="w"> </span>/proc/sys/fs/binfmt_misc/python3.12<span class="w">         </span><span class="c1"># 看這個格式的設定</span>
+</code></pre>
+<pre><code class="language-text">enabled
+interpreter /usr/bin/python3.12
+flags: 
+offset 0
+magic cb0d0d0a
+</code></pre>
+<pre><code class="language-sh">head<span class="w"> </span>-c<span class="w"> </span><span class="m">4</span><span class="w"> </span>/usr/lib/python3.12/__pycache__/os.cpython-312.pyc<span class="w"> </span><span class="p">|</span><span class="w"> </span>od<span class="w"> </span>-An<span class="w"> </span>-tx1<span class="w">   </span><span class="c1"># .pyc 檔開頭的 4 byte</span>
+</code></pre>
+<pre><code class="language-text"> cb 0d 0d 0a
+</code></pre>
+<ul>
+<li><code>register</code>、<code>status</code> 是控制用的特殊檔案；其餘每個檔案是一個已註冊的格式，這台機器只有 <code>python3.12</code>。</li>
+<li>設定的意思：檔案從第 0 個 byte（<code>offset 0</code>）開始是 <code>cb 0d 0d 0a</code>（<code>magic</code>）的，就交給 <code>/usr/bin/python3.12</code> 執行。</li>
+<li>最後一個指令證明 Python 3.12 編譯出來的 <code>.pyc</code> 開頭就是這 4 個 byte。所以一個有執行權限的 <code>.pyc</code> 可以直接 <code>./x.pyc</code> 執行——這跟原文 Java <code>.class</code> 的例子是同一個機制。</li>
+</ul>
+<h2 id="五2015-年到現在改了什麼">五、2015 年到現在改了什麼</h2>
+<p>原文的原始碼連結都指向 3.18 版。2026-11-09 對照主線（torvalds/linux 的 master）的原始碼：</p>
+<table>
+<thead>
+<tr>
+<th>原文（3.18）</th>
+<th>現在的主線</th>
+<th>影響</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>入口是 <code>do_execve_common()</code></td>
+<td>改名 <code>do_execveat_common()</code>：<code>execve</code> 和 <code>execveat</code> 都走它</td>
+<td>讀原始碼時找新名字</td>
+</tr>
+<tr>
+<td><code>buf</code> 是 128 byte</td>
+<td><code>BINPRM_BUF_SIZE</code> 是 <strong>256</strong></td>
+<td><code>#!</code> 行可以比較長</td>
+</tr>
+<tr>
+<td><code>#!</code> 行太長就靜靜截斷</td>
+<td>直譯器<strong>路徑</strong>被截斷時回傳 <code>-ENOEXEC</code>（註解：不要執行被截斷的直譯器路徑）；只有參數被截斷是允許的</td>
+<td>不會因為截斷而執行到錯的程式</td>
+</tr>
+<tr>
+<td>都不認得時試著載入 <code>binfmt-XXXX</code> 模組</td>
+<td>這段已經拿掉</td>
+<td>—</td>
+</tr>
+<tr>
+<td>有 a.out、em86、SOM 等格式</td>
+<td><code>fs/Kconfig.binfmt</code> 只剩 ELF、ELF FDPIC、腳本、flat、misc</td>
+<td>老格式都移除了</td>
+</tr>
+<tr>
+<td>層數上限在 <code>search_binary_handler()</code> 的遞迴</td>
+<td>改成 <code>exec_binprm()</code> 裡的迴圈，<code>depth &gt; 5</code> 回傳 <code>-ELOOP</code></td>
+<td>行為一樣（第四節 ②③）</td>
+</tr>
+<tr>
+<td>（第二篇）<code>flush_old_exec()</code></td>
+<td>改名 <code>begin_new_exec()</code></td>
+<td>下週讀第二篇時會用到</td>
+</tr>
+</tbody>
+</table>
+<p><strong>教訓</strong>：LWN 的舊文章觀念通常還對，但<strong>函式名、常數、檔案路徑會變</strong>。讀舊文章時，搭配現在的原始碼對照（之後 K0 編好 kernel，就直接在自己的原始碼樹裡 <code>grep</code>）。</p>
+<h2 id="六術語表">六、術語表</h2>
+<table>
+<thead>
+<tr>
+<th>英文</th>
+<th>中文說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>binfmt（binary format）</td>
+<td>執行檔格式；kernel 裡每種格式有一個處理器</td>
+</tr>
+<tr>
+<td><code>struct linux_binprm</code></td>
+<td>一次 <code>execve</code> 的「工作單」：要執行的檔案、參數、記憶體、身分都放在這裡</td>
+</tr>
+<tr>
+<td><code>struct linux_binfmt</code></td>
+<td>一個格式處理器：裡面最重要的是 <code>load_binary</code> 函式指標</td>
+</tr>
+<tr>
+<td>interpreter（直譯器）</td>
+<td><code>#!</code> 後面那支程式；ELF 的 <code>PT_INTERP</code>（<code>ld.so</code>）也叫 interpreter</td>
+</tr>
+<tr>
+<td>shebang</td>
+<td><code>#!</code> 這兩個字元的俗稱</td>
+</tr>
+<tr>
+<td>LSM hook</td>
+<td>安全模組在 kernel 關鍵步驟插入的檢查點</td>
+</tr>
+<tr>
+<td>setuid</td>
+<td>執行時把行程身分換成檔案擁有者的機制（例如 <code>passwd</code>）</td>
+</tr>
+<tr>
+<td><code>ELOOP</code></td>
+<td>「太多層」的錯誤碼，這裡指腳本包太多層</td>
+</tr>
+<tr>
+<td>contributed article</td>
+<td>外部作者投稿、LWN 編輯過的文章（相對於 LWN 編輯自己寫的）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="七社群觀察">七、社群觀察</h2>
+<ul>
+<li><strong>作者 David Drysdale</strong>：文章開頭的 <code>execveat()</code> 是他當時正在提交的 patch，動機之一是讓 Capsicum 這類沙箱不必靠 <code>/proc</code> 也能做 <code>fexecve()</code>；這個系統呼叫後來在 <strong>Linux 3.19</strong> 合進主線（本機 <code>man 2 execveat</code> 的 HISTORY 一節寫「Linux 3.19」）。這是一個常見的路：<strong>為了實作一個新功能讀懂了一段程式碼，順手寫成文章</strong>；LWN 刊登外部投稿，這也是在社群累積能見度的一種方法。</li>
+<li><strong>讀者留言</strong>（原文頁面底下）：
+<ul>
+<li>一串討論 <code>#!</code> 行的參數在不同作業系統怎麼拆（Linux 整串當一格、有的系統會拆開），大家推薦 Sven Mascheck 整理的各系統差異頁面。第四節 ① 就是 Linux 的行為。</li>
+<li>2019 年有人回報文章裡的原始碼連結壞了——這正是第五節講的「舊文章的連結與名字會變」。</li>
+</ul>
+</li>
+<li><strong>誰在維護這一塊</strong>：kernel 原始碼根目錄的 <code>MAINTAINERS</code> 檔裡有 exec／binfmt 相關的一段，寫著誰負責收這些檔案的 patch。到 K1 學會 <code>get_maintainer.pl</code> 之後，對 <code>fs/exec.c</code> 跑一次就查得到（這份導讀沒有先查，留給你到時候自己查）。</li>
+</ul>
+<h2 id="八讀完要能回答的問題">八、讀完要能回答的問題</h2>
+<blockquote>
+<p>在對話裡回答，Claude 批改；不排間隔複習。</p>
+</blockquote>
+<ol>
+<li><code>execve()</code> 執行一個 <code>#!</code> 腳本時，kernel 為什麼要讀檔案開頭的一段到 <code>buf</code>？<code>binfmt_script</code> 認出 <code>#!</code> 之後做了哪三件事（改寫什麼、換掉什麼、然後呢）？</li>
+<li>用第四節 ① 的輸出說明：<code>#!./show_args -a -b -c</code> 的腳本執行時，直譯器收到的 <code>argv</code> 為什麼是那個順序？<code>-a -b -c</code> 為什麼是一格？</li>
+<li><code>binfmt_misc</code> 跟 <code>binfmt_script</code> 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？</li>
+</ol>
+
+</main>
+</div>
+</body>
+</html>

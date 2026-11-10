@@ -25,6 +25,7 @@
 | [s1-06-multi-file](./s1-06-multi-file/) | [quiz](./s1-06-multi-file/quiz.md) | ① 第 6 課 | 把單檔程式拆成三個檔案、三個檔案共用全域變數、函式裡的 `static`、讀三種連結錯誤、自己寫 `Makefile`（`-MMD -MP`） | [多檔案的C程式](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html) | 作業 5 題已交、已批改（2026-10-21～22）；自我測驗 6 題（18 小題）已交、已批改（2026-10-22） |
 | [s1-07-libraries](./s1-07-libraries/) | [quiz](./s1-07-libraries/quiz.md) | ① 第 7 課 | 做靜態函式庫看拉了哪些成員、兩個互相依賴的函式庫的順序、做 `.so`（`-fPIC`、GOT、`RUNPATH`、符號插入）、`.so` 依賴 `.so` 時 `RUNPATH` 只管直接依賴、靜態 vs 動態更新與 SONAME | [靜態與動態函式庫](../html/c/靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so.html) | 作業 5 題（15 小題）10-27、10-28 批改完；自我測驗 13 題 10-31 全部過關、進複習排程（10-2、10-3 延到第 ③ 站） |
 | [s1-08-wc-cat](./s1-08-wc-cat/) | [quiz](./s1-08-wc-cat/quiz.md) | ① 第 8 課（本站專案） | 自己寫 `mycat`（多檔案、`-`、錯誤後繼續、結束狀態）、`mywc`（行／字／byte、總計、跟 `LC_ALL=C wc` 一致）、替 `mywc` 加 `-l`／`-w`／`-c` | [寫自己的wc與cat](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html) | 作業與測驗未交 |
+| [lwn-w01-how-programs-run](./lwn-w01-how-programs-run/) | — | 平行軌道 D 第 1 週 | LWN 導讀的範例：`#!` 帶選項、腳本包腳本的層數上限 | [LWN導讀-01](../lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md) | 範例，無作業 |
 
 ---
 > 新增練習時，記得把它加進上面的「練習列表」表格；批改完更新「狀態」。
