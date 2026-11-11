@@ -2256,9 +2256,9 @@ $ cat -n tr.txt | sed -n '33,38p'
    > **核心關鍵**（答到這幾點就算對）：
    >
    > 1. 印出 `0 adir`，結束狀態 0。
-   > 2. 錯在：讀取錯誤被當成「正常讀完」——`getc` 出錯和讀到檔尾都回傳 `EOF`，不檢查 `ferror` 就分不出來；結果看起來像「這個檔案裡沒有 `a`」，結束狀態 0 又告訴呼叫者（shell 的 `&&`、腳本）成功了，錯誤被靜靜吞掉。
+   > 2. 錯在：錯誤被靜靜吞掉——輸出 `0 adir` 看起來像正常結果（「這個檔案裡沒有 `a`」），結束狀態 0 又告訴呼叫者（shell 的 `&&`、腳本）成功了。
    >
-   > **詳細說明**：本機實測刪掉 `if (ferror(fp)) { … }` 那段後：`./noferr adir a` 印 `0 adir`、`exit=0`，什麼錯誤訊息都沒有。對照空檔案或沒有 `a` 的檔案，輸出一模一樣，使用者和腳本都分不出來。
+   > **詳細說明**：`getc` 出錯和讀到檔尾都回傳 `EOF`，不檢查 `ferror` 就分不出來，讀取錯誤因此被當成「正常讀完」（這是「為什麼會印 0」的機制，題目沒問，2026-11-11 依使用者意見從核心關鍵移到這裡）。本機實測刪掉 `if (ferror(fp)) { … }` 那段後：`./noferr adir a` 印 `0 adir`、`exit=0`，什麼錯誤訊息都沒有。對照空檔案或沒有 `a` 的檔案，輸出一模一樣，使用者和腳本都分不出來。
 4. 情境題：用第 3 題的 `countch`（`./countch 檔名 字元` 把「次數 檔名」用 `printf` 印到 `stdout`、回傳 0；開檔失敗時用 `perror(檔名)` 印到 `stderr`、回傳 1；完整原始碼在第 3 題），`printf 'banana\n' > fruit.txt` 之後執行 `./countch fruit.txt a > result.txt; ./countch nofile.txt a >> result.txt; echo "exit=$?"`。(1) 終端機上會看到哪幾行？`result.txt` 裡有什麼？為什麼？(2) 用 `printf 'hello world\n' > one.txt; printf 'no newline at end' > nonl.txt` 建兩個檔案（`nofile.txt` 不存在），GNU `wc one.txt nofile.txt nonl.txt` 印了兩個檔案的結果、一行錯誤和 `total`，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？
 
    > **參考答案**（核心關鍵＋詳細說明）

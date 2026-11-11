@@ -268,8 +268,29 @@ head -c 4 /usr/lib/python3.12/__pycache__/os.cpython-312.pyc | od -An -tx1   # .
 > 在對話裡回答，Claude 批改；不排間隔複習。
 
 1. `execve()` 執行一個 `#!` 腳本時，kernel 為什麼要讀檔案開頭的一段到 `buf`？`binfmt_script` 認出 `#!` 之後做了哪三件事（改寫什麼、換掉什麼、然後呢）？
+   > **參考答案**【[第三節第 4 段〈Binary format handler iteration〉、第 6 段〈Script invocation〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)、[第九節第 1 章](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事)】（2026-11-10～11 對話中作答，判定：對——「然後呢」那一點在對話裡補答正確）
+   > 核心關鍵：
+   > 1. `buf` 是檔案開頭的一段，kernel 拿它一個一個問格式處理器（`linux_binfmt`）認不認得，靠開頭的 byte（例如 `#!`、ELF 的魔數）決定由誰載入。
+   > 2. 改寫 `argv`：丟掉原本的 `argv[0]`，往前插入腳本路徑、`#!` 行的參數、直譯器名。
+   > 3. 把這次要執行的檔案換成直譯器。
+   > 4. 重讀直譯器的開頭到 `buf`，**再問一輪**格式處理器（直譯器是 ELF 就由 ELF 處理器載入；又是腳本就再改寫一次）。
+   >
+   > 詳細說明：這一切都在**同一次** `execve` 系統呼叫裡發生，不是又呼叫一次 `execve`（`strace` 只看得到 `opt.sh` 那一次）。因為第 4 點會一直遞迴，kernel 設了上限：改寫超過 5 次就回傳 `ELOOP`（第四節 ②③ 的 `s4` 成功、`s5` 失敗）。
 2. 用第四節 ① 的輸出說明：`#!./show_args -a -b -c` 的腳本執行時，直譯器收到的 `argv` 為什麼是那個順序？`-a -b -c` 為什麼是一格？
+   > **參考答案**【[第三節第 6 段〈Script invocation〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)、[第九節第 1 章](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事)】（2026-11-10 對話中作答，判定：對）
+   > 核心關鍵：
+   > 1. 順序是 kernel 改寫出來的：丟掉原本的 `argv[0]`，往前依序插入腳本路徑、`#!` 行的參數、直譯器名，所以是「直譯器 → `-a -b -c` → `./opt.sh` → `x` `y`」。
+   > 2. `binfmt_script` 只在直譯器名後面切一次，後面整段當成**一個**參數，所以 `-a -b -c` 是一格（shell 碰到空白就切，kernel 不會）。
+   >
+   > 詳細說明：shell 送出的是 `execve("./opt.sh", ["./opt.sh","x","y"])`，`-a -b -c` 寫在檔案裡、shell 沒讀；插進去的腳本路徑取自 `execve` 的第一個參數 `pathname`，不是原本的 `argv[0]`（第九節第 1 章對照 2 用 `exec -a FAKE` 證明）。其他作業系統對 `#!` 參數的拆法不同（第七節〈讀者留言〉）。
 3. `binfmt_misc` 跟 `binfmt_script` 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？
+   > **參考答案**【[第三節第 7 段〈Miscellaneous interpreter detection〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)、[第四節 ④〈本機的 `binfmt_misc`〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#四在本機實際看一次)】（2026-11-11 對話中作答，判定：大致對——缺 `binfmt_misc` 怎麼認出檔案、規則由誰註冊）
+   > 核心關鍵：
+   > 1. `binfmt_script` 認的是開頭兩個 byte `#!`；直譯器寫在檔案自己的 `#!` 行，由**寫這個檔案的人**決定。
+   > 2. `binfmt_misc` 拿 `buf` 去比對事先註冊的規則：從第幾個 byte（`offset`）起是哪幾個 byte（`magic`），或副檔名；檔案裡不必寫任何東西（`.pyc` 開頭是 `cb 0d 0d 0a`，沒有 `#!`）。
+   > 3. `binfmt_misc` 的直譯器寫在**註冊的規則**裡，由系統管理者（root）在**執行期**寫進 `/proc/sys/fs/binfmt_misc/register` 決定，不是由檔案決定。
+   >
+   > 詳細說明：本機的 `python3.12` 規則來自 `python3.12-minimal` 套件裝的 `/usr/lib/binfmt.d/python3.12.conf`（一行 `:python3.12:M::\xcb\x0d\x0d\x0a::/usr/bin/python3.12:`），開機時 `systemd-binfmt.service` 讀它、寫進 `register`；`register` 的權限是 `--w-------`，只有 root 能寫。兩者都是 binfmt 處理器，都會把要執行的檔案換成直譯器、再問一輪。
 
 ## 九、課後討論
 

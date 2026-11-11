@@ -13,7 +13,7 @@
 <div class="layout">
 <nav class="side">
 <div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">lwn</a></div>
-<div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleAnswers(true)">展開答案</button><button onclick="toggleAnswers(false)">收起答案</button></div>
 <ul>
 <li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
 <li class="l2"><a href="#%E4%B8%80%E7%82%BA%E4%BB%80%E9%BA%BC%E9%81%B8%E9%80%99%E7%AF%87">一、為什麼選這篇</a></li>
@@ -366,9 +366,39 @@ magic cb0d0d0a
 <p>在對話裡回答，Claude 批改；不排間隔複習。</p>
 </blockquote>
 <ol>
-<li><code>execve()</code> 執行一個 <code>#!</code> 腳本時，kernel 為什麼要讀檔案開頭的一段到 <code>buf</code>？<code>binfmt_script</code> 認出 <code>#!</code> 之後做了哪三件事（改寫什麼、換掉什麼、然後呢）？</li>
-<li>用第四節 ① 的輸出說明：<code>#!./show_args -a -b -c</code> 的腳本執行時，直譯器收到的 <code>argv</code> 為什麼是那個順序？<code>-a -b -c</code> 為什麼是一格？</li>
-<li><code>binfmt_misc</code> 跟 <code>binfmt_script</code> 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？</li>
+<li><code>execve()</code> 執行一個 <code>#!</code> 腳本時，kernel 為什麼要讀檔案開頭的一段到 <code>buf</code>？<code>binfmt_script</code> 認出 <code>#!</code> 之後做了哪三件事（改寫什麼、換掉什麼、然後呢）？<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 4 段〈Binary format handler iteration〉、第 6 段〈Script invocation〉</a>、<a href="#1-optsh-x-y-%E7%9A%84-argv-%E6%98%AF%E6%80%8E%E9%BA%BC%E4%BE%86%E7%9A%84pathname-%E5%92%8C-argv0-%E6%98%AF%E5%85%A9%E5%9B%9E%E4%BA%8B">第九節第 1 章</a>】（2026-11-10～11 對話中作答，判定：對——「然後呢」那一點在對話裡補答正確）<br />
+核心關鍵：</p>
+<ol>
+<li><code>buf</code> 是檔案開頭的一段，kernel 拿它一個一個問格式處理器（<code>linux_binfmt</code>）認不認得，靠開頭的 byte（例如 <code>#!</code>、ELF 的魔數）決定由誰載入。</li>
+<li>改寫 <code>argv</code>：丟掉原本的 <code>argv[0]</code>，往前插入腳本路徑、<code>#!</code> 行的參數、直譯器名。</li>
+<li>把這次要執行的檔案換成直譯器。</li>
+<li>重讀直譯器的開頭到 <code>buf</code>，<strong>再問一輪</strong>格式處理器（直譯器是 ELF 就由 ELF 處理器載入；又是腳本就再改寫一次）。</li>
+</ol>
+<p>詳細說明：這一切都在<strong>同一次</strong> <code>execve</code> 系統呼叫裡發生，不是又呼叫一次 <code>execve</code>（<code>strace</code> 只看得到 <code>opt.sh</code> 那一次）。因為第 4 點會一直遞迴，kernel 設了上限：改寫超過 5 次就回傳 <code>ELOOP</code>（第四節 ②③ 的 <code>s4</code> 成功、<code>s5</code> 失敗）。</p>
+</details>
+</li>
+<li>用第四節 ① 的輸出說明：<code>#!./show_args -a -b -c</code> 的腳本執行時，直譯器收到的 <code>argv</code> 為什麼是那個順序？<code>-a -b -c</code> 為什麼是一格？<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 6 段〈Script invocation〉</a>、<a href="#1-optsh-x-y-%E7%9A%84-argv-%E6%98%AF%E6%80%8E%E9%BA%BC%E4%BE%86%E7%9A%84pathname-%E5%92%8C-argv0-%E6%98%AF%E5%85%A9%E5%9B%9E%E4%BA%8B">第九節第 1 章</a>】（2026-11-10 對話中作答，判定：對）<br />
+核心關鍵：</p>
+<ol>
+<li>順序是 kernel 改寫出來的：丟掉原本的 <code>argv[0]</code>，往前依序插入腳本路徑、<code>#!</code> 行的參數、直譯器名，所以是「直譯器 → <code>-a -b -c</code> → <code>./opt.sh</code> → <code>x</code> <code>y</code>」。</li>
+<li><code>binfmt_script</code> 只在直譯器名後面切一次，後面整段當成<strong>一個</strong>參數，所以 <code>-a -b -c</code> 是一格（shell 碰到空白就切，kernel 不會）。</li>
+</ol>
+<p>詳細說明：shell 送出的是 <code>execve(&quot;./opt.sh&quot;, [&quot;./opt.sh&quot;,&quot;x&quot;,&quot;y&quot;])</code>，<code>-a -b -c</code> 寫在檔案裡、shell 沒讀；插進去的腳本路徑取自 <code>execve</code> 的第一個參數 <code>pathname</code>，不是原本的 <code>argv[0]</code>（第九節第 1 章對照 2 用 <code>exec -a FAKE</code> 證明）。其他作業系統對 <code>#!</code> 參數的拆法不同（第七節〈讀者留言〉）。</p>
+</details>
+</li>
+<li><code>binfmt_misc</code> 跟 <code>binfmt_script</code> 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 7 段〈Miscellaneous interpreter detection〉</a>、<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節 ④〈本機的 <code>binfmt_misc</code>〉</a>】（2026-11-11 對話中作答，判定：大致對——缺 <code>binfmt_misc</code> 怎麼認出檔案、規則由誰註冊）<br />
+核心關鍵：</p>
+<ol>
+<li><code>binfmt_script</code> 認的是開頭兩個 byte <code>#!</code>；直譯器寫在檔案自己的 <code>#!</code> 行，由<strong>寫這個檔案的人</strong>決定。</li>
+<li><code>binfmt_misc</code> 拿 <code>buf</code> 去比對事先註冊的規則：從第幾個 byte（<code>offset</code>）起是哪幾個 byte（<code>magic</code>），或副檔名；檔案裡不必寫任何東西（<code>.pyc</code> 開頭是 <code>cb 0d 0d 0a</code>，沒有 <code>#!</code>）。</li>
+<li><code>binfmt_misc</code> 的直譯器寫在<strong>註冊的規則</strong>裡，由系統管理者（root）在<strong>執行期</strong>寫進 <code>/proc/sys/fs/binfmt_misc/register</code> 決定，不是由檔案決定。</li>
+</ol>
+<p>詳細說明：本機的 <code>python3.12</code> 規則來自 <code>python3.12-minimal</code> 套件裝的 <code>/usr/lib/binfmt.d/python3.12.conf</code>（一行 <code>:python3.12:M::\xcb\x0d\x0d\x0a::/usr/bin/python3.12:</code>），開機時 <code>systemd-binfmt.service</code> 讀它、寫進 <code>register</code>；<code>register</code> 的權限是 <code>--w-------</code>，只有 root 能寫。兩者都是 binfmt 處理器，都會把要執行的檔案換成直譯器、再問一輪。</p>
+</details>
+</li>
 </ol>
 <h2 id="九課後討論">九、課後討論</h2>
 <p>追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。</p>
