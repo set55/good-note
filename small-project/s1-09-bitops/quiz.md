@@ -197,3 +197,35 @@ int main(int argc, char *argv[])
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
+
+### 6. 情境：`st_mode` 的類型欄位與權限位元（11-11 課後討論第 2 章追加）
+
+（2026-11-11 課後討論第 2 章延伸）情境題：用 `lstat` 讀到某個檔案的 `st_mode`，存在 `unsigned int m` 裡，`m` 是 `0120777`。用到的定義如下（[第十節第 2 章](../../html/c/位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.html#2-s_ifmts_ifregs_isregs_irwxus_irusr-逐行看每個遮罩蓋住哪幾位名字怎麼來)）：
+
+```c
+/* 本機 /usr/include/linux/stat.h 的定義（節錄） */
+#define S_IFMT  00170000
+#define S_IFLNK	 0120000
+#define S_IFREG  0100000
+#define S_ISREG(m)	(((m) & S_IFMT) == S_IFREG)
+#define S_IRWXU 00700
+#define S_IRUSR 00400
+```
+
+#### 6-1. `m & S_IFMT` 是多少（用八進位寫）？這是哪一種檔案？為什麼要先 `& S_IFMT` 再看？
+
+**第 1 次（YYYY-MM-DD）**
+```
+```
+
+#### 6-2. 同學判斷「是不是一般檔案」寫成 `if (m & S_IFREG)`，這個 `m` 會不會成立？為什麼這樣寫是錯的、`S_ISREG` 的寫法是對的？（從「`S_IFMT` 是遮罩、`S_IFREG` 是類型欄位的一個值」說明）
+
+**第 1 次（YYYY-MM-DD）**
+```
+```
+
+#### 6-3. `m & S_IRWXU`、`m & S_IRUSR` 各是多少？為什麼判斷「擁有者能不能讀」可以直接看 `m & S_IRUSR` 是不是 0，判斷類型卻不行？
+
+**第 1 次（YYYY-MM-DD）**
+```
+```

@@ -12,7 +12,7 @@
 <div class="layout">
 <nav class="side">
 <div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">c</a></div>
-<div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleAnswers(true)">展開答案</button><button onclick="toggleAnswers(false)">收起答案</button></div>
 <ul>
 <li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
 <li class="l2"><a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E5%9C%A8-kernel-%E8%A3%A1%E5%88%B0%E8%99%95%E9%83%BD%E6%98%AF">一、本課在做什麼：位元運算在 kernel 裡到處都是</a></li>
@@ -43,6 +43,7 @@
 <li class="l2"><a href="#%E5%8D%81%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96">十、課後討論</a></li>
 <li class="l3"><a href="#1-0xa0xa0xa-%E9%83%BD%E4%B8%80%E6%A8%A3%E5%89%8D%E7%B6%B4%E8%88%87%E6%95%B8%E5%AD%97%E4%B8%8D%E5%88%86%E5%A4%A7%E5%B0%8F%E5%AF%ABxxx">1. 0xA、0xa、0XA 都一樣：前綴與數字不分大小寫，%x／%X／%#x</a></li>
 <li class="l3"><a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">2. S_IFMT、S_IFREG、S_ISREG、S_IRWXU、S_IRUSR 逐行看：每個遮罩蓋住哪幾位、名字怎麼來</a></li>
+<li class="l3"><a href="#3-%E7%82%BA%E4%BB%80%E9%BA%BC-9--1001%E2%82%82--1001%E2%82%82--2%C2%B3%E4%BA%8C%E9%80%B2%E4%BD%8D%E7%9A%84%E5%B0%8F%E6%95%B8%E9%BB%9E%E4%BD%8D%E6%95%B8%E7%9A%84%E6%AC%8A%E9%87%8D%E8%88%87%E6%AD%A3%E8%A6%8F%E5%8C%96">3. 為什麼 9 ＝ 1001₂ ＝ 1.001₂ × 2³：二進位的小數點、位數的權重與正規化</a></li>
 <li class="l2"><a href="#%E8%87%AA%E6%88%91%E6%B8%AC%E9%A9%97">自我測驗</a></li>
 </ul>
 </nav>
@@ -928,15 +929,36 @@ nan         0x7fc00000  sign=0  exp=255 ( 128)  frac=0x400000
 </code></pre>
 <p>逐列看：</p>
 <ul>
-<li><strong>9</strong>：9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³。指數存 3 + 127 ＝ 130；有效數字存小數點後的 <code>001</code>，放在 23 位的最左邊：<code>001</code> 後面補 20 個 0 ＝ <code>0x100000</code>。</li>
-<li><strong>1</strong>：<code>1.0</code> × 2⁰，指數存 127，有效數字全 0。所以 <code>0x3f800000</code> 是 1.0f，看 kernel 或驅動程式的十六進位傾印時常會遇到。</li>
-<li><strong>−2.5</strong>：2.5 ＝ <code>10.1</code>₂ ＝ <code>1.01</code>₂ × 2¹。符號 1、指數 128、有效數字 <code>01</code> 後面補 0 ＝ <code>0x200000</code>。跟 2.5 只差最高的符號位。</li>
-<li><strong>0.1</strong>：二進位是 <code>0.000110011001100…</code>（<code>0011</code> 無限循環），＝ <code>1.1001100…</code>₂ × 2⁻⁴。23 位存不下無限循環，只能<strong>捨入</strong>：<code>0x4ccccd</code> 最後的 <code>d</code>（<code>1101</code>）就是 <code>…1100 1100</code> 進位後的結果。所以存進去的是 0.100000001，比 0.1 大一點點。</li>
-<li><strong>0 與 −0</strong>：指數、有效數字全 0。符號位不同，所以有兩個 0；<code>0.0 == -0.0</code> 比較起來是相等的。</li>
-<li><strong>16777216 與 16777217</strong>：兩個<strong>存成同一個值</strong>。16777216 ＝ 2²⁴，指數 24；有效數字只有 23 位，小數點後第 23 位代表 2²⁴⁻²³ ＝ 2，也就是<strong>這個範圍裡相鄰兩個 <code>float</code> 差 2</strong>，16777217 夾在中間，只能捨入成其中一個。一般來說，指數是 e 時，相鄰兩個 <code>float</code> 差 2^(e−23)：數越大，間距越大。</li>
-<li><strong>inf</strong>：指數全 1（255）、有效數字 0。<strong>nan</strong>：指數全 1、有效數字非 0。</li>
-<li><strong>0.1 + 0.2 == 0.3 是假</strong>：三個都不是精確的值，0.1 和 0.2 的捨入誤差加起來，跟 0.3 自己的捨入誤差不一樣。這裡的 <code>0.1</code> 沒有 <code>f</code>，是 <code>double</code>；比較浮點數要比「差的絕對值小於某個容許誤差」，不能用 <code>==</code>。</li>
-<li>最後兩行：<code>double</code> 的 0.1 比較接近（誤差在小數第 18 位），<code>float</code> 的 0.1f 在小數第 9 位就不一樣了。精度：<code>float</code> 約 7 位十進位，<code>double</code> 約 16 位。</li>
+<li>
+<p><strong>9</strong>：9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³。指數存 3 + 127 ＝ 130；有效數字存小數點後的 <code>001</code>，放在 23 位的最左邊：<code>001</code> 後面補 20 個 0 ＝ <code>0x100000</code>。</p>
+<blockquote>
+<p>課後討論：<a href="#3-%E7%82%BA%E4%BB%80%E9%BA%BC-9--1001%E2%82%82--1001%E2%82%82--2%C2%B3%E4%BA%8C%E9%80%B2%E4%BD%8D%E7%9A%84%E5%B0%8F%E6%95%B8%E9%BB%9E%E4%BD%8D%E6%95%B8%E7%9A%84%E6%AC%8A%E9%87%8D%E8%88%87%E6%AD%A3%E8%A6%8F%E5%8C%96">第十節第 3 章〈為什麼 9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³：二進位的小數點、位數的權重與正規化〉</a></p>
+</blockquote>
+</li>
+<li>
+<p><strong>1</strong>：<code>1.0</code> × 2⁰，指數存 127，有效數字全 0。所以 <code>0x3f800000</code> 是 1.0f，看 kernel 或驅動程式的十六進位傾印時常會遇到。</p>
+</li>
+<li>
+<p><strong>−2.5</strong>：2.5 ＝ <code>10.1</code>₂ ＝ <code>1.01</code>₂ × 2¹。符號 1、指數 128、有效數字 <code>01</code> 後面補 0 ＝ <code>0x200000</code>。跟 2.5 只差最高的符號位。</p>
+</li>
+<li>
+<p><strong>0.1</strong>：二進位是 <code>0.000110011001100…</code>（<code>0011</code> 無限循環），＝ <code>1.1001100…</code>₂ × 2⁻⁴。23 位存不下無限循環，只能<strong>捨入</strong>：<code>0x4ccccd</code> 最後的 <code>d</code>（<code>1101</code>）就是 <code>…1100 1100</code> 進位後的結果。所以存進去的是 0.100000001，比 0.1 大一點點。</p>
+</li>
+<li>
+<p><strong>0 與 −0</strong>：指數、有效數字全 0。符號位不同，所以有兩個 0；<code>0.0 == -0.0</code> 比較起來是相等的。</p>
+</li>
+<li>
+<p><strong>16777216 與 16777217</strong>：兩個<strong>存成同一個值</strong>。16777216 ＝ 2²⁴，指數 24；有效數字只有 23 位，小數點後第 23 位代表 2²⁴⁻²³ ＝ 2，也就是<strong>這個範圍裡相鄰兩個 <code>float</code> 差 2</strong>，16777217 夾在中間，只能捨入成其中一個。一般來說，指數是 e 時，相鄰兩個 <code>float</code> 差 2^(e−23)：數越大，間距越大。</p>
+</li>
+<li>
+<p><strong>inf</strong>：指數全 1（255）、有效數字 0。<strong>nan</strong>：指數全 1、有效數字非 0。</p>
+</li>
+<li>
+<p><strong>0.1 + 0.2 == 0.3 是假</strong>：三個都不是精確的值，0.1 和 0.2 的捨入誤差加起來，跟 0.3 自己的捨入誤差不一樣。這裡的 <code>0.1</code> 沒有 <code>f</code>，是 <code>double</code>；比較浮點數要比「差的絕對值小於某個容許誤差」，不能用 <code>==</code>。</p>
+</li>
+<li>
+<p>最後兩行：<code>double</code> 的 0.1 比較接近（誤差在小數第 18 位），<code>float</code> 的 0.1f 在小數第 9 位就不一樣了。精度：<code>float</code> 約 7 位十進位，<code>double</code> 約 16 位。</p>
+</li>
 </ul>
 <p>圖二：<code>9.0f</code> ＝ <code>0x41100000</code> 的 32 個位元：</p>
 <pre><code class="language-text"> 位元: 31 | 30 ............ 23 | 22 ........................................ 0
@@ -1058,6 +1080,7 @@ nan         0x7fc00000  sign=0  exp=255 ( 128)  frac=0x400000
 <ul>
 <li><a href="#1-0xa0xa0xa-%E9%83%BD%E4%B8%80%E6%A8%A3%E5%89%8D%E7%B6%B4%E8%88%87%E6%95%B8%E5%AD%97%E4%B8%8D%E5%88%86%E5%A4%A7%E5%B0%8F%E5%AF%ABxxx">第 1 章</a>：<code>0xA</code>、<code>0xa</code>、<code>0XA</code> 都一樣：前綴與數字不分大小寫，<code>%x</code>／<code>%X</code>／<code>%#x</code></li>
 <li><a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第 2 章</a>：<code>S_IFMT</code>、<code>S_IFREG</code>、<code>S_ISREG</code>、<code>S_IRWXU</code>、<code>S_IRUSR</code> 逐行看：每個遮罩蓋住哪幾位、名字怎麼來</li>
+<li><a href="#3-%E7%82%BA%E4%BB%80%E9%BA%BC-9--1001%E2%82%82--1001%E2%82%82--2%C2%B3%E4%BA%8C%E9%80%B2%E4%BD%8D%E7%9A%84%E5%B0%8F%E6%95%B8%E9%BB%9E%E4%BD%8D%E6%95%B8%E7%9A%84%E6%AC%8A%E9%87%8D%E8%88%87%E6%AD%A3%E8%A6%8F%E5%8C%96">第 3 章</a>：為什麼 9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³：二進位的小數點、位數的權重與正規化</li>
 </ul>
 <h3 id="1-0xa0xa0xa-都一樣前綴與數字不分大小寫xxx">1. <code>0xA</code>、<code>0xa</code>、<code>0XA</code> 都一樣：前綴與數字不分大小寫，<code>%x</code>／<code>%X</code>／<code>%#x</code></h3>
 <blockquote>
@@ -1160,13 +1183,124 @@ S_IRUSR 0000400    0  0  0  0 |  0  0  0 |  1  0  0 |  0  0  0 |  0  0  0
 <li>每種類型都有對應的 <code>S_ISxxx(m)</code>：<code>S_ISLNK</code>、<code>S_ISDIR</code>、<code>S_ISCHR</code>、<code>S_ISBLK</code>、<code>S_ISFIFO</code>、<code>S_ISSOCK</code>，寫法都是 <code>(((m) &amp; S_IFMT) == S_IFxxx)</code>。</li>
 <li>權限：擁有者 <code>S_IRWXU 00700</code>、<code>S_IRUSR 00400</code>、<code>S_IWUSR 00200</code>、<code>S_IXUSR 00100</code>；群組、其他人把 <code>U</code>／<code>USR</code> 換成 <code>G</code>／<code>GRP</code>、<code>O</code>／<code>OTH</code>（例如 <code>S_IRWXG 00070</code>、<code>S_IROTH 00004</code>）。</li>
 </ul>
+<h3 id="3-為什麼-9--1001₂--1001₂--2³二進位的小數點位數的權重與正規化">3. 為什麼 9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³：二進位的小數點、位數的權重與正規化</h3>
+<blockquote>
+<p>2026-11-11 課後提問：「9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³ 為什麼可以這樣寫」<br />
+正文出處：<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>的「逐列看」第一點（<strong>9</strong>）。</p>
+</blockquote>
+<p><strong>結論：二進位跟十進位一樣，乘以 2 就是小數點往右移一位、除以 2 就是往左移一位。<code>1.001</code>₂ × 2³ 是把 <code>1.001</code>₂ 的小數點往右移 3 位，得到 <code>1001</code>₂ ＝ 9。這種「小數點前只留一個 1」的寫法叫正規化（normalization），IEEE 754 存的就是正規化後的樣子。</strong></p>
+<h4 id="位數的權重小數點右邊也有位數">位數的權重：小數點右邊也有位數</h4>
+<p>十進位每往左一位權重乘 10，小數點右邊依序是 10⁻¹、10⁻²……。二進位也一樣，只是底數換成 2：</p>
+<table>
+<thead>
+<tr>
+<th>位數</th>
+<th>2³</th>
+<th>2²</th>
+<th>2¹</th>
+<th>2⁰</th>
+<th>.</th>
+<th>2⁻¹</th>
+<th>2⁻²</th>
+<th>2⁻³</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>權重</td>
+<td>8</td>
+<td>4</td>
+<td>2</td>
+<td>1</td>
+<td>.</td>
+<td>0.5</td>
+<td>0.25</td>
+<td>0.125</td>
+</tr>
+<tr>
+<td><code>1001</code>₂</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>1.001</code>₂</td>
+<td></td>
+<td></td>
+<td></td>
+<td>1</td>
+<td>.</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>1001</code>₂ ＝ 8 + 1 ＝ 9。</li>
+<li><code>1.001</code>₂ ＝ 1 + 0.125 ＝ 1.125（小數點右邊第三位的權重是 2⁻³ ＝ 0.125）。</li>
+</ul>
+<h4 id="乘以-2³--小數點往右移-3-位">乘以 2³ ＝ 小數點往右移 3 位</h4>
+<p>每一位的權重乘以 2³，就是每一位都往左「升」三格：原本 2⁰ 那位變成 2³，原本 2⁻³ 那位變成 2⁰。寫法上看起來就是小數點往右移 3 位：</p>
+<pre><code class="language-text">1.001₂ × 2³  →  小數點右移 3 位  →  1001.₂  =  9
+1.125  × 8   =  9                  （用十進位驗算）
+</code></pre>
+<p>跟十進位的 1.234 × 10³ ＝ 1234 是同一件事，只是十進位乘 10 移一位、二進位乘 2 移一位。反方向也成立：除以 2 是小數點往左移一位，所以 <code>1001</code>₂ 可以寫成 <code>100.1</code>₂ × 2¹、<code>10.01</code>₂ × 2²、<code>1.001</code>₂ × 2³……，全部都是 9。</p>
+<h4 id="為什麼偏偏選-1001₂--2³正規化">為什麼偏偏選 <code>1.001</code>₂ × 2³：正規化</h4>
+<p>同一個數有無限多種寫法，標準要選一種固定的：<strong>移動小數點，讓它前面只剩一個 1</strong>。這樣做有兩個好處：</p>
+<ol>
+<li>每個數只有一種寫法，比較大小、做運算都簡單。</li>
+<li>不是 0 的二進位數，最高位一定是 1，所以正規化後小數點前<strong>一定是 1</strong>，這個 1 根本不必存（正文〈格式：二進位的科學記號〉講的「多賺一位精度」）。<code>float</code> 只存小數點後面的 <code>001</code>，再補 0 到 23 位；指數存移動的次數 3（加偏移量 127 後是 130）。</li>
+</ol>
+<p>正規化的步驟：寫出二進位 → 數小數點要往左（或往右）移幾位才會只剩最高的那個 1 在前面 → 移的位數就是指數（往左移是正、往右移是負）。正文的其他例子照同樣步驟：</p>
+<ul>
+<li>2.5 ＝ <code>10.1</code>₂ → 小數點往左移 1 位 → <code>1.01</code>₂ × 2¹。</li>
+<li>0.1 ＝ <code>0.000110011…</code>₂ → 往右移 4 位 → <code>1.10011…</code>₂ × 2⁻⁴（指數是負的）。</li>
+</ul>
+<h4 id="實驗讓-printf-直接印出正規化後的樣子">實驗：讓 <code>printf</code> 直接印出正規化後的樣子</h4>
+<p><code>printf</code> 的 <code>%a</code> 用<strong>十六進位</strong>印出浮點數的「1.有效數字 × 2^指數」，<code>p</code> 後面是 2 的指數。小數點後的每個十六進位數字剛好對應 4 個二進位位元，所以可以直接換回二進位對照。<code>binpoint.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/binpoint/binpoint.c"><code>binpoint.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* binpoint.c：%a 用十六進位印出浮點數正規化後的「1.xxx × 2^指數」 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;math.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">float</span><span class="w"> </span><span class="n">vals</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mf">9.0f</span><span class="p">,</span><span class="w"> </span><span class="mf">1.125f</span><span class="p">,</span><span class="w"> </span><span class="mf">2.5f</span><span class="p">,</span><span class="w"> </span><span class="mf">0.1f</span><span class="w"> </span><span class="p">};</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">size_t</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="k">sizeof</span><span class="w"> </span><span class="n">vals</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="k">sizeof</span><span class="w"> </span><span class="n">vals</span><span class="p">[</span><span class="mi">0</span><span class="p">];</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%-11.9g %a</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">vals</span><span class="p">[</span><span class="n">i</span><span class="p">],</span><span class="w"> </span><span class="n">vals</span><span class="p">[</span><span class="n">i</span><span class="p">]);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;ldexpf(1.125f, 3) = %g</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">ldexpf</span><span class="p">(</span><span class="mf">1.125f</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra binpoint.c -o binpoint -lm &amp;&amp; ./binpoint
+9           0x1.2p+3
+1.125       0x1.2p+0
+2.5         0x1.4p+1
+0.100000001 0x1.99999ap-4
+ldexpf(1.125f, 3) = 9
+</code></pre>
+<ul>
+<li>第 1 行：9 印成 <code>0x1.2p+3</code>。十六進位的 <code>.2</code> 是二進位的 <code>.0010</code>，所以是 <code>1.0010</code>₂ × 2³ ＝ <code>1.001</code>₂ × 2³，跟正文一樣。</li>
+<li>第 2 行：1.125 是 <code>0x1.2p+0</code>，有效數字跟 9 完全一樣，只差指數 3 → 0。9 跟 1.125 就是「同一串位元，小數點放在不同位置」。</li>
+<li>第 3 行：2.5 是 <code>0x1.4p+1</code>，<code>.4</code> ＝ <code>.0100</code>₂，即 <code>1.01</code>₂ × 2¹。</li>
+<li>第 4 行：0.1f 是 <code>0x1.99999ap-4</code>，<code>9</code> ＝ <code>1001</code>₂，所以有效數字是 <code>1.1001 1001…</code>₂，指數 −4；最後的 <code>a</code> 就是捨入的結果（<code>float</code> 傳給 <code>printf</code> 時先變成 <code>double</code>，所以印的是 0.1f 那個值，精確轉成 <code>double</code>）。</li>
+<li>最後一行：<code>ldexpf(x, n)</code>（<code>&lt;math.h&gt;</code>）算 x × 2ⁿ，<code>ldexpf(1.125f, 3)</code> 是 9，數值上驗證 <code>1.001</code>₂ × 2³ ＝ 9。用到 <code>&lt;math.h&gt;</code> 的函式，所以連結時加 <code>-lm</code>。</li>
+</ul>
 <hr />
 <h2 id="自我測驗">自我測驗</h2>
 <blockquote>
-<p>參考答案寫在每題下面（第一次作答、批改完才會補上）；作答時先遮住答案。作答寫在 <a href="../small-project/s1-09-bitops/quiz.html"><code>small-project/s1-09-bitops/quiz</code></a>。</p>
+<p>參考答案寫在每題下面，HTML 版預設收起；作答時先不要打開，寫完再對答案（2026-11-11 起出題時就附上）。作答寫在 <a href="../small-project/s1-09-bitops/quiz.html"><code>small-project/s1-09-bitops/quiz</code></a>。</p>
 </blockquote>
 <ol>
-<li>下面的程式想檢查「<code>c</code> 的每一位翻過來是不是 <code>0x0F</code>」。為什麼 <code>if</code> 永遠不成立？gcc 的警告 <code>comparison of promoted bitwise complement of an unsigned value with constant</code> 裡的 promoted 指的是什麼？要怎麼改才對？<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<li>
+<p>下面的程式想檢查「<code>c</code> 的每一位翻過來是不是 <code>0x0F</code>」。為什麼 <code>if</code> 永遠不成立？gcc 的警告 <code>comparison of promoted bitwise complement of an unsigned value with constant</code> 裡的 promoted 指的是什麼？要怎麼改才對？</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
 <span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
 <span class="p">{</span>
@@ -1179,8 +1313,34 @@ S_IRUSR 0000400    0  0  0  0 |  0  0  0 |  1  0  0 |  0  0  0 |  0  0  0
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
-編譯：<code>gcc -Wall -Wextra q1.c -o q1</code></li>
-<li>下面三個函式的 <code>-O2</code> 組合語言如下。<code>sar1(-7)</code> 和 <code>div2(-7)</code> 各回傳多少？為什麼不一樣？為什麼 <code>div2</code> 比 <code>sar1</code> 多了 <code>shrl $31</code> 和 <code>addl</code> 兩行？為什麼 <code>shr1</code> 用的是 <code>shrl</code> 而不是 <code>sarl</code>？<pre><code class="language-c"><span class="kt">int</span><span class="w"> </span><span class="nf">sar1</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<p>編譯：<code>gcc -Wall -Wextra q1.c -o q1</code></p>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>1-1</strong>【<a href="#%E5%AF%A6%E9%A9%97sizeof%E5%8A%A0%E6%B3%95">第六節〈實驗：<code>sizeof</code>、<code>~</code>、<code>&lt;&lt;</code>、加法〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><code>c</code> 參加 <code>~</code> 運算前先<strong>整數提升</strong>成 <code>int</code>：<code>0x000000F0</code>。</li>
+<li><code>~</code> 翻的是 32 位，得到 <code>0xFFFFFF0F</code>（−241），不等於 <code>0x0F</code>。</li>
+<li>不管 <code>c</code> 是多少，提升後高 24 位都是 0、翻過來都是 1，結果一定是負數，所以<strong>永遠不成立</strong>。</li>
+</ol>
+<p><strong>詳細說明</strong>：本機 <code>promote.c</code> 實測：<code>~c = -241 (0xffffff0f)</code>、<code>~c == 0x0F → 0</code>。比較前沒有「截回 8 位」這一步，截斷只發生在存回小型別或轉型時。</p>
+<p><strong>1-2</strong>【<a href="#%E5%85%AD%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E6%AF%94-int-%E5%B0%8F%E7%9A%84%E5%85%88%E8%AE%8A%E6%88%90-int">第六節〈整數提升：比 <code>int</code> 小的先變成 <code>int</code>〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>promoted 指<strong>整數提升</strong>：<code>unsigned char</code> 參加運算前先轉成 <code>int</code>（保留值，240 還是 240），<code>~</code> 是對提升後的 <code>int</code> 做的。</li>
+</ol>
+<p><strong>詳細說明</strong>：警告的全文意思是「拿一個無號值提升後的位元反相去跟常數比較」——提醒你比較的是 32 位的結果，不是 8 位。</p>
+<p><strong>1-3</strong>【<a href="#%E5%AF%A6%E9%A9%97sizeof%E5%8A%A0%E6%B3%95">第六節〈實驗：<code>sizeof</code>、<code>~</code>、<code>&lt;&lt;</code>、加法〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>把結果截回 8 位再比：<code>(unsigned char)~c == 0x0F</code>。</li>
+</ol>
+<p><strong>詳細說明</strong>：也可以寫 <code>(~c &amp; 0xFF) == 0x0F</code>，用遮罩留下低 8 位，效果一樣。kernel 處理 8 位元暫存器值時常見 <code>(u8)~x</code>，就是這個寫法。</p>
+</details>
+</li>
+<li>
+<p>下面三個函式的 <code>-O2</code> 組合語言如下。<code>sar1(-7)</code> 和 <code>div2(-7)</code> 各回傳多少？為什麼不一樣？為什麼 <code>div2</code> 比 <code>sar1</code> 多了 <code>shrl $31</code> 和 <code>addl</code> 兩行？為什麼 <code>shr1</code> 用的是 <code>shrl</code> 而不是 <code>sarl</code>？</p>
+<pre><code class="language-c"><span class="kt">int</span><span class="w"> </span><span class="nf">sar1</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 <span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">shr1</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 <span class="kt">int</span><span class="w"> </span><span class="nf">div2</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 </code></pre>
@@ -1199,14 +1359,65 @@ S_IRUSR 0000400    0  0  0  0 |  0  0  0 |  1  0  0 |  0  0  0 |  0  0  0
 <span class="w">	</span><span class="nf">sarl</span><span class="w">	</span><span class="nv">%eax</span><span class="w">              </span><span class="c1"># 算術右移 1 位</span>
 <span class="w">	</span><span class="nf">ret</span>
 </code></pre>
-（編譯：<code>gcc -O2 -S -fno-asynchronous-unwind-tables rshift.c</code>；<code>endbr64</code> 已省略，見<a href="../../small-project/s1-09-bitops/examples/shift/rshift.c"><code>rshift.c</code></a>。）</li>
-<li>情境題：你在讀一段驅動程式，看到下面的判斷，作者想在「裝置沒有忙碌」時才送下一個命令。這段程式在 <code>status</code> 是 0（不忙）和 <code>0x10</code>（忙）時各會怎麼走？為什麼？要怎麼改？如果要把「忙不忙」存成 0 或 1 的整數，為什麼要寫 <code>!!(status &amp; DEV_BUSY)</code> 而不是 <code>status &amp; DEV_BUSY</code>？<pre><code class="language-c"><span class="cp">#define DEV_BUSY	(1u &lt;&lt; 4)</span>
+<p>（編譯：<code>gcc -O2 -S -fno-asynchronous-unwind-tables rshift.c</code>；<code>endbr64</code> 已省略，見<a href="../../small-project/s1-09-bitops/examples/shift/rshift.c"><code>rshift.c</code></a>。）</p>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>2-1</strong>【<a href="#%E5%AF%A6%E9%A9%97x--1x--2unsignedx--1">第四節〈實驗：<code>x &gt;&gt; 1</code>、<code>x / 2</code>、<code>(unsigned)x &gt;&gt; 1</code>〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><code>sar1(-7)</code> ＝ −4，<code>div2(-7)</code> ＝ −3。</li>
+<li>算術右移往<strong>負無窮</strong>捨入（−3.5 → −4）；C 的整數除法往 <strong>0</strong> 捨入（−3.5 → −3）。</li>
+</ol>
+<p><strong>詳細說明</strong>：「右移一位就是除以 2」只對正數、或除得盡的負數（例如 −8）成立。<code>-1 &gt;&gt; 1</code> 還是 −1，<code>-1 / 2</code> 是 0。</p>
+<p><strong>2-2</strong>【<a href="#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80sarshr%E4%BB%A5%E5%8F%8A-x--2-%E7%82%BA%E4%BB%80%E9%BA%BC%E5%A4%9A%E4%BA%86%E5%85%A9%E8%A1%8C">第四節〈組合語言：<code>sar</code>、<code>shr</code>，以及 <code>x / 2</code> 為什麼多了兩行〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>為了讓結果<strong>往 0 捨入</strong>：負數要先加 1 再算術右移。</li>
+<li><code>shrl $31</code> 把符號位移到最低位（負數得 1、其他得 0），<code>addl</code> 把它加回 <code>x</code>，再 <code>sarl</code>。</li>
+</ol>
+<p><strong>詳細說明</strong>：例：−7 ＋ 1 ＝ −6，<code>-6 &gt;&gt; 1</code> ＝ −3。gcc 不用除法指令，因為除法比位移和加法慢很多。</p>
+<p><strong>2-3</strong>【<a href="#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80sarshr%E4%BB%A5%E5%8F%8A-x--2-%E7%82%BA%E4%BB%80%E9%BA%BC%E5%A4%9A%E4%BA%86%E5%85%A9%E8%A1%8C">第四節〈組合語言：<code>sar</code>、<code>shr</code>，以及 <code>x / 2</code> 為什麼多了兩行〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><code>shr1</code> 的參數是 <strong><code>unsigned int</code></strong>，無號數右移一律是<strong>邏輯右移</strong>（左邊補 0），x86 指令是 <code>shr</code>；有號的 <code>int</code> 才用補符號位的 <code>sar</code>。</li>
+</ol>
+<p><strong>詳細說明</strong>：gcc 依<strong>型別</strong>選指令——同一個 <code>&gt;&gt;</code>，有號和無號在機器上是兩個不同的指令。</p>
+</details>
+</li>
+<li>
+<p>情境題：你在讀一段驅動程式，看到下面的判斷，作者想在「裝置沒有忙碌」時才送下一個命令。這段程式在 <code>status</code> 是 0（不忙）和 <code>0x10</code>（忙）時各會怎麼走？為什麼？要怎麼改？如果要把「忙不忙」存成 0 或 1 的整數，為什麼要寫 <code>!!(status &amp; DEV_BUSY)</code> 而不是 <code>status &amp; DEV_BUSY</code>？</p>
+<pre><code class="language-c"><span class="cp">#define DEV_BUSY	(1u &lt;&lt; 4)</span>
 
 <span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">status</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">DEV_BUSY</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
 <span class="w">		</span><span class="n">send_next_command</span><span class="p">();</span>
 </code></pre>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>3-1</strong>【<a href="#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">第三節〈優先順序：<code>&amp;</code> 比 <code>==</code> 低〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><code>&amp;</code> 比 <code>==</code> 優先順序低，所以被讀成 <code>status &amp; (DEV_BUSY == 0)</code>。</li>
+<li><code>DEV_BUSY == 0</code> 是假（0），<code>status &amp; 0</code> 永遠是 0，<code>if</code> 永遠不成立：<code>status</code> 是 0（不忙）時<strong>也不送命令</strong>，0x10（忙）時也不送。</li>
+</ol>
+<p><strong>詳細說明</strong>：本意是不忙時送，結果是永遠不送。<code>-Wall</code> 的 <code>-Wparentheses</code> 會警告 <code>suggest parentheses around comparison in operand of ‘&amp;’</code>。</p>
+<p><strong>3-2</strong>【<a href="#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">第三節〈優先順序：<code>&amp;</code> 比 <code>==</code> 低〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>加括號：<code>if ((status &amp; DEV_BUSY) == 0)</code>（或 <code>if (!(status &amp; DEV_BUSY))</code>）。</li>
+</ol>
+<p><strong>詳細說明</strong>：原則：位元運算子跟別的運算子混在一起時，每個子運算式都加括號。</p>
+<p><strong>3-3</strong>【<a href="#%E5%AF%A6%E9%A9%97%E5%9B%9B%E5%80%8B%E5%8B%95%E4%BD%9C">第三節〈實驗：四個動作〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><code>status &amp; DEV_BUSY</code> 的結果是<strong>那一位本身的值</strong>：忙時是 <code>0x10</code>（16），不是 1。</li>
+<li><code>!!</code> 把非 0 變成 1、0 還是 0：第一個 <code>!</code> 得到 0／1 的相反，第二個再翻回來。</li>
+</ol>
+<p><strong>詳細說明</strong>：當 <code>if</code> 的條件時不需要 <code>!!</code>（非 0 就是真）；要印出來、存成整數或跟另一個測試結果比較時才需要。</p>
+</details>
 </li>
-<li>下面的程式在本機沒有參數執行，<code>ushl(1, n)</code> 印出 <code>0x1</code>；但把同一個運算寫成常數 <code>1 &lt;&lt; 32</code>，編譯時有警告、印出 <code>0</code>。為什麼兩個結果不一樣？為什麼編譯器對 <code>ushl(1, n)</code> 沒有警告？要怎麼在測試時抓到它？寫位元運算為什麼建議用無號型別（例如 kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>）？<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<li>
+<p>下面的程式在本機沒有參數執行，<code>ushl(1, n)</code> 印出 <code>0x1</code>；但把同一個運算寫成常數 <code>1 &lt;&lt; 32</code>，編譯時有警告、印出 <code>0</code>。為什麼兩個結果不一樣？為什麼編譯器對 <code>ushl(1, n)</code> 沒有警告？要怎麼在測試時抓到它？寫位元運算為什麼建議用無號型別（例如 kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>）？</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
 <span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">ushl</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
 <span class="p">{</span>
@@ -1223,8 +1434,94 @@ S_IRUSR 0000400    0  0  0  0 |  0  0  0 |  1  0  0 |  0  0  0 |  0  0  0
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>4-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E4%BD%8D%E7%A7%BB%E9%87%8F%E6%94%BE%E5%9C%A8%E8%AE%8A%E6%95%B8%E8%A3%A1%E7%B7%A8%E8%AD%AF%E5%99%A8%E6%B2%92%E8%BE%A6%E6%B3%95%E4%BA%8B%E5%85%88%E8%AD%A6%E5%91%8A">第五節〈實驗：位移量放在變數裡，編譯器沒辦法事先警告〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>位移量 ≥ 型別寬度（32）是<strong>未定義行為</strong>，標準沒規定答案。</li>
+<li><code>ushl(1, n)</code> 在執行時由 CPU 算：x86 的 32 位元位移只看位移量的最低 5 位，32 的最低 5 位是 0，等於沒移 → <code>0x1</code>；常數 <code>1 &lt;&lt; 32</code> 是編譯器在編譯時算的，算出 0。</li>
+</ol>
+<p><strong>詳細說明</strong>：同一個運算式，在哪裡算、結果就不一樣——這就是 UB。<code>ushl</code> 編出來是 <code>sall %cl, %eax</code>。</p>
+<p><strong>4-2</strong>【<a href="#%E5%AF%A6%E9%A9%97%E4%BD%8D%E7%A7%BB%E9%87%8F%E6%94%BE%E5%9C%A8%E8%AE%8A%E6%95%B8%E8%A3%A1%E7%B7%A8%E8%AD%AF%E5%99%A8%E6%B2%92%E8%BE%A6%E6%B3%95%E4%BA%8B%E5%85%88%E8%AD%A6%E5%91%8A">第五節〈實驗：位移量放在變數裡，編譯器沒辦法事先警告〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>位移量放在變數裡，編譯時不知道它的值，所以沒辦法警告（常數才有 <code>-Wshift-count-overflow</code>）。</li>
+<li>測試時加 <strong><code>-fsanitize=undefined</code></strong>（UBSan），執行到時會報 <code>shift exponent 32 is too large for 32-bit type</code>。</li>
+</ol>
+<p><strong>詳細說明</strong>：UBSan 的錯誤印在 <code>stderr</code>、程式照樣跑完；同一個原始碼位置只報一次。位移量來自外部輸入時，也要先檢查 <code>n &lt; 寬度</code>。</p>
+<p><strong>4-3</strong>【<a href="#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第五節〈位移的未定義行為〉的「怎麼避免」</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>有號數左移有兩種 UB 無號數沒有：<strong>結果放不進型別</strong>（<code>1 &lt;&lt; 31</code>，就是有號溢位）和<strong>負數左移</strong>（<code>-1 &lt;&lt; 1</code>）；用無號型別這兩種就不會發生。</li>
+<li><code>UL(1)</code> 是 64 位元的無號 1，位移到第 31、63 位都合法。</li>
+</ol>
+<p><strong>詳細說明</strong>：剩下的「位移量 ≥ 寬度」無號數也一樣是 UB，要靠檢查位移量或 UBSan。</p>
+</details>
 </li>
-<li><code>float</code> 存 16777216.0f 和 16777217.0f 會得到同樣的 32 個位元（<code>0x4b800000</code>）。為什麼 16777217 存不進去？<code>0.1f</code> 印 20 位小數是 <code>0.10000000149011611938</code>，為什麼不是 0.1？kernel 為什麼在 x86 上用 <code>-mno-sse -mno-80387</code> 這類選項編譯，不讓 gcc 產生浮點指令？</li>
+<li>
+<p><code>float</code> 存 16777216.0f 和 16777217.0f 會得到同樣的 32 個位元（<code>0x4b800000</code>）。為什麼 16777217 存不進去？<code>0.1f</code> 印 20 位小數是 <code>0.10000000149011611938</code>，為什麼不是 0.1？kernel 為什麼在 x86 上用 <code>-mno-sse -mno-80387</code> 這類選項編譯，不讓 gcc 產生浮點指令？</p>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>5-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><code>float</code> 的有效數字只有 23 位（加上省略的 1 共 24 位精度）。</li>
+<li>16777216 ＝ 2²⁴，指數 24，這個範圍相鄰兩個 <code>float</code> 差 2^(24−23) ＝ 2；16777217 夾在中間，只能捨入成相鄰的值，存成跟 16777216 一樣的位元。</li>
+</ol>
+<p><strong>詳細說明</strong>：一般來說指數是 e 時，相鄰兩個 <code>float</code> 差 2^(e−23)：數越大，間距越大。</p>
+<p><strong>5-2</strong>【<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>0.1 的二進位是<strong>無限循環</strong>小數（<code>0.000110011…</code>，<code>0011</code> 一直循環）。</li>
+<li>有效數字只有 23 位，存不下無限循環，只能<strong>捨入</strong>，存進去的是最接近的值（<code>0x3dcccccd</code>），比 0.1 大一點點。</li>
+</ol>
+<p><strong>詳細說明</strong>：所以 <code>0.1 + 0.2 == 0.3</code> 是假，比較浮點數要看差的絕對值是否小於容許誤差。<code>double</code> 的 0.1 也不精確，只是誤差在小數第 18 位。</p>
+<p><strong>5-3</strong>【<a href="#kernel-%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B8%8D%E7%94%A8%E6%B5%AE%E9%BB%9E%E6%95%B8">第七節〈kernel 為什麼不用浮點數〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li>浮點／向量暫存器屬於<strong>使用者行程</strong>的狀態；行程進入 kernel 時，kernel 為了快不會把這一大組暫存器存起來。</li>
+<li>kernel 自己一用就會蓋掉使用者行程的浮點值，所以叫 gcc 完全不要產生浮點指令。</li>
+</ol>
+<p><strong>詳細說明</strong>：真的要用時包在 <code>kernel_fpu_begin()</code>／<code>kernel_fpu_end()</code> 之間（會先存使用者的浮點狀態，期間關搶占，不能用太久）；需要小數時改用定點數（乘上固定倍數存成整數）。</p>
+</details>
+</li>
+<li>
+<p>（2026-11-11 課後討論第 2 章延伸）情境題：用 <code>lstat</code> 讀到某個檔案的 <code>st_mode</code>，存在 <code>unsigned int m</code> 裡，<code>m</code> 是 <code>0120777</code>。用到的定義如下（<a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第十節第 2 章</a>）：(1) <code>m &amp; S_IFMT</code> 是多少（用八進位寫）？這是哪一種檔案？為什麼要先 <code>&amp; S_IFMT</code> 再看？(2) 同學判斷「是不是一般檔案」寫成 <code>if (m &amp; S_IFREG)</code>，這個 <code>m</code> 會不會成立？為什麼這樣寫是錯的、<code>S_ISREG</code> 的寫法是對的？（從「<code>S_IFMT</code> 是遮罩、<code>S_IFREG</code> 是類型欄位的一個值」說明）(3) <code>m &amp; S_IRWXU</code>、<code>m &amp; S_IRUSR</code> 各是多少？為什麼判斷「擁有者能不能讀」可以直接看 <code>m &amp; S_IRUSR</code> 是不是 0，判斷類型卻不行？</p>
+<pre><code class="language-c"><span class="cm">/* 本機 /usr/include/linux/stat.h 的定義（節錄） */</span>
+<span class="cp">#define S_IFMT  00170000</span>
+<span class="cp">#define S_IFLNK	 0120000</span>
+<span class="cp">#define S_IFREG  0100000</span>
+<span class="cp">#define S_ISREG(m)	(((m) &amp; S_IFMT) == S_IFREG)</span>
+<span class="cp">#define S_IRWXU 00700</span>
+<span class="cp">#define S_IRUSR 00400</span>
+</code></pre>
+<details class="answer"><summary>參考答案</summary>
+<p>（核心關鍵＋詳細說明）</p>
+<p><strong>6-1</strong>【<a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第十節第 2 章〈<code>S_IFMT</code>、<code>S_IFREG</code>、<code>S_ISREG</code>、<code>S_IRWXU</code>、<code>S_IRUSR</code> 逐行看〉</a>、<a href="#%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5%E6%AC%84%E4%BD%8D%E5%85%88%E4%BD%8D%E7%A7%BB%E5%86%8D%E9%81%AE%E7%BD%A9">第三節〈取出一段欄位：先位移、再遮罩〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><code>m &amp; S_IFMT</code> ＝ <code>0120000</code>，等於 <code>S_IFLNK</code>，是<strong>符號連結</strong>。</li>
+<li><code>S_IFMT</code> 是類型那 4 位（位元 15～12）的遮罩；先 <code>&amp;</code> 才能把權限、特殊位元清掉，只留下類型欄位來比對。</li>
+</ol>
+<p><strong>詳細說明</strong>：<code>0120777</code> 的低 9 位 <code>777</code> 是權限、類型欄位是 <code>1010</code>₂。本機 <code>lstat</code> 一個符號連結實測 <code>mode=0120777</code>、<code>m&amp;S_IFMT=0120000</code>。</p>
+<p><strong>6-2</strong>【<a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第十節第 2 章〈<code>S_IFMT</code>、<code>S_IFREG</code>、<code>S_ISREG</code>、<code>S_IRWXU</code>、<code>S_IRUSR</code> 逐行看〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><strong>會成立</strong>：<code>0120000 &amp; 0100000</code> ＝ <code>0100000</code>，非 0。</li>
+<li>錯在：類型欄位的 4 位合起來是一個<strong>代號</strong>（一般檔案 <code>1000</code>、符號連結 <code>1010</code>），<code>S_IFREG</code> 是其中一個值，不是一個獨立的位元；只測位元 15，凡是位元 15 是 1 的類型（符號連結、socket <code>1100</code>）都會被誤判。</li>
+<li><code>S_ISREG</code> 先用遮罩 <code>S_IFMT</code> 取出整個欄位，再用 <code>==</code> 比對整個代號，所以只有 <code>1000</code> 會成立。</li>
+</ol>
+<p><strong>詳細說明</strong>：本機實測：符號連結 <code>S_ISREG=0</code>、<code>(m&amp;S_IFREG)!=0 → 1</code>。</p>
+<p><strong>6-3</strong>【<a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第十節第 2 章〈<code>S_IFMT</code>、<code>S_IFREG</code>、<code>S_ISREG</code>、<code>S_IRWXU</code>、<code>S_IRUSR</code> 逐行看〉</a>】</p>
+<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<ol>
+<li><code>m &amp; S_IRWXU</code> ＝ <code>0700</code>（擁有者 <code>rwx</code>）；<code>m &amp; S_IRUSR</code> ＝ <code>0400</code>。</li>
+<li>權限位元<strong>每一位各自獨立</strong>代表一件事，<code>S_IRUSR</code> 只有一位，<code>&amp;</code> 的結果非 0 就是那一位有設；類型欄位是好幾位合成的代號，要整段比對，不能只看一位。</li>
+</ol>
+<p><strong>詳細說明</strong>：跟 6-2 對照：測單一位元用 <code>&amp;</code>，比對多位元的欄位用「先 <code>&amp;</code> 遮罩、再 <code>==</code> 值」。</p>
+</details>
+</li>
 </ol>
 
 </main>

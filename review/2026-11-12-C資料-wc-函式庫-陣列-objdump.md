@@ -31,6 +31,10 @@
 > 盒子 3｜過去的作答：[s1-02 quiz.md 第 9 題](../small-project/s1-02-data-repr/quiz.md#9-情境題有人寫了-if-len---used--0-判斷緩衝區還有沒有剩餘空間lenused-都是-size_t用--wall--wextra-編譯沒有任何警告這個判斷在什麼情況下會出錯為什麼-gcc-對-len---used--0-會警告對--0-卻不會另外為什麼-int-sum--x--y-if-sum--x-這種溢位檢查在--o2-下可能完全失效)、[10-04 複習](./2026-10-04-字元-C資料-objdump-hello-ELF.md)、[10-08 複習](./2026-10-08-字元-C資料-objdump-hello-ELF-陣列.md)、[10-11 複習](./2026-10-11-字元-C資料-objdump-GNU-陣列.md)、[10-20 複習](./2026-10-20-C資料-objdump-字元-陣列-gcc.md)、[10-23 複習](./2026-10-23-大複習-hello-gcc-GNU-interp-ELF-objdump-C資料-字元-陣列-組語-組語二-多檔.md)、[10-24 複習](./2026-10-24-gcc-GNU-ELF-objdump-C資料-字元-陣列-組語-組語二-多檔.md)、[10-27 複習](./2026-10-27-gcc-ELF-objdump-C資料-字元-陣列-組語-組語二-多檔.md)、[10-30 複習](./2026-10-30-hello-gcc-GNU-interp-ELF-objdump-C資料-字元-陣列-組語.md#c資料-9-情境題有人寫了-if-len---used--0-判斷緩衝區還有沒有剩餘空間lenused-都是-size_t用--wall--wextra-編譯沒有任何警告這個判斷在什麼情況下會出錯為什麼-gcc-對-len---used--0-會警告對--0-卻不會另外為什麼-int-sum--x--y-if-sum--x-這種溢位檢查在--o2-下可能完全失效)、[11-02 複習](./2026-11-02-函式庫-interp-C資料-字元-陣列-組語-組語二-多檔.md#c資料-9-情境題有人寫了-if-len---used--0-判斷緩衝區還有沒有剩餘空間lenused-都是-size_t用--wall--wextra-編譯沒有任何警告這個判斷在什麼情況下會出錯為什麼-gcc-對-len---used--0-會警告對--0-卻不會另外有人用-int-sum--x--y-if-sum--x-檢查x-加上一個正數-y-會不會溢位為什麼這個檢查在--o2-下可能完全失效)、[11-05 複習](./2026-11-05-函式庫-C資料-hello-GNU-objdump-陣列-組語.md#c資料-9-情境題有人寫了-if-len---used--0-判斷緩衝區還有沒有剩餘空間lenused-都是-size_t用--wall--wextra-編譯沒有任何警告這個判斷在什麼情況下會出錯為什麼為什麼-gcc-對-len---used--0-會警告對--0-卻不會另外有人用-int-sum--x--y-if-sum--x-檢查x-加上一個正數-y-會不會溢位為什麼這個檢查在--o2-下可能完全失效)
 
 ```
+1. unsigned long 加減一定爲正或0, 所以如果len - used < 0, 則會被誤判爲正
+2. len -used < 0會警告是因爲這是無號類型,只有可能正或0, <0 必爲false, if沒有意義故gcc發出警告
+, >0不會 也是因爲可能爲0或正.
+3. -O2 未定義溢位, 所以假定溢位不會發生, 那就可以直接簡化這個數學式, sum < x => y < 0 => 只有在y <0 所以y >0 的溢位這裏判斷不到
 ```
 
 ---
@@ -87,6 +91,8 @@ int main(int argc, char *argv[])
 > 題目：錯誤是在 `fopen` 那一步還是之後才發生的？為什麼？
 
 ```
+之後
+因爲是在getc的時候fp被標記錯誤,getc發現這是一個目錄
 ```
 
 #### wc 3-2. 如果把 `while` 迴圈後面的 `if (ferror(fp)) { ... }` 整段刪掉，`./countch adir a` 會印出什麼、結束狀態是多少？為什麼這樣是錯的？
@@ -94,6 +100,8 @@ int main(int argc, char *argv[])
 > 題目：如果把 `while` 迴圈後面的 `if (ferror(fp)) { ... }` 整段刪掉，`./countch adir a` 會印出什麼、結束狀態是多少？為什麼這樣是錯的？
 
 ```
+印出 0 adir, exit = 0
+因爲 實際上 應該要返回1, 事實上adir根本沒輸出,內容爲0不合理,getc無法正常讀目錄
 ```
 
 ---
@@ -109,6 +117,8 @@ int main(int argc, char *argv[])
 > 題目：GNU `wc one.txt nofile.txt nonl.txt` 印了兩個檔案的結果和一行錯誤，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？
 
 ```
+1. 不想讓壞的結果影響好的
+2. 要讓呼叫者知道這次的執行有問題
 ```
 
 ---
@@ -137,6 +147,10 @@ int main(int argc, char *argv[])
 > 題目：第 4 行和第 36 行各代表什麼結果？為什麼第 36 行不算錯誤？
 
 ```
+4: 存取ld.so.preload找不到檔案
+36: 讀fruit.txt的時候 沒有讀到任何值(0) ,讀到檔尾
+
+因爲回傳值不是代表錯誤的回傳值,0 read代表沒有讀到任何東西了,意思是檔案的尾巴了
 ```
 
 #### wc 6-3. 第 33 行的 `AT_FDCWD` 是什麼意思？回傳的 `3` 是什麼、為什麼剛好是 3？
@@ -144,6 +158,10 @@ int main(int argc, char *argv[])
 > 題目：第 33 行的 `AT_FDCWD` 是什麼意思？回傳的 `3` 是什麼、為什麼剛好是 3？
 
 ```
+執行當下所在的目錄
+
+3是檔案描述符 代表fruit.txt
+檔案描述符是當下最小的分配, 0,1,2 分別給stdin, stdout, stderr用掉,所以最小的是3
 ```
 
 #### wc 6-4. 第 40 行的回傳值為什麼是 `?`？第 41 行是不是系統呼叫？
@@ -151,6 +169,8 @@ int main(int argc, char *argv[])
 > 題目：第 40 行的回傳值為什麼是 `?`？第 41 行是不是系統呼叫？
 
 ```
+40: 因爲行程結束不會回傳值給kernel, kernel也不知道回什麼, 因此是?
+41: 不是那是strace自己打印出來的
 ```
 
 ---
@@ -206,6 +226,9 @@ int main(int argc, char *argv[])
 > 題目：第二次從 `openat` 失敗到第 37 行的 `write`，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 `"Permission denied"` 這段字？
 
 ```
+系統呼叫要打開並建立/etc/passwd權限不夠,核心會錯誤-1, glibc 收到回應將錯誤寫入errno, 返回null, 所以程式碼走到fp == null ,然後將errno用strerr 找出對應的信息,然後將檔案與訊息都 寫到stderr 也就是fd 2
+
+因爲strerr有個errno與錯誤信息對映的表,對應出來就好
 ```
 
 ---
@@ -247,11 +270,14 @@ int main(void)
 #### 函式庫 7-1. `gcc -Wall app.c -L. -lconf -Wl,-rpath,'$ORIGIN' -o app` 會不會出現 `multiple definition`？為什麼？
 
 ```
+不會,
+ld 並不會把.so複製進入執行檔,因此不會發生multiple definition
 ```
 
 #### 函式庫 7-2. 改成 `gcc -Wall app.c conf.pic.o -o app2` 呢？差別在 `ld` 怎麼處理 `.so` 和 `.o`。
 
 ```
+那就會報重複定義的錯誤,因爲ld會直接把多個.o包在一起到執行檔,如果.o們有相同定義就會衝突
 ```
 
 ---
@@ -300,16 +326,21 @@ int main(void)
 #### 函式庫 2-1. `gcc -Wall -L. -ltxt main.c -o app` 會失敗，錯誤訊息是 `undefined reference to 'trim'`。用 `ld` 處理輸入檔的方式解釋為什麼。
 
 ```
+因爲gcc默認是--as-need, ld在讀.so的時候會看未定義的符號清單有沒有.so可以提供的,如果沒有需要,那就會丟棄
+因爲着命令順序,導致讀到.so的時候他不被需要,要等到main.o纔會有需要他的符號
 ```
 
 #### 函式庫 2-2. 這個錯誤跟 `cannot find -ltxt` 差在哪（各是什麼東西找不到）？`cannot find -ltxt` 可以這樣產生：同樣的檔案，指令改成漏掉 `-L.` 的 `gcc -Wall main.c -ltxt -o app`。
 
 ```
+cannot find -ltxt是在預設的目錄底下找不到這個依賴
+undefined reference to 'trim' 的情況是有被找到,但被丟棄,導致trim找不到定義
 ```
 
 #### 函式庫 2-3. 在 Ubuntu 上把 `libtxt.a` 換成 `libtxt.so`、命令一樣寫成 `-L. -ltxt main.c`，也會失敗，原因是什麼？
 
 ```
+一樣的道理,找到.a的時候清單表沒有main.o的符號,因此還是會被丟棄,等找到main.o已經來不及了
 ```
 
 ---
@@ -323,16 +354,25 @@ int main(void)
 #### 函式庫 4-1. 這個訊息是誰印的？為什麼連結時找得到、執行時找不到？
 
 ```
+是ld.so印的, libfoo不再ld.so預設的目錄底下
+連接時不同,命令行有提供明確的路徑給ld
 ```
 
 #### 函式庫 4-2. 你想讓 `app` 和 `lib/` 一起打包給同事，同事解壓到任何地方都能直接執行，連結指令要怎麼改？為什麼要用單引號？
 
 ```
+gcc main.c -Llib -lfoo -Wl,-rpath,'$ORIGIN/lib' -o app
+
+雙引號會把變數展開, 單引號是純字符串, 用雙引號展開變數,因爲shell沒有這個變數會變成'/lib'
 ```
 
 #### 函式庫 4-3. 同事想臨時用 `LD_LIBRARY_PATH` 換成他自己編的 `libfoo.so` 來除錯，在你的做法（`RUNPATH`）下換得掉嗎？如果是 `RPATH` 呢？為什麼？
 
 ```
+runpath換得掉 rpath不行
+
+runpath是LD優先
+rpath是自己優先
 ```
 
 ---
