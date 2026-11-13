@@ -633,13 +633,13 @@ syscall: 140.2 ns/次
 <p>詳細說明：<code>grep -n LD_TRACE /usr/bin/ldd</code> 可以看到腳本裡的 <code>LD_TRACE_LOADED_OBJECTS=1</code>；直接設這個變數跑程式（<code>LD_TRACE_LOADED_OBJECTS=1 /usr/bin/curl</code>）會得到跟 <code>ldd</code> 一樣的清單。所以對來路不明的檔案要看依賴，用 <code>objdump -p</code> 或 <code>readelf -d</code>。</p>
 </details>
 </li>
-<li>一支程式連結時用了 <code>-L./lib -lfoo</code>，編譯成功；執行時卻出現 <code>error while loading shared libraries: libfoo.so</code>。用「連結時」與「執行時」分別是誰在找檔案，解釋為什麼連結找得到、執行卻找不到。這時 <code>objdump -p</code> 與 <code>ldd</code> 各會顯示什麼？<details class="answer"><summary>參考答案</summary>
+<li>一支程式連結時用了 <code>-L./lib -lfoo</code>，編譯成功；執行時卻出現 <code>error while loading shared libraries: libfoo.so</code>。用「連結時」與「執行時」分別是誰在找檔案，解釋為什麼連結找得到、執行卻找不到。這時對這支程式跑 <code>objdump -p</code> 與 <code>ldd</code>，各會顯示什麼？哪一個看得出 <code>libfoo.so</code> 找不到，為什麼？（2026-11-12 改題：原題只問「各會顯示什麼」，容易讀成列出兩者平常的輸出項目）<details class="answer"><summary>參考答案</summary>
 <p>【<a href="#%E5%9B%9B%E6%89%BE%E4%B8%8D%E5%88%B0%E5%87%BD%E5%BC%8F%E5%BA%AB%E6%99%82%E5%85%A9%E8%80%85%E5%90%84%E7%9C%8B%E5%88%B0%E4%BB%80%E9%BA%BC">第四節</a>、<a href="#%E4%BA%8C%E7%82%BA%E4%BB%80%E9%BA%BC%E6%9C%83%E5%B7%AE%E9%80%99%E9%BA%BC%E5%A4%9A%E5%85%A9%E8%80%85%E7%9C%8B%E7%9A%84%E6%98%AF%E4%B8%8D%E5%90%8C%E6%99%82%E9%96%93%E9%BB%9E">第二節</a>】（2026-10-11 改寫成核心關鍵格式）</p>
 <p>核心關鍵：</p>
 <ol>
 <li>連結時是 <strong><code>ld</code></strong> 在找：照 <code>-L./lib</code> 找到 <code>libfoo.so</code>，在執行檔寫下 <code>NEEDED libfoo.so</code>，<strong>只有名字、沒有路徑</strong>。</li>
 <li>執行時是<strong>動態載入器</strong>在找：它不知道當初的 <code>-L</code>，只找自己的預設路徑（加上 <code>LD_LIBRARY_PATH</code> 等），所以找不到。</li>
-<li><code>objdump -p</code> 照樣列出 <code>NEEDED libfoo.so</code>（看不出問題）；<code>ldd</code> 顯示 <code>libfoo.so =&gt; not found</code>。</li>
+<li><code>objdump -p</code> 照樣列出 <code>NEEDED libfoo.so</code>（只讀需求單，看不出問題）；<code>ldd</code> 請載入器實際找一次，所以會<strong>報出 <code>libfoo.so</code> 找不到</strong>（實際印 <code>libfoo.so =&gt; not found</code>，字面不用背，講出「<code>ldd</code> 會顯示找不到」就算答到）。</li>
 </ol>
 <p>詳細說明：執行時找函式庫的是 <code>ld-linux-x86-64.so.2</code>，搜尋順序是：執行檔裡的 <code>RUNPATH</code>、<code>LD_LIBRARY_PATH</code>、<code>/etc/ld.so.cache</code>、預設目錄（<code>/lib</code>、<code>/usr/lib</code>）。修法是在連結時加 <code>-Wl,-rpath,…</code> 把路徑寫進執行檔（這時才真的有路徑進 dynamic section，記成 <code>RUNPATH</code>），或執行時設 <code>LD_LIBRARY_PATH</code>。<code>error while loading shared libraries</code> 是載入器在真正執行時發出的；<code>ldd</code> 是請載入器「找一次、印結果」，找不到的就標 <code>not found</code>，兩者是同一件事的兩種呈現。</p>
 </details>

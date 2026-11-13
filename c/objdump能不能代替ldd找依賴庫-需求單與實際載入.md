@@ -540,13 +540,13 @@ syscall: 140.2 ns/次
    >
    > 詳細說明：`grep -n LD_TRACE /usr/bin/ldd` 可以看到腳本裡的 `LD_TRACE_LOADED_OBJECTS=1`；直接設這個變數跑程式（`LD_TRACE_LOADED_OBJECTS=1 /usr/bin/curl`）會得到跟 `ldd` 一樣的清單。所以對來路不明的檔案要看依賴，用 `objdump -p` 或 `readelf -d`。
 3. 一支程式連結時用了 `-L./lib -lfoo`，編譯成功；執行時卻出現 `error while loading shared libraries: libfoo.so`。
-   用「連結時」與「執行時」分別是誰在找檔案，解釋為什麼連結找得到、執行卻找不到。這時 `objdump -p` 與 `ldd` 各會顯示什麼？
+   用「連結時」與「執行時」分別是誰在找檔案，解釋為什麼連結找得到、執行卻找不到。這時對這支程式跑 `objdump -p` 與 `ldd`，各會顯示什麼？哪一個看得出 `libfoo.so` 找不到，為什麼？（2026-11-12 改題：原題只問「各會顯示什麼」，容易讀成列出兩者平常的輸出項目）
    > **參考答案**【[第四節](../html/c/objdump能不能代替ldd找依賴庫-需求單與實際載入.html#四找不到函式庫時兩者各看到什麼)、[第二節](../html/c/objdump能不能代替ldd找依賴庫-需求單與實際載入.html#二為什麼會差這麼多兩者看的是不同時間點)】（2026-10-11 改寫成核心關鍵格式）
    >
    > 核心關鍵：
    > 1. 連結時是 **`ld`** 在找：照 `-L./lib` 找到 `libfoo.so`，在執行檔寫下 `NEEDED libfoo.so`，**只有名字、沒有路徑**。
    > 2. 執行時是**動態載入器**在找：它不知道當初的 `-L`，只找自己的預設路徑（加上 `LD_LIBRARY_PATH` 等），所以找不到。
-   > 3. `objdump -p` 照樣列出 `NEEDED libfoo.so`（看不出問題）；`ldd` 顯示 `libfoo.so => not found`。
+   > 3. `objdump -p` 照樣列出 `NEEDED libfoo.so`（只讀需求單，看不出問題）；`ldd` 請載入器實際找一次，所以會**報出 `libfoo.so` 找不到**（實際印 `libfoo.so => not found`，字面不用背，講出「`ldd` 會顯示找不到」就算答到）。
    >
    > 詳細說明：執行時找函式庫的是 `ld-linux-x86-64.so.2`，搜尋順序是：執行檔裡的 `RUNPATH`、`LD_LIBRARY_PATH`、`/etc/ld.so.cache`、預設目錄（`/lib`、`/usr/lib`）。修法是在連結時加 `-Wl,-rpath,…` 把路徑寫進執行檔（這時才真的有路徑進 dynamic section，記成 `RUNPATH`），或執行時設 `LD_LIBRARY_PATH`。`error while loading shared libraries` 是載入器在真正執行時發出的；`ldd` 是請載入器「找一次、印結果」，找不到的就標 `not found`，兩者是同一件事的兩種呈現。
 4. 情境題：同事傳來一支 ARM 開發板用的執行檔，問你「它需要哪些函式庫」。你在自己的 x86-64 電腦上該用哪個工具？

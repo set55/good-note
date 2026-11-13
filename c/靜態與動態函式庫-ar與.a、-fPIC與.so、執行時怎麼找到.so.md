@@ -979,6 +979,7 @@ gcc 的選項有上千個，完整見 `man gcc`（Link Options、Code Gen Option
 - [第 15 章](#15-ld-還沒讀到-maino怎麼知道誰需要什麼未定義符號清單與---as-needed)：`ld` 還沒讀到 `main.o`，怎麼知道誰需要什麼：未定義符號清單與 `--as-needed`
 - [第 16 章](#16-got-算一頁嗎區段載入段與頁寫入時複製一次複製一頁)：`.got` 算一頁嗎：區段、載入段與頁，寫入時複製一次複製一頁
 - [第 17 章](#17--fpie-跟--fpic-fno-pie-差在哪要不要提防符號插入以及-pie-是為了-aslr)：`-fPIE` 跟 `-fPIC`、`-fno-pie` 差在哪：要不要提防符號插入，以及 PIE 是為了 ASLR
+- [第 18 章](#18-函式的格子什麼時候在-got什麼時候在-gotpltbind_now-與延遲綁定以及怎麼用-readelfgdb-查)：函式的格子什麼時候在 `.got`、什麼時候在 `.got.plt`：`BIND_NOW` 與延遲綁定，以及怎麼用 `readelf`、gdb 查
 
 ### 1. `0x2ec8` 和 `0x3fd0` 各是什麼：`mov 0x2ec8(%rip),%rax` 的兩個數字
 
@@ -1210,6 +1211,8 @@ counter = 1
 | `.got.plt` | **資料**（位址表，也是 GOT 的一部分） | `WA`（可寫） | **函式**的位址，重定位類型 `R_X86_64_JUMP_SLOT` |
 
 （`.plt.got` 名字跟 `.got.plt` 很像，但它是另一種跳板，給不走下面「延遲綁定」的函式用，例如 `__cxa_finalize`，這裡不展開。）
+
+> 課後討論：[第九節第 18 章〈函式的格子什麼時候在 `.got`、什麼時候在 `.got.plt`〉](#18-函式的格子什麼時候在-got什麼時候在-gotpltbind_now-與延遲綁定以及怎麼用-readelfgdb-查)——上表「`.got.plt` 放函式的位址」只在延遲綁定時成立；本機執行檔預設 `BIND_NOW`，函式的格子在 `.got`。
 
 實驗：`libgreet.so` 的 `greet()` 呼叫 `say()`。`greet.c`（檔案：[`greet.c`](../small-project/s1-07-libraries/examples/pic/greet.c)）完整原始碼：
 
@@ -3232,6 +3235,301 @@ gcc -O1 -fPIC addr.c -o picexe && ./picexe   # -fPIC 拿去編執行檔
 
 本章用到的選項：`-fPIC`、`-fPIE`、`-fno-pie`（編譯）、`-pie`／`-no-pie`、`-shared`（連結），都在 `man gcc` 的 Code Generation Options 與 Link Options；本課 gcc 選項的整理見正文[第七節〈`gcc`：本課新用到的選項〉](#gcc本課新用到的選項)。
 
+### 18. 函式的格子什麼時候在 `.got`、什麼時候在 `.got.plt`：`BIND_NOW` 與延遲綁定，以及怎麼用 `readelf`、gdb 查
+
+> - 2026-11-13 課後提問（11-13 複習 hello 2 的異議查證後）：「請教一下你是怎麼查的?」
+> - 2026-11-13 課後提問：「什麼情況函式的跳轉點是在.got? 我還以爲全都是在.got.plt像是延遲綁定一樣」
+>
+> 正文出處：[第 4 章〈PLT 存函式位址、GOT 存變數位址嗎？PLT 是跳板，以及延遲綁定〉](#4-plt-存函式位址got-存變數位址嗎plt-是跳板以及延遲綁定)開頭的表（「`.got.plt`｜**函式**的位址」那一列）與「那為什麼函式要多一層跳板？延遲綁定」那段。起因是第 1 課自我測驗第 2 題（`printf` 的位址由誰、什麼時候接上）：查 `hello` 時發現它根本沒有 `.got.plt` 區段，`puts` 那格在 `.got` 裡，而且在程式的 `_start` 之前就填好了。
+
+**一句話：放函式位址的格子是同一種東西，放在獨立的 `.got.plt` 還是併進 `.got`，看連結時的綁定方式。延遲綁定（第 4 章的 `libgreet.so`、本機 `-shared` 做的 `.so`）要等第一次呼叫才填，需要獨立、一直可寫的 `.got.plt`；`BIND_NOW`（本機 gcc 編**執行檔**的預設，會傳 `-z now`）在載入時、跳到 `_start` 之前就全部填好，`ld` 就把這些格子併進 `.got`，跟變數的格子一起變成唯讀。另外 `-fno-plt` 與「取函式的位址」不經跳板，格子一定在 `.got`、類型是 `GLOB_DAT`。不管哪一種，填格子的都是執行時的 `ld.so`。**
+
+所以第 4 章那張表「`.got.plt` 放**函式**的位址」只在延遲綁定時成立；本機一般編出來的執行檔（第 1 課的 `hello`）沒有 `.got.plt` 這個區段。
+
+#### 實驗用的程式
+
+一共 5 個檔案：同一份 `hello.c` 用三種方式連結，加上一個取函式位址的 `fp.c`，再拿[〈自我測驗〉](#自我測驗)第 10 題的 `shape.c` 做 `.so` 對照。
+
+`hello.c`（第 1 課的程式，檔案：[`hello.c`](../small-project/s1-07-libraries/examples/gotplt/hello.c)）完整原始碼：
+
+```c
+#include <stdio.h>
+
+#define GREETING "hello, world"
+
+int main(void)
+{
+	printf("%s\n", GREETING);
+	return 0;
+}
+```
+
+（`printf("%s\n", 字串)` 會被 gcc 換成 `puts(字串)`，所以下面看的都是 `puts`。）
+
+`fp.c`（檔案：[`fp.c`](../small-project/s1-07-libraries/examples/gotplt/fp.c)）完整原始碼：
+
+```c
+/* fp.c：取函式的位址，存進函式指標再呼叫 */
+#include <stdio.h>
+
+int main(void)
+{
+	int (*f)(const char *) = puts;	/* 取函式的位址 */
+
+	f("via pointer");
+	return 0;
+}
+```
+
+`shape.c`（檔案：[`shape.c`](../small-project/s1-07-libraries/examples/share/shape.c)）完整原始碼：
+
+```c
+long area(long w, long h)
+{
+    return w * h;
+}
+
+long calc(long w, long h)
+{
+    return area(w, h) + 1;
+}
+```
+
+編譯（在放這三個檔案的資料夾裡）：
+
+```sh
+gcc -Wall hello.c -o h_now                 # 本機預設：gcc 自動傳 -pie -z now
+gcc -Wall hello.c -o h_lazy -Wl,-z,lazy    # 要求延遲綁定（-Wl, 把選項交給 ld）
+gcc -Wall -fno-plt hello.c -o h_noplt      # 呼叫外部函式不經 PLT 跳板
+gcc -Wall fp.c -o fp                       # 取函式的位址
+gcc -Wall -fPIC -shared shape.c -o libshape.so   # 第 7 課做 .so 的方式
+```
+
+#### 第一步：看檔案裡寫了什麼（還沒執行）
+
+**① `FLAGS`：有沒有 `BIND_NOW`**
+
+```text
+$ for f in h_now h_lazy h_noplt fp libshape.so; do echo "== $f"; readelf -d $f | grep FLAGS; done
+== h_now
+ 0x000000000000001e (FLAGS)              BIND_NOW
+ 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE
+== h_lazy
+ 0x000000006ffffffb (FLAGS_1)            Flags: PIE
+== h_noplt
+ 0x000000000000001e (FLAGS)              BIND_NOW
+ 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE
+== fp
+ 0x000000000000001e (FLAGS)              BIND_NOW
+ 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE
+== libshape.so
+```
+
+- `readelf -d` 印動態區段（`.dynamic`），就是 `ld` 寫給 `ld.so` 的那張單子（`NEEDED` 也在這裡）。`BIND_NOW` 的意思是「**載入時就把所有函式解析完**，不要等第一次呼叫」。
+- 沒加任何選項的 `h_now`、`h_noplt`、`fp` 都有 `BIND_NOW`；`h_lazy`（`-z lazy`）和 `libshape.so` 沒有。
+- 為什麼執行檔預設有、`.so` 沒有：`gcc -dumpspecs` 印出 gcc 呼叫 `ld` 的規則，裡面有一段 `%{static|shared|r:;!no-pie:-pie -z now}`，意思是「不是 `-static`、`-shared`、`-r`，也沒有 `-no-pie` 時，傳 `-pie -z now`」。所以 Ubuntu 的 gcc 只替 **PIE 執行檔**加 `-z now`，`-shared` 做的 `.so` 照 `ld` 的預設走延遲綁定。（同一段規則裡另有一個一律傳的 `-z relro`。）
+
+**② 區段：有沒有獨立的 `.got.plt`**
+
+```text
+$ for f in h_now h_lazy h_noplt fp libshape.so; do echo "== $f"; readelf -SW $f | grep -E " \.got"; done
+== h_now
+  [24] .got              PROGBITS        0000000000003fb8 002fb8 000048 08  WA  0   0  8
+== h_lazy
+  [24] .got              PROGBITS        0000000000003fc0 002fc0 000028 08  WA  0   0  8
+  [25] .got.plt          PROGBITS        0000000000003fe8 002fe8 000020 08  WA  0   0  8
+== h_noplt
+  [22] .got              PROGBITS        0000000000003fb8 002fb8 000048 08  WA  0   0  8
+== fp
+  [22] .got              PROGBITS        0000000000003fb8 002fb8 000048 08  WA  0   0  8
+== libshape.so
+  [19] .got              PROGBITS        0000000000003fc8 002fc8 000020 08  WA  0   0  8
+  [20] .got.plt          PROGBITS        0000000000003fe8 002fe8 000020 08  WA  0   0  8
+```
+
+- 有 `BIND_NOW` 的三個**只有 `.got`**；延遲綁定的 `h_lazy`、`libshape.so` 才多一個 `.got.plt`。
+- 欄位：第 4 欄是位址、第 6 欄是大小。`h_now` 的 `.got` 從 `0x3fb8` 起、長 `0x48`，涵蓋到 `0x3fff`；`h_lazy` 的 `.got.plt` 從 `0x3fe8` 起、長 `0x20`，正好 4 格（每格 8 byte）。
+
+**③ 重定位：`puts`（`area`）那格在哪、什麼類型**
+
+```text
+$ for f in h_now h_lazy h_noplt fp libshape.so; do echo "== $f"; readelf -rW $f | grep -E "puts|area"; done
+== h_now
+0000000000003fd0  0000000300000007 R_X86_64_JUMP_SLOT     0000000000000000 puts@GLIBC_2.2.5 + 0
+== h_lazy
+0000000000004000  0000000300000007 R_X86_64_JUMP_SLOT     0000000000000000 puts@GLIBC_2.2.5 + 0
+== h_noplt
+0000000000003fe0  0000000300000006 R_X86_64_GLOB_DAT      0000000000000000 puts@GLIBC_2.2.5 + 0
+== fp
+0000000000003fe0  0000000300000006 R_X86_64_GLOB_DAT      0000000000000000 puts@GLIBC_2.2.5 + 0
+== libshape.so
+0000000000004000  0000000600000007 R_X86_64_JUMP_SLOT     0000000000001119 area + 0
+```
+
+- 第 1 欄是「要填的那一格」的位址，拿去跟 ② 的區段範圍對：`h_now` 的 `0x3fd0` 落在 `.got`（`0x3fb8`～`0x3fff`）；`h_lazy` 的 `0x4000` 落在 `.got.plt`（`0x3fe8`～`0x4007`），是第 4 格；`libshape.so` 的 `0x4000` 也是 `.got.plt` 的第 4 格（〈自我測驗〉第 10 題 `readelf -r libshape.so` 那一行）。
+- `h_now` 雖然在 `.got` 裡，類型**還是 `JUMP_SLOT`**：它還是經 PLT 跳板呼叫，只是格子搬了家（下面 ⑥）。
+- `h_noplt`、`fp` 是 **`GLOB_DAT`**，跟[第 1 章](#1-0x2ec8-和-0x3fd0-各是什麼mov-0x2ec8riprax-的兩個數字)變數 `counter` 那格同一種：載入時一定要填好。
+- 重定位類型的完整說明見 [x86-64 重定位類型完整參考](./x86-64重定位類型完整參考-R_X86_64_PC32等53種各在填什麼.md)（`JUMP_SLOT`、`GLOB_DAT` 在第五節）。
+
+#### 第二步：用 gdb 看那一格在不同時間點的值
+
+gdb 預設關掉 ASLR，PIE 執行檔每次都載入在 `0x555555554000`，所以檔案位址加上它就是執行時的位址。程式自己的 `_start` 在檔案的 `0x1060`：
+
+```text
+$ objdump -d h_now | grep "<_start>:"
+0000000000001060 <_start>:
+```
+
+所以 `h_now` 那格在 `0x555555554000 + 0x3fd0` ＝ `0x555555557fd0`，程式的 `_start` 在 `0x555555555060`。`h_lazy` 的 `_start` 也在 `0x1060`，那格在 `0x555555554000 + 0x4000` ＝ `0x555555558000`。
+
+**④ `BIND_NOW`（`h_now`）：`ld.so` 開始時還沒填，到程式的 `_start` 時已經填好**
+
+```text
+$ gdb -q -batch -ex starti -ex 'x/gx 0x555555557fd0' -ex 'break *0x555555555060' -ex continue -ex 'x/i $pc' -ex 'x/gx 0x555555557fd0' -ex 'info symbol *(long*)0x555555557fd0' ./h_now
+
+Program stopped.
+0x00007ffff7fe4530 in _start () from /lib64/ld-linux-x86-64.so.2
+0x555555557fd0 <puts@got.plt>:	0x0000000000001030
+Breakpoint 1 at 0x555555555060
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, 0x0000555555555060 in _start ()
+=> 0x555555555060 <_start>:	endbr64
+0x555555557fd0 <puts@got.plt>:	0x00007ffff7c87cc0
+puts in section .text of /lib/x86_64-linux-gnu/libc.so.6
+```
+
+- 用到的 gdb 命令：`starti` 執行到第一條指令就停；`x/gx 位址` 用十六進位印 8 byte（`g`）；`break *位址` 在**位址**設中斷點（`*` 表示後面是位址不是名字）；`x/i $pc` 印目前那條指令；`info symbol 位址` 問這個位址屬於哪個符號。完整說明見 [gdb 完整命令參考](./gdb完整命令參考.md)。
+- 第 2 行：`starti` 停在 `/lib64/ld-linux-x86-64.so.2` 的 `_start`——`execve` 之後最先跑的是 `ld.so`，它還沒做任何事。第 3 行：那格是 `0x1030`，檔案裡的原值。
+- 倒數第 3 行：停在**程式的** `_start`，程式一行都還沒跑；那格已經是 `0x7ffff7c87cc0`，`info symbol` 說是 libc 的 `puts`。兩個時間點之間只有 `ld.so` 在跑，所以是它在**載入時**填的。
+- gdb 把那格叫 `<puts@got.plt>`，但 `h_now` 沒有 `.got.plt` 區段（②）。這只是 gdb（BFD 函式庫）幫「`puts` 經 PLT 用的那格」取的名字，不代表區段；格子真正在哪，要拿 `readelf -S` 的範圍對。
+
+**坑：兩個 `_start`。** 寫成 `break _start`（用名字）會停在 **`ld.so` 自己的 `_start`**，這時那格還是 `0x1030`，容易誤以為「到了 `_start` 還沒填」。用位址 `break *0x555555555060` 才是程式的 `_start`；停下來時看 `x/i $pc` 的位址，或 gdb 寫的 `from /lib64/ld-linux-x86-64.so.2`，就分得出停在哪一個。
+
+**⑤ 延遲綁定（`h_lazy`）：到 `_start` 還沒填，第一次呼叫才填**
+
+```text
+$ gdb -q -batch -ex 'break *0x555555555060' -ex run -ex 'x/gx 0x555555558000' -ex 'break puts' -ex continue -ex 'x/gx 0x555555558000' -ex 'info symbol *(long*)0x555555558000' ./h_lazy
+Breakpoint 1 at 0x555555555060
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, 0x0000555555555060 in _start ()
+0x555555558000 <puts@got.plt>:	0x0000555555555030
+Breakpoint 2 at 0x7ffff7c87cc0: file ./libio/ioputs.c, line 33.
+
+Breakpoint 2, __GI__IO_puts (str=0x555555556004 "hello, world") at ./libio/ioputs.c:33
+warning: 33	./libio/ioputs.c: No such file or directory
+0x555555558000 <puts@got.plt>:	0x00007ffff7c87cc0
+puts in section .text of /lib/x86_64-linux-gnu/libc.so.6
+```
+
+- 停在程式的 `_start` 時，那格是 `0x555555555030`：載入基底 ＋ `0x1030`，指向自己的 `.plt` 裡一段程式（下面 ⑥），**不是** `puts`。`ld.so` 載入時只加了基底，沒有解析。
+- 停在第一次進入 `puts` 時（`break puts`），那格已經變成 libc 的 `puts`：第一次呼叫的途中被填好。`warning: … No such file or directory` 只是本機沒有 glibc 的原始碼，跟實驗無關。
+- 跟第 4 章 `libgreet.so` 的 `say` 那格（呼叫前指回自己的 `.plt`、呼叫後變成 `say`）是同一件事。
+
+**⑥ 兩種的跳板**
+
+`BIND_NOW` 的 `h_now`：`call puts@plt` 跳到這段，讀 `.got` 的 `0x3fd0` 那格、照內容跳：
+
+```text
+$ objdump -d --no-show-raw-insn h_now | grep -A2 "<puts@plt>:"
+0000000000001050 <puts@plt>:
+    1050:	endbr64
+    1054:	jmp    *0x2f76(%rip)        # 3fd0 <puts@GLIBC_2.2.5>
+```
+
+延遲綁定的 `h_lazy`：跳板本身一樣，只是讀的是 `.got.plt` 的 `0x4000`：
+
+```text
+$ objdump -d --no-show-raw-insn h_lazy | grep -A2 "<puts@plt>:"
+0000000000001050 <puts@plt>:
+    1050:	endbr64
+    1054:	jmp    *0x2fa6(%rip)        # 4000 <puts@GLIBC_2.2.5>
+```
+
+`h_lazy` 那格一開始指向的 `0x1030`，在 `.plt` 裡：
+
+```text
+$ objdump -d --no-show-raw-insn h_lazy | sed -n "/<.plt>:/,/^$/p"
+0000000000001020 <.plt>:
+    1020:	push   0x2fca(%rip)        # 3ff0 <_GLOBAL_OFFSET_TABLE_+0x8>
+    1026:	jmp    *0x2fcc(%rip)        # 3ff8 <_GLOBAL_OFFSET_TABLE_+0x10>
+    102c:	nopl   0x0(%rax)
+    1030:	endbr64
+    1034:	push   $0x0
+    1039:	jmp    1020 <_init+0x20>
+    103e:	xchg   %ax,%ax
+
+```
+
+- `0x1030`～`0x1039`：`push $0x0` 把「我是第 0 號函式（`puts`）」推進堆疊，跳到 `0x1020`。
+- `0x1020`～`0x1026`：把 `.got.plt` 第 2 格（`0x3ff0`，`ld.so` 用來認這個模組的資訊）推進堆疊，再照第 3 格（`0x3ff8`）跳——那格在載入時被 `ld.so` 填成自己的解析函式。解析函式查到 `puts`、**寫回 `0x4000`**、再跳進 `puts`。
+- `.got.plt` 的 4 格：`0x3fe8` 第 1 格放 `.dynamic` 的位址、`0x3ff0`、`0x3ff8` 是上面兩格，`0x4000` 才是 `puts`。前 3 格是延遲綁定專用的保留格。
+
+#### 為什麼延遲綁定要獨立的 `.got.plt`、`BIND_NOW` 就併進 `.got`
+
+```text
+                    ld.so 開始          程式的 _start         第一次 call puts 之後
+                    （starti）          （程式還沒跑）
+BIND_NOW  .got      0x1030（原值）  ──▶ puts 的位址      ──▶ puts 的位址
+  h_now   0x3fd0                    ①                         （之後唯讀，RELRO）
+
+延遲綁定  .got.plt  0x1030（原值）  ──▶ 基底＋0x1030     ──▶ puts 的位址
+  h_lazy  0x4000                    ②  （指向 .plt 跳板）  ③  （一直可寫）
+
+① ld.so 載入時解析完所有 JUMP_SLOT（④ 的實測）
+② ld.so 載入時只加上載入基底
+③ 第一次呼叫經 .plt 跳到 ld.so 的解析函式，寫回這一格（⑤ 的實測）
+```
+
+圖裡的值都是 ④、⑤ 實測的（`h_lazy` 第 1 欄的 `0x1030` 是檔案裡的原值，`readelf -x .got.plt h_lazy` 看得到）。要看的是**同一種格子在兩種模式下被寫的時間點不同**：
+
+1. **延遲綁定**：格子在程式執行期間還會被 `ld.so` 寫入，所以必須**一直可寫**；而且需要 3 格保留格讓跳板找到 `ld.so` 的解析函式。這些需求只有函式的格子有，所以 `ld` 把它們集中在獨立的 `.got.plt`。
+2. **`BIND_NOW`**：所有格子在 `_start` 之前就填完，用不到保留格，也不必保持可寫。`ld` 乾脆把它們放進 `.got`，`ld.so` 填完後連同變數的格子一起改成唯讀（RELRO，RELocation Read-Only；[第 16 章](#16-got-算一頁嗎區段載入段與頁寫入時複製一次複製一頁)看過 `.got` 那一頁變成 `r--p`），程式被攻擊時就不能改寫這些格子去劫持呼叫。
+
+#### 另外兩種本來就在 `.got` 的情況：`-fno-plt` 與取函式的位址
+
+**⑦ `-fno-plt`：不經跳板，直接讀 `.got` 那格再呼叫**
+
+```text
+$ objdump -d --no-show-raw-insn h_noplt | grep "call.*puts"
+    113b:	call   *0x2e9f(%rip)        # 3fe0 <puts@GLIBC_2.2.5>
+```
+
+- `main` 裡不再是 `call puts@plt`，而是「讀 `0x3fe0` 那格、照內容呼叫」，少跳一次。
+- 沒有跳板就沒地方插入「先去找 `ld.so`」，不能延遲綁定，所以那格是 `GLOB_DAT`、載入時填好（③）。`.o` 裡這種呼叫的重定位是 `GOTPCRELX`，見 [x86-64 重定位類型完整參考](./x86-64重定位類型完整參考-R_X86_64_PC32等53種各在填什麼.md)。
+
+**⑧ 取函式的位址：`f` 存的必須是 `puts` 的真正位址**
+
+```text
+$ objdump -d --no-show-raw-insn fp | grep -E "3fe0"
+    1135:	mov    0x2ea4(%rip),%rax        # 3fe0 <puts@GLIBC_2.2.5>
+```
+
+- 從 `.got` 的 `0x3fe0` 讀出 `puts` 的位址放進 `%rax`，存進 `f`。函式指標拿去跟別的模組比較時要相等，所以不能存跳板的位址；那格是 `GLOB_DAT`（③），跟讀變數的位址是同一個樣子。
+
+#### 整理
+
+| 情況 | 呼叫的樣子 | 格子在哪 | 什麼時候填 | 重定位 |
+|---|---|---|---|---|
+| 延遲綁定（`-z lazy`；本機 `-shared` 做的 `.so`） | `call x@plt` → 跳板讀格子 | **`.got.plt`** | 第一次呼叫時 | `JUMP_SLOT` |
+| `BIND_NOW`（本機執行檔的預設，`-z now`） | `call x@plt` → 跳板讀格子 | **`.got`** | 載入時（`_start` 之前） | `JUMP_SLOT` |
+| `-fno-plt` | `call *格子(%rip)` | `.got` | 載入時 | `GLOB_DAT` |
+| 取函式的位址 | `mov 格子(%rip), %rax` | `.got` | 載入時 | `GLOB_DAT` |
+
+四種都是**執行時由 `ld.so`** 填，差別只在哪一格、什麼時候。連結時的 `ld` 只決定「格子放在哪、要填誰、用哪種模式」，填不出位址：`libc.so.6` 映射在哪裡要到執行時才知道（第 1 課自我測驗第 2 題考的就是這件事）。
+
+#### 本章用到的工具與選項
+
+- `readelf`：`-d`（動態區段）、`-S`（區段表，`-W` 不截斷）、`-r`（重定位）、`-x <區段>`（以十六進位傾印區段內容）。全部選項見 [readelf 完整選項參考](./readelf完整選項參考.md)。
+- `objdump -d --no-show-raw-insn`：反組譯、不印機器碼 byte；本課用到的 `objdump` 選項見正文[第七節〈觀察工具〉](#觀察工具)。
+- gdb：`starti`、`break *位址`、`run`、`continue`、`x/gx`、`x/i $pc`、`info symbol`、`-batch -ex`。完整命令見 [gdb 完整命令參考](./gdb完整命令參考.md)。
+- `ld` 的 `-z` 關鍵字：本章只用到 `lazy`、`now`、`relro` 3 個（gcc 用 `-Wl,-z,lazy` 傳）；`-z` 後面能接的關鍵字有幾十個（`execstack`、`noexecstack`、`separate-code`、`max-page-size=` 等），完整清單見 `man ld` 的 `-z keyword` 一節。
+- gcc：`-fno-plt`（Code Generation Options）、`-dumpspecs`（印出 gcc 呼叫各個程式時的規則，見 `man gcc` 的 Developer Options）。
+- 環境變數 `LD_BIND_NOW=1`：不重新連結，執行時要求 `ld.so` 照 `BIND_NOW` 的方式做，見正文[第七節〈執行時：`ld.so` 的環境變數、`LD_DEBUG`、`ldconfig`〉](#執行時ldso-的環境變數ld_debugldconfig)（本章未實測）。
+
 ---
 
 ## 自我測驗
@@ -3725,10 +4023,9 @@ gcc -O1 -fPIC addr.c -o picexe && ./picexe   # -fPIC 拿去編執行檔
     >
     > **10-4**【[第九節第 9 章](../html/c/靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so.html#9-虛擬位址怎麼變成實體位址核心準備頁表cpu-的-mmu-翻譯)〈虛擬位址怎麼變成實體位址：核心準備頁表，CPU 的 MMU 翻譯〉】核心關鍵：
     >
-    > 1. gdb 預設關掉 ASLR，所以兩次的載入基底一樣，印出同一個數字只是巧合。
-    > 2. 兩個行程各有自己的位址空間和頁表，虛擬位址只在自己的行程裡有意義；數字一樣不代表是同一個東西或同一個實體頁（反過來，數字不同也可能是同一個實體頁，像 9-1）。
+    > 1. 兩個行程各有自己的位址空間和頁表，虛擬位址只在自己的行程裡有意義；拿兩個行程的虛擬位址互相比較，數字一樣不代表是同一個東西或同一個實體頁（反過來，數字不同也可能是同一個實體頁，像 9-1）。
     >
-    > 詳細說明：要證明兩個行程用的是同一份實體記憶體，看 `smaps` 的 `Shared_Clean`、`Pss`（10-2）。一般程式拿不到實體位址：`/proc/self/pagemap` 沒有 `CAP_SYS_ADMIN` 時 PFN 會被遮成 0（筆記第 9 章 `pfn.c`）。
+    > 詳細說明：兩邊剛好印出同一個數字，是因為 gdb 預設關掉 ASLR，兩次的載入基底一樣，只是巧合（2026-11-12 依使用者意見從核心關鍵移到這裡：題目只問推論哪裡有問題，沒問為什麼數字相同；根因是不能拿虛擬位址做跨行程的推論）。要證明兩個行程用的是同一份實體記憶體，看 `smaps` 的 `Shared_Clean`、`Pss`（10-2）。一般程式拿不到實體位址：`/proc/self/pagemap` 沒有 `CAP_SYS_ADMIN` 時 PFN 會被遮成 0（筆記第 9 章 `pfn.c`）。
 11. （2026-10-26 提問延伸）`libcfg.so` 定義了 `int level = 3;` 與 `get_level()`，主程式 `setlevel.c` 只寫了 `extern int level;`。(1) 執行後兩行各印多少？(2) `nm setlevel` 會不會看到 `level`？在哪一種區段？為什麼原始碼只有 `extern` 卻會有？(3) 第一行印出的值是怎麼放進那裡的？`get_level()` 讀的是哪一份 `level`？用重定位的類型和 `ld.so` 找符號的順序說明。(4) 之後把 `cfg.c` 改成 `long level = 3;` 重做 `libcfg.so`，`setlevel` 不重新連結就執行，會發生什麼事、為什麼？
    ```c
    /* cfg.c */

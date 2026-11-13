@@ -936,14 +936,16 @@ nm<span class="w"> </span>cp<span class="w"> </span><span class="p">|</span><spa
 <p>詳細說明：<code>gcc -v hello.c</code> 看得到它實際執行的每個命令。<code>as</code> 產生的 <code>.o</code> 還有洞、不能執行，連結之後才是執行檔。</p>
 </details>
 </li>
-<li><code>hello.i</code> 裡有 <code>printf</code> 的宣告，卻沒有它的程式碼。那它的程式碼在哪？是在哪個時間點、由誰把「呼叫 <code>printf</code>」和「<code>printf</code> 的程式碼」接起來的？<details class="answer"><summary>參考答案</summary>
+<li><code>hello.i</code> 裡有 <code>printf</code> 的宣告，卻沒有它的程式碼。那它的程式碼在哪？<code>main</code> 裡的 <code>call puts@plt</code> 最後要跳到 <code>puts</code> 的<strong>真正位址</strong>，這個位址是在哪個時間點、由誰填進去的？為什麼連結時的 <code>ld</code> 填不出這個位址？（2026-11-13 使用者指出原題「由誰接起來」太寬、<code>ld</code> 也做了一部分，改寫成明問「真正位址由誰填」）<details class="answer"><summary>參考答案</summary>
 <p>【<a href="#%E4%BA%94%E9%80%A3%E7%B5%90%E6%8A%8A%E6%B4%9E%E6%8E%A5%E4%B8%8A%E4%BD%86-puts-%E9%82%84%E6%98%AF%E6%B2%92%E6%8E%A5%E5%AE%8C">第五節</a>〈2026-09-29 補充〉、<a href="#%E5%85%AD%E5%9F%B7%E8%A1%8C%E5%BE%9E-execve-%E5%88%B0-write">第六節</a>、<a href="#%E5%8D%81%E4%B8%89%E5%80%8B%E5%90%8D%E5%AD%97%E5%BE%88%E5%83%8F%E7%9A%84%E6%AA%94%E6%A1%88ldld-linux-x86-64so2libcso6">第十節</a>】（2026-10-23 改寫成核心關鍵格式）</p>
 <p>核心關鍵：</p>
 <ol>
 <li>程式碼在 <strong><code>libc.so.6</code></strong>（<code>printf</code> 在本課被換成 <code>puts</code>）。</li>
-<li><strong>執行時</strong>由動態載入器 <code>ld-linux-x86-64.so.2</code> 接起來：<code>execve</code> 後它先跑，照需求單打開 <code>libc.so.6</code>、映射進記憶體，再把 <code>puts</code> 的真正位址填進 <code>.got</code>。</li>
+<li><strong>執行時</strong>由動態載入器 <code>ld-linux-x86-64.so.2</code> 填：<code>execve</code> 後它先跑，照需求單打開 <code>libc.so.6</code>、映射進記憶體，再把 <code>puts</code> 的真正位址填進 <code>.got</code> 那一格（本機預設 <code>BIND_NOW</code>，在跳到程式的 <code>_start</code> <strong>之前</strong>就填好；沒有 <code>BIND_NOW</code> 時延到第一次呼叫才填，見詳細說明）。</li>
+<li><code>ld</code> 填不出來，是因為 <code>libc.so.6</code> 要到<strong>執行時</strong>才被映射進記憶體，放在哪裡由當次執行決定（ASLR 每次不同）；連結時這個位址還不存在。<code>ld</code> 能做的只有準備：留下要填的格子與重定位項目、寫需求單。</li>
 </ol>
 <p>詳細說明：這一步要成立，<strong>連結時</strong> <code>ld</code> 得先做好兩件事：把 <code>call</code> 後面的洞（<code>hello.o</code> 裡的 <code>00 00 00 00</code>）填成跳到 <code>puts@plt</code>，並在執行檔裡寫下需求單（<code>NEEDED libc.so.6</code>、interpreter 路徑、需要的符號版本）。CPU 執行 <code>call</code> 只是照那 4 個 byte 跳，不是「接」。<code>LD_DEBUG=bindings ./hello</code> 看得到載入器接線這一步。<code>ld</code> 和 <code>ld-linux-x86-64.so.2</code> 是兩個不同的程式。（2026-10-07 複習時使用者爭論後修訂為「以執行時為主、連結時為前提」，所以連結時那半放在詳細說明。）</p>
+<p>2026-11-13 補充（使用者第二次提出異議後查證）：本機 <code>readelf -d hello</code> 有 <code>FLAGS BIND_NOW</code>、<code>FLAGS_1 NOW PIE</code>（Ubuntu 的 gcc 預設），<code>puts</code> 的重定位是 <code>.rela.plt</code> 的 <code>000000003fd0 R_X86_64_JUMP_SLO puts@GLIBC_2.2.5</code>。用 gdb 在 <code>starti</code>（<code>ld.so</code> 剛開始）看 <code>0x555555557fd0</code> 那格是 <code>0x1030</code>（檔案裡的原值），停在<strong>程式的</strong> <code>_start</code>（<code>break *0x555555555060</code>，還沒執行任何 <code>printf</code>）時已經是 <code>0x00007ffff7c87cc0</code>，<code>info symbol</code> 是 libc 的 <code>puts</code>。所以在本機是 <code>ld.so</code> 載入時一次填好；「第一次呼叫才填」是延遲綁定（lazy binding），要用 <code>-Wl,-z,lazy</code> 連結才會發生（第 7 課函式庫筆記的 <code>.got.plt</code> 例子）。兩種情況都是<strong>執行時、由 <code>ld.so</code></strong> 填，差別只在載入時還是第一次呼叫時。</p>
 </details>
 </li>
 <li><code>hello.o</code> 裡「呼叫 <code>puts</code>」的地方，要跳去的位址為什麼暫時是 0（空著）？什麼資訊讓連結器知道之後要把它填成什麼？（2026-09-23 改寫：原題要讀懂機器碼 <code>e8 00 00 00 00</code>，屬於第 ① 站第 4、5 課的組合語言範圍，改成不需要讀機器碼的問法。）<details class="answer"><summary>參考答案</summary>

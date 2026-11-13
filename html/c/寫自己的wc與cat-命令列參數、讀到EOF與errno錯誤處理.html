@@ -2703,7 +2703,7 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 <p><strong>4-1</strong>【<a href="#%E7%B5%90%E6%9E%9C%E5%AF%AB-stdout%E9%8C%AF%E8%AA%A4%E5%AF%AB-stderr">第五節</a>〈結果寫 <code>stdout</code>，錯誤寫 <code>stderr</code>〉】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>終端機上：<code>nofile.txt: No such file or directory</code> 和 <code>exit=1</code>；<code>result.txt</code> 裡只有 <code>3 fruit.txt</code>。</li>
+<li>終端機上：<code>nofile.txt: No such file or directory</code> 和 <code>exit=1</code>；<code>result.txt</code> 裡<strong>只有一行</strong>，是第一次執行印的「次數 檔名」（照題目的 <code>fruit.txt</code> 是 <code>3 fruit.txt</code>）；第二次開檔失敗，<code>stdout</code> 沒有輸出，<code>&gt;&gt;</code> 沒有附加任何東西。（2026-11-13 改寫：核心是「只有一行、第二次沒附加」，數字依 <code>fruit.txt</code> 的內容而定）</li>
 <li><code>&gt;</code>、<code>&gt;&gt;</code> 只把 fd 1（<code>stdout</code>）導進檔案；<code>perror</code> 寫的是 fd 2（<code>stderr</code>），沒被導走，所以還是出現在終端機上。</li>
 </ol>
 <p><strong>詳細說明</strong>：本機實測：終端機印 <code>nofile.txt: No such file or directory</code>、<code>exit=1</code>；<code>cat result.txt</code> 是 <code>3 fruit.txt</code>。<code>&gt;&gt;</code> 是附加，但第二個 <code>countch</code> 開檔失敗，沒有寫任何東西到 <code>stdout</code>，所以檔案沒有多一行。<code>exit=1</code> 是 <code>$?</code>，也就是<strong>最後一個</strong>指令（第二個 <code>countch</code>）的結束狀態；第一個成功的 0 被蓋掉了。</p>
@@ -2772,9 +2772,9 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 <ol>
 <li>第 4 行：<code>access</code> <strong>失敗</strong>（<code>-1 ENOENT</code>）——<code>ld.so</code> 檢查有沒有 <code>/etc/ld.so.preload</code> 這個「每支程式都強制預先載入函式庫」的設定檔，<code>ENOENT</code> ＝ 沒有這個檔，所以不用預先載入任何東西。</li>
 <li>第 36 行：<code>read</code> 回傳 <strong>0</strong> ＝ 讀到檔案結尾。</li>
-<li>不算錯誤：<code>read</code> 失敗是回傳 <strong>−1</strong> 加錯誤碼；0 是規定好的「沒有資料了」，<code>getc</code> 因此回傳 <code>EOF</code>、迴圈正常結束。</li>
+<li>不算錯誤：0 不是代表失敗的回傳值，而是規定好的「沒有資料了」（檔尾），<code>getc</code> 因此回傳 <code>EOF</code>、迴圈正常結束。</li>
 </ol>
-<p><strong>詳細說明</strong>：<code>strace</code> 一行的格式是 <code>名稱(參數…) = 回傳值</code>；失敗的寫成 <code>= -1 錯誤碼 (說明)</code>（glibc 讓函式回傳 −1、把錯誤碼存進 <code>errno</code>）。第 4 行雖然是失敗，但對程式沒有影響：這個檔本來就不一定存在。</p>
+<p><strong>詳細說明</strong>：<code>strace</code> 一行的格式是 <code>名稱(參數…) = 回傳值</code>；失敗的寫成 <code>= -1 錯誤碼 (說明)</code>（glibc 讓函式回傳 −1、把錯誤碼存進 <code>errno</code>）。失敗時具體回傳什麼（<code>read</code> 是 −1 加錯誤碼）查 <code>man 2 read</code> 的 RETURN VALUE 就有，題目只問為什麼 0 不算錯誤，不必寫出 −1（2026-11-12 使用者意見，從核心關鍵移到這裡）。第 4 行雖然是失敗，但對程式沒有影響：這個檔本來就不一定存在。</p>
 <p><strong>6-2</strong>【<a href="#1-strace-%E8%BC%B8%E5%87%BA%E9%80%90%E8%A1%8C%E8%AE%80%E6%A0%BC%E5%BC%8F7-%E5%80%8B%E7%B3%BB%E7%B5%B1%E5%91%BC%E5%8F%AB%E7%9A%84%E5%8F%83%E6%95%B8ldso-%E9%82%A3-30-%E8%A1%8C">第十節第 1 章</a>〈<code>strace</code> 輸出逐行讀〉的〈<code>countch</code> 自己用到的 7 個系統呼叫〉<code>read</code> 那一列、〈一行的格式〉後面那段】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>

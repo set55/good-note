@@ -44,6 +44,8 @@
 <li class="l3"><a href="#1-0xa0xa0xa-%E9%83%BD%E4%B8%80%E6%A8%A3%E5%89%8D%E7%B6%B4%E8%88%87%E6%95%B8%E5%AD%97%E4%B8%8D%E5%88%86%E5%A4%A7%E5%B0%8F%E5%AF%ABxxx">1. 0xA、0xa、0XA 都一樣：前綴與數字不分大小寫，%x／%X／%#x</a></li>
 <li class="l3"><a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">2. S_IFMT、S_IFREG、S_ISREG、S_IRWXU、S_IRUSR 逐行看：每個遮罩蓋住哪幾位、名字怎麼來</a></li>
 <li class="l3"><a href="#3-%E7%82%BA%E4%BB%80%E9%BA%BC-9--1001%E2%82%82--1001%E2%82%82--2%C2%B3%E4%BA%8C%E9%80%B2%E4%BD%8D%E7%9A%84%E5%B0%8F%E6%95%B8%E9%BB%9E%E4%BD%8D%E6%95%B8%E7%9A%84%E6%AC%8A%E9%87%8D%E8%88%87%E6%AD%A3%E8%A6%8F%E5%8C%96">3. 為什麼 9 ＝ 1001₂ ＝ 1.001₂ × 2³：二進位的小數點、位數的權重與正規化</a></li>
+<li class="l3"><a href="#4-ppp%E5%BE%8C%E7%BD%AE--%E7%9A%84%E5%80%BC%E6%98%AF%E8%88%8A%E5%80%BC%E6%8B%AC%E8%99%9F%E5%8F%AA%E6%B1%BA%E5%AE%9A%E8%AA%B0%E8%B7%9F%E8%AA%B0%E7%B5%90%E5%90%88">4. *p++、*++p、(*p)++：後置 ++ 的值是舊值，括號只決定誰跟誰結合</a></li>
+<li class="l3"><a href="#5-x--x---1-%E6%B8%85%E6%8E%89%E6%9C%80%E4%BD%8E%E7%9A%84-1x---x-%E5%8F%AA%E7%95%99%E6%9C%80%E4%BD%8E%E7%9A%84-1%E5%88%A4%E6%96%B7-2-%E7%9A%84%E5%86%AA%E8%88%87%E5%8F%96%E6%9C%80%E4%BD%8E%E4%BD%8D">5. x &amp; (x - 1) 清掉最低的 1、x &amp; -x 只留最低的 1：判斷 2 的冪與取最低位</a></li>
 <li class="l2"><a href="#%E8%87%AA%E6%88%91%E6%B8%AC%E9%A9%97">自我測驗</a></li>
 </ul>
 </nav>
@@ -411,6 +413,9 @@ mode = 0100600  類型位元 = 0100000  權限 = 0600  rw-------
 <span class="cp">#define BIT_ULL(nr)		(ULL(1) &lt;&lt; (nr))</span>
 </code></pre>
 <p><code>UL(1)</code> 就是 <code>1UL</code>（<code>unsigned long</code> 的 1）。用無號而且是 64 位元的 1，位移到第 31、63 位都不會碰到<a href="#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第五節</a>的未定義行為。<code>include/linux/bits.h</code> 還有產生「第 h 位到第 l 位全是 1」的 <code>GENMASK(h, l)</code>，註解裡的例子是 <code>GENMASK_ULL(39, 21)</code> ＝ <code>0x000000ffffe00000</code>（巨集本身用到前處理器的技巧，第 12 課再讀）。</p>
+<blockquote>
+<p>課後討論：<a href="#5-x--x---1-%E6%B8%85%E6%8E%89%E6%9C%80%E4%BD%8E%E7%9A%84-1x---x-%E5%8F%AA%E7%95%99%E6%9C%80%E4%BD%8E%E7%9A%84-1%E5%88%A4%E6%96%B7-2-%E7%9A%84%E5%86%AA%E8%88%87%E5%8F%96%E6%9C%80%E4%BD%8E%E4%BD%8D">第十節第 5 章〈<code>x &amp; (x - 1)</code> 清掉最低的 1、<code>x &amp; -x</code> 只留最低的 1：判斷 2 的冪與取最低位〉</a></p>
+</blockquote>
 <h3 id="優先順序-比--低">優先順序：<code>&amp;</code> 比 <code>==</code> 低</h3>
 <p>位元運算最常見的 bug 不是算錯，是<strong>優先順序</strong>。<code>prec.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/prec/prec.c"><code>prec.c</code></a>）完整原始碼：</p>
 <pre><code class="language-c"><span class="cm">/* prec.c：&amp; 的優先順序比 == 低 */</span>
@@ -551,6 +556,9 @@ prec.c:21:19: warning: suggest parentheses around comparison in operand of ‘&a
 <li><code>&amp;</code> 比 <code>|</code> 高：<code>a | b &amp; c</code> 是 <code>a | (b &amp; c)</code>。</li>
 </ul>
 <p>不用背：<strong>位元運算子跟別的運算子混在一起時，每一個子運算式都加括號</strong>。kernel 的巨集也是這樣寫的（<code>BIT(nr)</code> 裡的 <code>(nr)</code> 也加了括號，原因第 12 課講巨集時再說）。</p>
+<blockquote>
+<p>課後討論：<a href="#4-ppp%E5%BE%8C%E7%BD%AE--%E7%9A%84%E5%80%BC%E6%98%AF%E8%88%8A%E5%80%BC%E6%8B%AC%E8%99%9F%E5%8F%AA%E6%B1%BA%E5%AE%9A%E8%AA%B0%E8%B7%9F%E8%AA%B0%E7%B5%90%E5%90%88">第十節第 4 章〈<code>*p++</code>、<code>*++p</code>、<code>(*p)++</code>：後置 <code>++</code> 的值是舊值，括號只決定誰跟誰結合〉</a></p>
+</blockquote>
 <hr />
 <h2 id="四右移算術右移與邏輯右移">四、右移：算術右移與邏輯右移</h2>
 <p>左移一律右邊補 0。右移時<strong>左邊空出來的位要補什麼</strong>有兩種做法：</p>
@@ -943,6 +951,9 @@ nan         0x7fc00000  sign=0  exp=255 ( 128)  frac=0x400000
 </li>
 <li>
 <p><strong>0.1</strong>：二進位是 <code>0.000110011001100…</code>（<code>0011</code> 無限循環），＝ <code>1.1001100…</code>₂ × 2⁻⁴。23 位存不下無限循環，只能<strong>捨入</strong>：<code>0x4ccccd</code> 最後的 <code>d</code>（<code>1101</code>）就是 <code>…1100 1100</code> 進位後的結果。所以存進去的是 0.100000001，比 0.1 大一點點。</p>
+<blockquote>
+<p>課後討論：<a href="#%E5%8D%81%E9%80%B2%E4%BD%8D%E5%B0%8F%E6%95%B8%E6%80%8E%E9%BA%BC%E6%8F%9B%E6%88%90%E4%BA%8C%E9%80%B2%E4%BD%8D%E6%95%B4%E6%95%B8%E9%83%A8%E5%88%86%E9%99%A4%E4%BB%A5-2%E5%B0%8F%E6%95%B8%E9%83%A8%E5%88%86%E4%B9%98%E4%BB%A5-2">第十節第 3 章〈十進位小數怎麼換成二進位：整數部分除以 2，小數部分乘以 2〉</a></p>
+</blockquote>
 </li>
 <li>
 <p><strong>0 與 −0</strong>：指數、有效數字全 0。符號位不同，所以有兩個 0；<code>0.0 == -0.0</code> 比較起來是相等的。</p>
@@ -1081,6 +1092,8 @@ nan         0x7fc00000  sign=0  exp=255 ( 128)  frac=0x400000
 <li><a href="#1-0xa0xa0xa-%E9%83%BD%E4%B8%80%E6%A8%A3%E5%89%8D%E7%B6%B4%E8%88%87%E6%95%B8%E5%AD%97%E4%B8%8D%E5%88%86%E5%A4%A7%E5%B0%8F%E5%AF%ABxxx">第 1 章</a>：<code>0xA</code>、<code>0xa</code>、<code>0XA</code> 都一樣：前綴與數字不分大小寫，<code>%x</code>／<code>%X</code>／<code>%#x</code></li>
 <li><a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第 2 章</a>：<code>S_IFMT</code>、<code>S_IFREG</code>、<code>S_ISREG</code>、<code>S_IRWXU</code>、<code>S_IRUSR</code> 逐行看：每個遮罩蓋住哪幾位、名字怎麼來</li>
 <li><a href="#3-%E7%82%BA%E4%BB%80%E9%BA%BC-9--1001%E2%82%82--1001%E2%82%82--2%C2%B3%E4%BA%8C%E9%80%B2%E4%BD%8D%E7%9A%84%E5%B0%8F%E6%95%B8%E9%BB%9E%E4%BD%8D%E6%95%B8%E7%9A%84%E6%AC%8A%E9%87%8D%E8%88%87%E6%AD%A3%E8%A6%8F%E5%8C%96">第 3 章</a>：為什麼 9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³：二進位的小數點、位數的權重與正規化</li>
+<li><a href="#4-ppp%E5%BE%8C%E7%BD%AE--%E7%9A%84%E5%80%BC%E6%98%AF%E8%88%8A%E5%80%BC%E6%8B%AC%E8%99%9F%E5%8F%AA%E6%B1%BA%E5%AE%9A%E8%AA%B0%E8%B7%9F%E8%AA%B0%E7%B5%90%E5%90%88">第 4 章</a>：<code>*p++</code>、<code>*++p</code>、<code>(*p)++</code>：後置 <code>++</code> 的值是舊值，括號只決定誰跟誰結合</li>
+<li><a href="#5-x--x---1-%E6%B8%85%E6%8E%89%E6%9C%80%E4%BD%8E%E7%9A%84-1x---x-%E5%8F%AA%E7%95%99%E6%9C%80%E4%BD%8E%E7%9A%84-1%E5%88%A4%E6%96%B7-2-%E7%9A%84%E5%86%AA%E8%88%87%E5%8F%96%E6%9C%80%E4%BD%8E%E4%BD%8D">第 5 章</a>：<code>x &amp; (x - 1)</code> 清掉最低的 1、<code>x &amp; -x</code> 只留最低的 1：判斷 2 的冪與取最低位</li>
 </ul>
 <h3 id="1-0xa0xa0xa-都一樣前綴與數字不分大小寫xxx">1. <code>0xA</code>、<code>0xa</code>、<code>0XA</code> 都一樣：前綴與數字不分大小寫，<code>%x</code>／<code>%X</code>／<code>%#x</code></h3>
 <blockquote>
@@ -1185,8 +1198,11 @@ S_IRUSR 0000400    0  0  0  0 |  0  0  0 |  1  0  0 |  0  0  0 |  0  0  0
 </ul>
 <h3 id="3-為什麼-9--1001₂--1001₂--2³二進位的小數點位數的權重與正規化">3. 為什麼 9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³：二進位的小數點、位數的權重與正規化</h3>
 <blockquote>
-<p>2026-11-11 課後提問：「9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³ 為什麼可以這樣寫」<br />
-正文出處：<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>的「逐列看」第一點（<strong>9</strong>）。</p>
+<ul>
+<li>2026-11-11 課後提問：「9 ＝ <code>1001</code>₂ ＝ <code>1.001</code>₂ × 2³ 為什麼可以這樣寫」</li>
+<li>2026-11-12 課後提問：「2.5 要怎麼寫出 <code>10.1</code>」；2026-11-13 課後提問：「123.34 怎麼轉成 2 進制」</li>
+</ul>
+<p>正文出處：<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>的「逐列看」第一點（<strong>9</strong>）；後兩則問的是同一份「逐列看」的 <strong>−2.5</strong> 與 <strong>0.1</strong> 那兩點——二進位的 <code>10.1</code>、<code>0.000110011…</code> 是怎麼算出來的。</p>
 </blockquote>
 <p><strong>結論：二進位跟十進位一樣，乘以 2 就是小數點往右移一位、除以 2 就是往左移一位。<code>1.001</code>₂ × 2³ 是把 <code>1.001</code>₂ 的小數點往右移 3 位，得到 <code>1001</code>₂ ＝ 9。這種「小數點前只留一個 1」的寫法叫正規化（normalization），IEEE 754 存的就是正規化後的樣子。</strong></p>
 <h4 id="位數的權重小數點右邊也有位數">位數的權重：小數點右邊也有位數</h4>
@@ -1291,6 +1307,357 @@ ldexpf(1.125f, 3) = 9
 <li>第 3 行：2.5 是 <code>0x1.4p+1</code>，<code>.4</code> ＝ <code>.0100</code>₂，即 <code>1.01</code>₂ × 2¹。</li>
 <li>第 4 行：0.1f 是 <code>0x1.99999ap-4</code>，<code>9</code> ＝ <code>1001</code>₂，所以有效數字是 <code>1.1001 1001…</code>₂，指數 −4；最後的 <code>a</code> 就是捨入的結果（<code>float</code> 傳給 <code>printf</code> 時先變成 <code>double</code>，所以印的是 0.1f 那個值，精確轉成 <code>double</code>）。</li>
 <li>最後一行：<code>ldexpf(x, n)</code>（<code>&lt;math.h&gt;</code>）算 x × 2ⁿ，<code>ldexpf(1.125f, 3)</code> 是 9，數值上驗證 <code>1.001</code>₂ × 2³ ＝ 9。用到 <code>&lt;math.h&gt;</code> 的函式，所以連結時加 <code>-lm</code>。</li>
+</ul>
+<h4 id="十進位小數怎麼換成二進位整數部分除以-2小數部分乘以-2">十進位小數怎麼換成二進位：整數部分除以 2，小數部分乘以 2</h4>
+<p>上面的例子都是直接給出二進位（2.5 ＝ <code>10.1</code>₂、0.1 ＝ <code>0.000110011…</code>₂），這一段補上它們是<strong>怎麼算出來的</strong>。<strong>整數部分和小數部分分開轉：整數部分一直除以 2，餘數倒過來讀；小數部分一直乘以 2，每次乘出來的整數部分（0 或 1）依序讀下來。</strong></p>
+<p><strong>整數部分：除以 2 取餘數，倒著讀。</strong> 一個整數除以 2 的餘數，就是它二進位的最低位；商是把最低位拿掉、剩下的位數往右移一格。所以一直除下去，餘數會從最低位到最高位依序出來，寫的時候要倒過來。以 123 為例：</p>
+<pre><code class="language-text">123 ÷ 2 = 61 餘 1   ← 最低位（2⁰）
+ 61 ÷ 2 = 30 餘 1
+ 30 ÷ 2 = 15 餘 0
+ 15 ÷ 2 =  7 餘 1
+  7 ÷ 2 =  3 餘 1
+  3 ÷ 2 =  1 餘 1
+  1 ÷ 2 =  0 餘 1   ← 最高位（2⁶）
+</code></pre>
+<p>由下往上讀：123 ＝ <code>1111011</code>₂。驗算：64 + 32 + 16 + 8 + 2 + 1 ＝ 123。</p>
+<p><strong>小數部分：乘以 2 取整數部分，順著讀。</strong> 理由就是上面〈乘以 2³ ＝ 小數點往右移 3 位〉：設 x ＝ <code>0.b₁b₂b₃…</code>₂，乘以 2 是小數點往右移一位，得到 <code>b₁.b₂b₃…</code>₂，小數點前面那一位就是 b₁。把它拿掉，剩下 <code>0.b₂b₃…</code>₂，再乘以 2 就得到 b₂，以此類推。2.5 的小數部分只要一步：0.5 × 2 ＝ 1.0 → 第一位是 1，剩下 0 就結束，所以 2.5 ＝ <code>10.1</code>₂（整數 2 ＝ <code>10</code>₂）。</p>
+<p><strong>什麼時候會停、什麼時候會循環。</strong> 小數部分寫成最簡分數，<strong>分母只有因數 2</strong>（0.5 ＝ 1/2、0.75 ＝ 3/4）時，乘幾次就會剛好乘到 0，有限位數寫得完；<strong>分母還有別的因數</strong>（0.1 ＝ 1/10、0.34 ＝ 17/50，都有 5）時，永遠乘不到 0，剩下的小數部分遲早重複出現，從那裡開始位數就循環。跟十進位寫不完 1/3 是同一個道理：十進位的分母只能有 2 和 5，二進位的分母只能有 2。這就是正文〈實驗：把 <code>float</code> 拆成三段〉裡 0.1 存不精確的根本原因。</p>
+<h4 id="實驗12334-一步一步換成二進位再跟-float-實際存的位元對照">實驗：123.34 一步一步換成二進位，再跟 <code>float</code> 實際存的位元對照</h4>
+<p><code>dec2bin.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/dec2bin/dec2bin.c"><code>dec2bin.c</code></a>）照上面兩個方法把 123.34 換成二進位。小數部分用整數的分子分母（34/100）來算，避免浮點誤差干擾；最後用 <code>%a</code> 和 <code>memcpy</code> 看 <code>float</code> 實際存了什麼。完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* dec2bin.c：123.34 換成二進位——整數部分除以 2 取餘數，小數部分乘以 2 取整數部分 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdint.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string.h&gt;</span>
+
+<span class="cm">/* 整數部分：除以 2 取餘數；餘數從最低位先出來，所以從緩衝區尾端往前放 */</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">print_int_bin</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">buf</span><span class="p">[</span><span class="mi">33</span><span class="p">];</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">buf</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">buf</span><span class="p">);</span>
+
+<span class="w">	</span><span class="o">*--</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="sc">&#39;\0&#39;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">do</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="o">*--</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="sc">&#39;0&#39;</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">		</span><span class="n">n</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span><span class="w"> </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="n">n</span><span class="p">);</span>
+<span class="w">	</span><span class="n">fputs</span><span class="p">(</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">stdout</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="cm">/*</span>
+<span class="cm"> * 小數部分 num/den（0.34 就是 34/100）：乘以 2，整數部分就是下一位，</span>
+<span class="cm"> * 再把整數部分拿掉。用整數的分子分母算，不會有浮點誤差。</span>
+<span class="cm"> */</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">print_frac_bin</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="n">num</span><span class="p">,</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="n">den</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">nbits</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">trace</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">nbits</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="kt">unsigned</span><span class="w"> </span><span class="n">twice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">num</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">		</span><span class="kt">int</span><span class="w"> </span><span class="n">bit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">twice</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">den</span><span class="p">;</span>
+
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">trace</span><span class="p">)</span>
+<span class="w">			</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%2d: 0.%02u x 2 = %u.%02u -&gt; %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">			       </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">num</span><span class="p">,</span><span class="w"> </span><span class="n">twice</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">den</span><span class="p">,</span><span class="w"> </span><span class="n">twice</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="n">den</span><span class="p">,</span><span class="w"> </span><span class="n">bit</span><span class="p">);</span>
+<span class="w">		</span><span class="k">else</span>
+<span class="w">			</span><span class="n">putchar</span><span class="p">(</span><span class="sc">&#39;0&#39;</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">bit</span><span class="p">);</span>
+<span class="w">		</span><span class="n">num</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">twice</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="n">den</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">float</span><span class="w"> </span><span class="n">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">123.34f</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">uint32_t</span><span class="w"> </span><span class="n">u</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;123 = &quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="n">print_int_bin</span><span class="p">(</span><span class="mi">123</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;</span><span class="se">\n\n</span><span class="s">0.34 一步一步乘以 2：</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="n">print_frac_bin</span><span class="p">(</span><span class="mi">34</span><span class="p">,</span><span class="w"> </span><span class="mi">100</span><span class="p">,</span><span class="w"> </span><span class="mi">21</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;</span><span class="se">\n</span><span class="s">123.34 = &quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="n">print_int_bin</span><span class="p">(</span><span class="mi">123</span><span class="p">);</span>
+<span class="w">	</span><span class="n">putchar</span><span class="p">(</span><span class="sc">&#39;.&#39;</span><span class="p">);</span>
+<span class="w">	</span><span class="n">print_frac_bin</span><span class="p">(</span><span class="mi">34</span><span class="p">,</span><span class="w"> </span><span class="mi">100</span><span class="p">,</span><span class="w"> </span><span class="mi">45</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;...</span><span class="se">\n\n</span><span class="s">&quot;</span><span class="p">);</span>
+
+<span class="w">	</span><span class="n">memcpy</span><span class="p">(</span><span class="o">&amp;</span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">f</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">u</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;float  %%a: %a</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">f</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;double %%a: %a</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mf">123.34</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;bits: 0x%08x</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;float 存進去的值: %.20f</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">f</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra dec2bin.c -o dec2bin &amp;&amp; ./dec2bin
+123 = 1111011
+
+0.34 一步一步乘以 2：
+ 1: 0.34 x 2 = 0.68 -&gt; 0
+ 2: 0.68 x 2 = 1.36 -&gt; 1
+ 3: 0.36 x 2 = 0.72 -&gt; 0
+ 4: 0.72 x 2 = 1.44 -&gt; 1
+ 5: 0.44 x 2 = 0.88 -&gt; 0
+ 6: 0.88 x 2 = 1.76 -&gt; 1
+ 7: 0.76 x 2 = 1.52 -&gt; 1
+ 8: 0.52 x 2 = 1.04 -&gt; 1
+ 9: 0.04 x 2 = 0.08 -&gt; 0
+10: 0.08 x 2 = 0.16 -&gt; 0
+11: 0.16 x 2 = 0.32 -&gt; 0
+12: 0.32 x 2 = 0.64 -&gt; 0
+13: 0.64 x 2 = 1.28 -&gt; 1
+14: 0.28 x 2 = 0.56 -&gt; 0
+15: 0.56 x 2 = 1.12 -&gt; 1
+16: 0.12 x 2 = 0.24 -&gt; 0
+17: 0.24 x 2 = 0.48 -&gt; 0
+18: 0.48 x 2 = 0.96 -&gt; 0
+19: 0.96 x 2 = 1.92 -&gt; 1
+20: 0.92 x 2 = 1.84 -&gt; 1
+21: 0.84 x 2 = 1.68 -&gt; 1
+
+123.34 = 1111011.010101110000101000111101011100001010001111010...
+
+float  %a: 0x1.ed5c28p+6
+double %a: 0x1.ed5c28f5c28f6p+6
+bits: 0x42f6ae14
+float 存進去的值: 123.33999633789062500000
+</code></pre>
+<ul>
+<li>第 1 行：123 ＝ <code>1111011</code>₂，跟上面手算的一樣。</li>
+<li>「一步一步乘以 2」那 21 行：每行箭頭後面的 0／1 就是小數點後的一位。第 1 步乘出 0.68，第 21 步又乘出 0.68——<strong>剩下的小數部分重複了</strong>，所以從第 2 位開始，<code>10101110000101000111</code> 這 20 位會一直循環。0.34 ＝ 17/50，分母有 5，照上一段的說法本來就寫不完。</li>
+<li><code>123.34 =</code> 那行：整數部分接小數部分的前 45 位，看得到 20 位一組在重複。</li>
+<li>正規化：小數點往左移 6 位，變成 <code>1.1110110101011100001010001111…</code>₂ × 2⁶。所以符號 0、指數存 6 + 127 ＝ 133 ＝ <code>10000101</code>、有效數字取小數點後 23 位 <code>11101101010111000010100</code>（第 24 位是 0，直接捨去）。</li>
+<li><code>float %a</code> 的 <code>0x1.ed5c28p+6</code>：<code>ed5c28</code> ＝ <code>1110 1101 0101 1100 0010 1000</code>，跟手算的 23 位（最後補一個 0 湊滿 24 位）一樣，指數 <code>p+6</code> 也一樣。<code>bits</code> 的 <code>0x42f6ae14</code> ＝ <code>0 10000101 11101101010111000010100</code>，三段都對得上。</li>
+<li><code>double %a</code> 的 <code>f5c28f5c28f…</code>：<code>double</code> 有 52 位有效數字，循環看得更清楚（<code>5c28f</code> 一直重複，是同一組 20 位換成十六進位的樣子）；最後的 <code>6</code> 是捨入。</li>
+<li>最後一行：<code>float</code> 存進去的是 123.3399963…，<strong>不是 123.34</strong>。循環的部分被截在第 23 位，誤差就是這樣來的。</li>
+</ul>
+<h3 id="4-ppp後置--的值是舊值括號只決定誰跟誰結合">4. <code>*p++</code>、<code>*++p</code>、<code>(*p)++</code>：後置 <code>++</code> 的值是舊值，括號只決定誰跟誰結合</h3>
+<blockquote>
+<p>2026-11-12 課後提問：</p>
+<ul>
+<li>「好奇怪 <code>*(p++)</code> 怎麼會是 <code>*p = c; p = p + 1</code>？」</li>
+<li>（起因：作業 1-1 的品味意見建議「用指標 <code>*p++</code> 往後寫，最後 <code>*p = '\0'</code>」，使用者問這是什麼意思）</li>
+</ul>
+<p>正文出處：<a href="#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">第三節〈優先順序：<code>&amp;</code> 比 <code>==</code> 低〉</a>的 15 級優先順序表第 1、2 級。</p>
+</blockquote>
+<p><strong>結論：後置 <code>++</code>（第 1 級）比 <code>*</code> 取值（第 2 級）優先，所以 <code>*p++</code> 是 <code>*(p++)</code>。但括號只決定 <code>*</code> 套在誰身上，不決定什麼時候加 1：<code>p++</code> 這個運算式的</strong>值<strong>是加 1 之前的舊 <code>p</code>，<strong>副作用</strong>才是把 <code>p</code> 加 1。所以 <code>*p++ = c</code> 寫進的是舊位置，寫完 <code>p</code> 指向下一格。</strong></p>
+<h4 id="一個運算式兩件事值與副作用">一個運算式，兩件事：值與副作用</h4>
+<table>
+<thead>
+<tr>
+<th><code>p++</code></th>
+<th>內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>值（運算式算出來的結果）</td>
+<td>加 1 之前的 <code>p</code></td>
+</tr>
+<tr>
+<td>副作用（順便做的事）</td>
+<td>把變數 <code>p</code> 加 1</td>
+</tr>
+</tbody>
+</table>
+<p><code>*p++ = c;</code> 拆開等於：</p>
+<pre><code class="language-c"><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">old</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">p</span><span class="p">;</span><span class="w">   </span><span class="cm">/* p++ 的值：舊的 p */</span>
+<span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">       </span><span class="cm">/* p++ 的副作用 */</span>
+<span class="o">*</span><span class="n">old</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c</span><span class="p">;</span><span class="w">        </span><span class="cm">/* * 套在「值」上 */</span>
+</code></pre>
+<p><code>post.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/postinc/post.c"><code>post.c</code></a>）完整原始碼——整數的 <code>i++</code> 和指標的 <code>p++</code> 是同一件事：</p>
+<pre><code class="language-c"><span class="cm">/* post.c：後置 ++ 的「值」是加之前的舊值，「副作用」是把變數加 1 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">j</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">;</span><span class="w">			</span><span class="cm">/* j 拿到 i++ 的值 */</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;j = %d, i = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">);</span>
+
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">buf</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;abc&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">buf</span><span class="p">;</span><span class="w">			</span><span class="cm">/* p 指著 buf[0] */</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">p</span><span class="o">++</span><span class="p">;</span><span class="w">			</span><span class="cm">/* q 拿到 p++ 的值 */</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;q -&gt; buf[%td], p -&gt; buf[%td]</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">buf</span><span class="p">);</span>
+
+<span class="w">	</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">buf</span><span class="p">;</span>
+<span class="w">	</span><span class="o">*</span><span class="p">(</span><span class="n">p</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="sc">&#39;X&#39;</span><span class="p">;</span><span class="w">			</span><span class="cm">/* 括號只決定 * 套在 p++ 這個運算式上 */</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;buf = </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;</span><span class="s">, p -&gt; buf[%td]</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">buf</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra -O0 post.c -o post &amp;&amp; ./post
+j = 5, i = 6
+q -&gt; buf[0], p -&gt; buf[1]
+buf = &quot;Xbc&quot;, p -&gt; buf[1]
+</code></pre>
+<ul>
+<li>第 1 行：<code>j = i++</code> 之後 <code>j</code> 是舊值 5，<code>i</code> 變 6。</li>
+<li>第 2 行：指標也一樣，<code>q = p++</code> 之後 <code>q</code> 指 <code>buf[0]</code>（舊值），<code>p</code> 移到 <code>buf[1]</code>。</li>
+<li>第 3 行：<code>*(p++) = 'X'</code> 寫進舊位置 <code>buf[0]</code>，字串變 <code>&quot;Xbc&quot;</code>；寫完 <code>p</code> 在 <code>buf[1]</code>。</li>
+</ul>
+<h4 id="三種長得很像的寫法">三種長得很像的寫法</h4>
+<p><code>three.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/postinc/three.c"><code>three.c</code></a>）完整原始碼，三種寫法各從 <code>p</code> 指著 <code>&quot;abc&quot;</code> 的 <code>buf[0]</code> 開始做一次：</p>
+<pre><code class="language-c"><span class="cm">/* three.c：*p++、*++p、(*p)++ 三種寫法，各從同一個起點做一次 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">what</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%-8s 值 = &#39;%c&#39;  p -&gt; buf[%td]  buf = </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">what</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">buf</span><span class="p">[</span><span class="mi">4</span><span class="p">];</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">snprintf</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;abc&quot;</span><span class="p">);</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">buf</span><span class="p">;</span>
+<span class="w">	</span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="o">++</span><span class="p">;</span><span class="w">			</span><span class="cm">/* 取 buf[0]，p 移到 buf[1] */</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;*p++&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">);</span>
+
+<span class="w">	</span><span class="n">snprintf</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;abc&quot;</span><span class="p">);</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">buf</span><span class="p">;</span>
+<span class="w">	</span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">*++</span><span class="n">p</span><span class="p">;</span><span class="w">			</span><span class="cm">/* p 先移到 buf[1]，再取 buf[1] */</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;*++p&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">);</span>
+
+<span class="w">	</span><span class="n">snprintf</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;abc&quot;</span><span class="p">);</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">buf</span><span class="p">;</span>
+<span class="w">	</span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">p</span><span class="p">)</span><span class="o">++</span><span class="p">;</span><span class="w">			</span><span class="cm">/* 取 buf[0] 的舊值，buf[0] 加 1，p 不動 */</span>
+<span class="w">	</span><span class="n">show</span><span class="p">(</span><span class="s">&quot;(*p)++&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra -O0 three.c -o three &amp;&amp; ./three
+*p++     值 = &#39;a&#39;  p -&gt; buf[1]  buf = &quot;abc&quot;
+*++p     值 = &#39;b&#39;  p -&gt; buf[1]  buf = &quot;abc&quot;
+(*p)++   值 = &#39;a&#39;  p -&gt; buf[0]  buf = &quot;bbc&quot;
+</code></pre>
+<ul>
+<li><code>*p++</code>：取舊位置 <code>buf[0]</code> 的 <code>'a'</code>，<code>p</code> 移到 <code>buf[1]</code>，字串不變。</li>
+<li><code>*++p</code>：前置 <code>++</code> 的值是加 1 <strong>之後</strong>的 <code>p</code>，所以先移到 <code>buf[1]</code> 再取，得到 <code>'b'</code>。</li>
+<li><code>(*p)++</code>：括號讓 <code>*</code> 先跟 <code>p</code> 結合，加 1 的是 <code>p</code> 指向的<strong>那個字元</strong>：值是舊的 <code>'a'</code>，<code>buf[0]</code> 變成 <code>'b'</code>（字串變 <code>&quot;bbc&quot;</code>），<code>p</code> 不動。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>寫法</th>
+<th>等於</th>
+<th>取到哪一格</th>
+<th>誰被加 1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>*p++</code></td>
+<td><code>*(p++)</code></td>
+<td>舊的 <code>p</code></td>
+<td>指標 <code>p</code></td>
+</tr>
+<tr>
+<td><code>*++p</code></td>
+<td><code>*(++p)</code></td>
+<td>新的 <code>p</code></td>
+<td>指標 <code>p</code></td>
+</tr>
+<tr>
+<td><code>(*p)++</code></td>
+<td>—</td>
+<td><code>p</code>（不動）</td>
+<td><code>p</code> 指向的值</td>
+</tr>
+</tbody>
+</table>
+<h4 id="用-p-依序填字串">用 <code>*p++</code> 依序填字串</h4>
+<p><code>pp.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/postinc/pp.c"><code>pp.c</code></a>）完整原始碼，每寫一格印出 <code>p</code> 走到哪：</p>
+<pre><code class="language-c"><span class="cm">/* pp.c：用 *p++ 依序寫 10 個字元，每寫一格印出 p 走到第幾格 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">want</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;-rwsr-xr-x&quot;</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 104755 該產生的 10 個字元 */</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">out</span><span class="p">[</span><span class="mi">11</span><span class="p">];</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">out</span><span class="p">;</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">10</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="o">*</span><span class="n">p</span><span class="o">++</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">want</span><span class="p">[</span><span class="n">i</span><span class="p">];</span><span class="w">			</span><span class="cm">/* 先寫 *p，再把 p 往後移一格 */</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;wrote &#39;%c&#39; into out[%td], p now at out[%td]</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">		       </span><span class="n">want</span><span class="p">[</span><span class="n">i</span><span class="p">],</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">out</span><span class="p">);</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="o">*</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="sc">&#39;\0&#39;</span><span class="p">;</span><span class="w">				</span><span class="cm">/* p 正好停在第 10 格 */</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;&#39;</span><span class="se">\\</span><span class="s">0&#39; into out[%td]; out = </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">out</span><span class="p">,</span><span class="w"> </span><span class="n">out</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra -O2 pp.c -o pp &amp;&amp; ./pp
+wrote &#39;-&#39; into out[0], p now at out[1]
+wrote &#39;r&#39; into out[1], p now at out[2]
+wrote &#39;w&#39; into out[2], p now at out[3]
+wrote &#39;s&#39; into out[3], p now at out[4]
+wrote &#39;r&#39; into out[4], p now at out[5]
+wrote &#39;-&#39; into out[5], p now at out[6]
+wrote &#39;x&#39; into out[6], p now at out[7]
+wrote &#39;r&#39; into out[7], p now at out[8]
+wrote &#39;-&#39; into out[8], p now at out[9]
+wrote &#39;x&#39; into out[9], p now at out[10]
+&#39;\0&#39; into out[10]; out = &quot;-rwsr-xr-x&quot;
+</code></pre>
+<ul>
+<li><code>p - out</code> 是 <code>p</code> 走到第幾格；每寫一個字元，<code>p</code> 往後一格。</li>
+<li>寫完第 10 個字元（<code>out[9]</code>），<code>p</code> 正好停在 <code>out[10]</code>，<code>*p = '\0'</code> 就寫在那裡——不必算「<code>'\0'</code> 在第幾格」。作業 1-1 第 1、2 輪的 bug（沒放 <code>'\0'</code>、寫成 <code>[11]</code>）就是因為那一格的位置另外用數字寫死。品味上的討論見 <a href="good-taste%E8%B8%A9%E5%9D%91%E7%B4%80%E9%8C%84-%E6%88%91%E5%AF%ABC%E6%99%82%E7%8A%AF%E9%81%8E%E7%9A%84%E5%93%81%E5%91%B3%E5%95%8F%E9%A1%8C%E8%88%87%E6%94%B9%E6%B3%95.html">good taste 踩坑紀錄</a>坑 33。</li>
+</ul>
+<p>這個寫法在 kernel 的字串、緩衝區程式碼裡到處都是；讀到 <code>*p++</code> 時記得：<strong>取（或寫）的是現在這格，然後往下一格走</strong>。</p>
+<h3 id="5-x--x---1-清掉最低的-1x---x-只留最低的-1判斷-2-的冪與取最低位">5. <code>x &amp; (x - 1)</code> 清掉最低的 1、<code>x &amp; -x</code> 只留最低的 1：判斷 2 的冪與取最低位</h3>
+<blockquote>
+<p>2026-11-12 作業提問：作業 2-2（【新觀念，先猜】）答了「<code>12 &amp; 11</code> ＝ 8」後寫「請直接告訴我答案，我猜不出來」——這一章是批改時的補教。</p>
+<p>正文出處：<a href="#%E4%B8%89%E9%81%AE%E7%BD%A9%E8%A8%AD%E5%AE%9A%E6%B8%85%E9%99%A4%E5%88%87%E6%8F%9B%E6%B8%AC%E8%A9%A6%E5%8F%96%E5%87%BA%E4%B8%80%E6%AE%B5">第三節〈遮罩〉</a>（測試、取出位元）與<a href="#%E4%BA%8C%E5%85%AD%E5%80%8B%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E5%AD%90">第二節〈六個位元運算子〉</a>；<code>-x</code> 的位元見<a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E4%BA%94%E6%9C%89%E8%99%9F%E6%95%B4%E6%95%B8%E4%BA%8C%E8%A3%9C%E6%95%B8">第 2 課第五節〈有號整數：二補數〉</a>。</p>
+</blockquote>
+<p><strong>結論：<code>x - 1</code> 會把 <code>x</code> 最低的那個 1 變成 0、它右邊的 0 全部變成 1，更高的位不變。所以 <code>x &amp; (x - 1)</code> 把最低的 1 清掉，<code>x &amp; -x</code> 只留下最低的 1。2 的冪只有一個 1，清掉就變 0——<code>x != 0 &amp;&amp; (x &amp; (x - 1)) == 0</code> 就是「剛好一個 1」。</strong></p>
+<h4 id="實驗8-個位元逐一看">實驗：8 個位元逐一看</h4>
+<p><code>lowbit.c</code>（檔案：<a href="../../small-project/s1-09-bitops/examples/lowbit/lowbit.c"><code>lowbit.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* lowbit.c：x &amp; (x - 1) 清掉最低的 1；x &amp; -x 只留最低的 1 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">bin8</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">--</span><span class="p">)</span>
+<span class="w">		</span><span class="n">putchar</span><span class="p">((</span><span class="n">v</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="sc">&#39;1&#39;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="sc">&#39;0&#39;</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">xs</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mi">12</span><span class="p">,</span><span class="w"> </span><span class="mi">40</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">};</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">];</span>
+
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;x=%2u  x  =&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">);</span><span class="w"> </span><span class="n">bin8</span><span class="p">(</span><span class="n">x</span><span class="p">);</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  x-1=&quot;</span><span class="p">);</span><span class="w"> </span><span class="n">bin8</span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  x&amp;(x-1)=&quot;</span><span class="p">);</span><span class="w"> </span><span class="n">bin8</span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">));</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  -x=&quot;</span><span class="p">);</span><span class="w"> </span><span class="n">bin8</span><span class="p">(</span><span class="o">-</span><span class="n">x</span><span class="p">);</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  x&amp;-x=&quot;</span><span class="p">);</span><span class="w"> </span><span class="n">bin8</span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="o">-</span><span class="n">x</span><span class="p">);</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  pow2=%s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">!</span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s">&quot;yes&quot;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s">&quot;no&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra -O2 lowbit.c -o lowbit &amp;&amp; ./lowbit
+x=12  x  =00001100  x-1=00001011  x&amp;(x-1)=00001000  -x=11110100  x&amp;-x=00000100  pow2=no
+x=40  x  =00101000  x-1=00100111  x&amp;(x-1)=00100000  -x=11011000  x&amp;-x=00001000  pow2=no
+x= 8  x  =00001000  x-1=00000111  x&amp;(x-1)=00000000  -x=11111000  x&amp;-x=00001000  pow2=yes
+x= 1  x  =00000001  x-1=00000000  x&amp;(x-1)=00000000  -x=11111111  x&amp;-x=00000001  pow2=yes
+x= 0  x  =00000000  x-1=11111111  x&amp;(x-1)=00000000  -x=00000000  x&amp;-x=00000000  pow2=no
+</code></pre>
+<p>（程式只印低 8 位；<code>unsigned int</code> 有 32 位，高位的規則一樣。）</p>
+<ul>
+<li><strong>第 1 行（12）</strong>：<code>1100</code> 減 1，借位從最低的 1（第 2 位）借走，那一位變 0、右邊的兩個 0 變 1 → <code>1011</code>。跟 <code>1100</code> 做 <code>&amp;</code>，最低的 1 和它右邊都不同、更高的位相同 → <code>1000</code> ＝ 8，<strong>最低的 1 被清掉</strong>。</li>
+<li><strong>第 2 行（40）</strong>：<code>101000</code> 有兩個 1，清掉最低的一個剩 <code>100000</code> ＝ 32，不是 0 → 不是 2 的冪。</li>
+<li><strong>第 3、4 行（8、1）</strong>：只有一個 1，清掉就是 0 → 是 2 的冪。</li>
+<li><strong>第 5 行（0）</strong>：<code>x - 1</code> 無號回繞成全 1，<code>x &amp; (x - 1)</code> 也是 0——所以判斷 2 的冪一定要加 <code>x != 0</code>，否則 0 會被當成 2 的冪。</li>
+<li><strong><code>-x</code> 那一欄</strong>：二補數 <code>-x</code> ＝ <code>~x + 1</code>：<code>~x</code> 把每一位反過來，<code>+ 1</code> 讓最低的 1 和它右邊的 0 回到原樣（<code>12</code>：<code>~</code> 得 <code>11110011</code>，加 1 得 <code>11110100</code>），更高的位仍然相反。所以 <code>x &amp; -x</code> 只剩<strong>最低的 1</strong>：12 → 4、40 → 8。對 <code>unsigned int</code> 取負號是定義明確的（無號回繞），不是溢位。</li>
+</ul>
+<h4 id="用在哪">用在哪</h4>
+<ul>
+<li><strong>數 1 的個數</strong>：<code>for (n = 0; x; x &amp;= x - 1) n++;</code>——每圈清掉一個 1，圈數就是 1 的個數，不必看全部 32 位。</li>
+<li><strong>判斷 2 的冪</strong>：<code>x &amp;&amp; !(x &amp; (x - 1))</code>。本機 kernel 的 <code>is_power_of_2()</code>（<code>include/linux/log2.h</code>）寫成另一種式子 <code>n - 1 &lt; (n ^ (n - 1))</code>：<code>n ^ (n - 1)</code> 是「最低的 1 和它右邊全部是 1」，只有一個 1 時它比 <code>n - 1</code> 大；<code>n = 0</code> 時兩邊都是全 1，自然不成立，不必另外判斷 0。</li>
+<li><strong>取最低的 1</strong>：<code>x &amp; -x</code>，作業 2-1 的 <code>lowest</code> 一行就算出來，不必用迴圈找。</li>
 </ul>
 <hr />
 <h2 id="自我測驗">自我測驗</h2>

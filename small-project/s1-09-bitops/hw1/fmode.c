@@ -1,7 +1,51 @@
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 
-char symbols[3] = { 'x', 'w', 'r' };
+static const struct {
+	unsigned int special;
+	char with_x;
+	char without_x;
+} group[] = {
+	{ S_ISUID, 's', 'S' },
+	{ S_ISGID, 's', 'S' },
+	{ S_ISVTX, 't', 'T' },
+};
+
+static const char types[16] = {
+	[S_IFREG >> 12] = '-',	[S_IFDIR >> 12] = 'd', [S_IFLNK >> 12] = 'l',
+	[S_IFCHR >> 12] = 'c',	[S_IFBLK >> 12] = 'b', [S_IFIFO >> 12] = 'p',
+	[S_IFSOCK >> 12] = 's',
+};
+
+static int print_mode(const char *arg)
+{
+	char *end;
+	char lslformat[11];
+	long mode = strtol(arg, &end, 8);
+	char *p = lslformat;
+	char t;
+
+	if (*end != '\0' || end == arg || mode < 0 || mode > 0177777) {
+		fprintf(stderr, "fmode: '%s': not a valid mode\n", arg);
+		return 1;
+	}
+	t = types[(mode & S_IFMT) >> 12];
+	*p++ = t ? t : '?';
+	for (size_t i = 0; i < sizeof(group) / sizeof(group[0]); i++) {
+		long have_x = mode & (S_IXUSR >> 3 * i);
+		*p++ = (mode & (S_IRUSR >> 3 * i)) ? 'r' : '-';
+		*p++ = (mode & (S_IWUSR >> 3 * i)) ? 'w' : '-';
+		if (mode & group[i].special) {
+			*p++ = have_x ? group[i].with_x : group[i].without_x;
+		} else {
+			*p++ = have_x ? 'x' : '-';
+		}
+	}
+	*p = '\0';
+	printf("%s %s\n", arg, lslformat);
+	return 0;
+}
 
 int main(int argc, char *argv[])
 {
@@ -13,53 +57,7 @@ int main(int argc, char *argv[])
 	int ret = 0;
 
 	for (int i = 1; i < argc; i++) {
-		char *end;
-		char lslformat[10];
-		long mode = strtol(argv[i], &end, 8);
-
-		if (*end != '\0' || end == argv[i] || mode < 0 ||
-		    mode > 0177777) {
-			ret = 1;
-			fprintf(stderr, "fmode: '%s': not a valid mode\n",
-				argv[i]);
-			continue;
-		}
-		for (int j = 0; j < 9; j++)
-			lslformat[9 - j] = (mode >> j) & 1 ? symbols[j % 3] :
-							     '-';
-		mode = mode >> 9;
-		for (int j = 0; j < 3; j++) {
-			if ((mode >> j) & 1) {
-				char ch_s = 's';
-				char ch_S = 'S';
-				if (j == 0) {
-					ch_s = 't';
-					ch_S = 'T';
-				}
-				lslformat[9 - 3 * j] =
-					lslformat[9 - 3 * j] == 'x' ? ch_s :
-								      ch_S;
-			}
-		}
-		long file_type = mode >> 3;
-		if (file_type == 010)
-			lslformat[0] = '-';
-		else if (file_type == 004)
-			lslformat[0] = 'd';
-		else if (file_type == 012)
-			lslformat[0] = 'l';
-		else if (file_type == 002)
-			lslformat[0] = 'c';
-		else if (file_type == 006)
-			lslformat[0] = 'b';
-		else if (file_type == 001)
-			lslformat[0] = 'p';
-		else if (file_type == 014)
-			lslformat[0] = 's';
-		else
-			lslformat[0] = '?';
-
-		printf("%s %s\n", argv[i], lslformat);
+		ret |= print_mode(argv[i]);
 	}
 
 	return ret;
