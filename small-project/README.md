@@ -29,6 +29,7 @@
 | [s1-10-struct-fnptr](./s1-10-struct-fnptr/) | [quiz](./s1-10-struct-fnptr/quiz.md) | ① 第 10 課（C 補完） | 手算封包 `struct` 的偏移與 padding、重排、`packed`；讀 `const` 與函式指標的宣告；從組合語言反推 `struct` 版面、預測 `union` 的輸出；用操作表（函式指標的 `const` 表）寫可換輸出格式（`text`／`csv`／`json`）的 `report` | [struct與函式指標](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html) | 作業與測驗未交 |
 | [lwn-w01-how-programs-run](./lwn-w01-how-programs-run/) | — | 平行軌道 D 第 1 週 | LWN 導讀的範例：`#!` 帶選項、腳本包腳本的層數上限 | [LWN導讀-01](../lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md) | 範例，無作業 |
 | [en-00-placement](./en-00-placement/) | — | 技術英文 第 0 課 | 英文程度分級測驗：文法、字彙、閱讀（page cache 短文、mailing list 回信）、中翻英、commit message 與英文自我介紹、聽說自評 | — | 2026-11-13 作答、批改完：文法與寫作約 A2、字彙最弱、熟悉的技術閱讀約 B1（不排複習、不擋 Linux 進度） |
+| [en-vocab-screen](./en-vocab-screen/) | — | 技術英文 單字 | 篩字表：勾出不認得的字（生活 01：NGSL 第 501～700 名；技術 01：第 10 課術語＋kernel 社群高頻字），篩出的字排進單字佇列；不批改、不排複習 | [英文單字排程](../learning/英文單字排程.md) | 未作答 |
 
 ---
 > 新增練習時，記得把它加進上面的「練習列表」表格；批改完更新「狀態」。
