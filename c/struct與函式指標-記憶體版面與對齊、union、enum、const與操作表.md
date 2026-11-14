@@ -1,0 +1,1583 @@
+# `struct` 在記憶體裡長怎樣、函式指標能做什麼？—— 對齊與 padding、組語怎麼存取欄位、`union`、`enum`、`const`／`volatile` 與操作表
+
+> 課程：[Linux 與系統程式系統化學習](../learning/課程目錄.md#linux-與系統程式系統化學習)｜第 ① 站第 10 課
+> 日期：2026-11-14
+> 情境：第 ① 站「C 補完」（第 9～12 課）的第二課。教材 CS:APP 3.8～3.9（陣列、`struct`、`union`、對齊）、K&R 第 5 章（指標，含函式指標）、第 6 章（結構）。kernel 的資料幾乎都是 `struct`（`task_struct`、`inode`、`file`），驅動程式的介面是一張函式指標表（`file_operations`）；這一課把兩者在記憶體裡的樣子拆開來看。
+> 對應檔案：範例原始碼在 [`small-project/s1-10-struct-fnptr/examples/`](../small-project/s1-10-struct-fnptr/examples/)（進 git）；`struct file_operations`、`READ_ONCE()`、`offsetof`、`jiffies` 引自本機 `/usr/src/linux-hwe-7.0-headers-7.0.0-43/include/`（kernel 標頭檔，系統檔案，不進 git）。
+> 適用範圍：Ubuntu 24.04、x86-64、gcc 13.3（預設 `-std=gnu17`）；對齊數字是 x86-64 System V ABI 的規定，別的架構可能不同。
+
+**一句話結論：`struct` 的欄位照宣告順序放，每個欄位要放在自己大小的倍數位址上，放不上就補空白（padding），整個 `struct` 的大小也補到最大對齊的倍數——所以欄位由大排到小最省空間；編譯器存取欄位就是「基底位址＋固定偏移」，`p->y` 編成 `4(%rdi)`。`union` 讓所有成員從同一個位址開始，是「同一段 byte 換個型別讀」。`const` 只是編譯時的檢查，讀法是「`const` 修飾它左邊的東西」；`volatile` 叫編譯器每次都真的去讀寫記憶體，但不保證多核心之間的順序，所以 kernel 不鼓勵直接用。函式指標存的是函式的位址，一個裝滿函式指標的 `struct` 就是「操作表」，kernel 靠它讓同一段程式碼操作不同的裝置。**
+
+---
+
+## 目錄
+
+- [一、本課在做什麼：kernel 的資料幾乎都是 `struct`](#一本課在做什麼kernel-的資料幾乎都是-struct)
+- [二、`struct`：欄位照順序放，中間補 padding](#二struct欄位照順序放中間補-padding)
+- [三、組合語言怎麼存取 `struct` 的欄位](#三組合語言怎麼存取-struct-的欄位)
+- [四、`union`：同一段 byte，幾種讀法](#四union同一段-byte幾種讀法)
+- [五、`enum` 與 `typedef`](#五enum-與-typedef)
+- [六、`const` 與 `volatile`](#六const-與-volatile)
+- [七、函式指標與操作表](#七函式指標與操作表)
+- [八、本課用到的工具、選項與完整清單](#八本課用到的工具選項與完整清單)
+- [九、動手作業](#九動手作業)
+- [自我測驗](#自我測驗)
+
+---
+
+## 一、本課在做什麼：kernel 的資料幾乎都是 `struct`
+
+到第 9 課為止，我們處理的資料都是「一個值」：一個 `int`、一個 `char` 陣列、一個 `float`。真實的程式要描述的東西有好幾個屬性，例如一個行程有 PID、狀態、開啟的檔案、記憶體對映……kernel 把它們包成一個 `struct task_struct`，一個開啟的檔案是 `struct file`，一個網路封包是 `struct sk_buff`。
+
+這一課回答四個問題：
+
+1. **`struct` 在記憶體裡長怎樣？** 欄位之間為什麼有空白、`sizeof` 為什麼比欄位加總大（第二節）。
+2. **編譯器怎麼找到一個欄位？** 組合語言裡的 `4(%rdi)`、`8(%rdi,%rax,4)` 是什麼（第三節）。
+3. **同一段 byte 能不能用不同型別讀？** `union`（第四節）；附帶 `enum`、`typedef`（第五節）。
+4. **怎麼讓一段程式碼呼叫「事先不知道是哪一個」的函式？** 函式指標與操作表（第七節）——這是 kernel 驅動程式介面的形狀。
+
+中間的第六節講兩個型別修飾詞（type qualifier）：`const`（不能透過這個名字寫）和 `volatile`（每次都要真的讀寫記憶體）。
+
+主線位置：[第 2 課](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md)講了「一個整數在記憶體裡是幾個 byte」，[第 3 課](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md)講了「同型別的一排格子」（陣列），這一課講「不同型別的一組格子」（`struct`）。下一課的鏈結串列與 `container_of` 完全建立在本課的 `offsetof` 上。
+
+---
+
+## 二、`struct`：欄位照順序放，中間補 padding
+
+### 文法
+
+```c
+struct point {		/* struct <標籤> { 欄位宣告…… }; */
+	int x;
+	int y;
+};
+
+struct point a = { 1, 2 };		/* 照順序給初值 */
+struct point b = { .y = 2, .x = 1 };	/* 指定欄位名（designated initializer，C99），順序隨意，沒寫的補 0 */
+struct point *p = &a;
+
+a.x = 10;	/* 變數本身用 . */
+p->y = 20;	/* 指標用 ->，p->y 就是 (*p).y */
+b = a;		/* 整個 struct 可以直接指定：逐 byte 複製 */
+```
+
+逐個位置解釋：
+
+- `struct point` 兩個字合起來才是**型別名**。`point` 叫標籤（tag），單獨寫 `point a;` 是錯的（要寫 `struct point a;`，或用第五節的 `typedef`）。
+- 大括號裡是欄位（member）宣告，寫法跟宣告變數一樣；最後的 `;` 不能省。
+- `.` 和 `->` 的差別只在左邊是 `struct` 本身還是指向 `struct` 的指標。`(*p).y` 要括號是因為 `.` 的優先順序比 `*` 高（[第 9 課第三節〈優先順序：`&` 比 `==` 低〉](./位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.md#優先順序-比--低)的表第 1 級），`->` 就是為了省掉這對括號而設計的。
+- `.y = 2` 這種寫法 kernel 到處都在用（第七節的操作表），好處是欄位增減、換順序時不會對錯。
+- `struct` 可以整個指定、當參數傳、當回傳值（都是複製一份）；但**不能**用 `==` 比較（要逐欄比，原因在下一小節的 padding：補的那幾個 byte 內容不確定）。
+
+### 對齊規則：每個欄位放在自己大小的倍數上
+
+x86-64 的 System V ABI（Application Binary Interface，應用程式二進位介面——規定型別大小、對齊、呼叫慣例的那份文件，[第 5 課](./x86-64組合語言入門二-call與ret、堆疊框、參數與呼叫慣例.md#五參數與回傳值放哪裡)的「參數放哪個暫存器」也是它規定的）規定：
+
+| 型別 | 大小 | 對齊（alignment） |
+|---|---|---|
+| `char` | 1 | 1 |
+| `short` | 2 | 2 |
+| `int`、`float` | 4 | 4 |
+| `long`、`double`、指標 | 8 | 8 |
+| `struct` | 見下 | 欄位裡最大的對齊 |
+
+「對齊 4」的意思是：這個型別的變數只能放在位址是 4 的倍數的地方。編譯器排 `struct` 時照三條規則：
+
+1. 欄位**照宣告的順序**放，不會自己重排（C 標準規定）。
+2. 每個欄位的偏移（offset，離 `struct` 開頭幾個 byte）要是它對齊的倍數；不是的話，前面補空白 byte，叫 **padding（填充）**。
+3. 整個 `struct` 的對齊是欄位裡最大的那個；`sizeof` 要補到這個對齊的倍數（**尾巴的 padding**）。
+
+### 實驗：同樣四個欄位，換個順序就差 8 byte
+
+`layout.c`（檔案：[`layout.c`](../small-project/s1-10-struct-fnptr/examples/layout/layout.c)）完整原始碼：
+
+```c
+/* layout.c：struct 的欄位照宣告順序放，中間與尾巴補 padding 讓每個欄位對齊 */
+#include <stdio.h>
+#include <stddef.h>	/* offsetof */
+#include <string.h>	/* memset */
+
+struct bad {		/* 欄位大小交錯 */
+	char c;
+	int i;
+	char d;
+	double x;
+};
+
+struct good {		/* 同樣四個欄位，由大排到小 */
+	double x;
+	int i;
+	char c;
+	char d;
+};
+
+int main(void)
+{
+	struct bad b;
+
+	printf("sizeof(struct bad) = %zu, _Alignof = %zu\n",
+	       sizeof(struct bad), _Alignof(struct bad));
+	printf("  c @ %zu, i @ %zu, d @ %zu, x @ %zu\n",
+	       offsetof(struct bad, c), offsetof(struct bad, i),
+	       offsetof(struct bad, d), offsetof(struct bad, x));
+	printf("sizeof(struct good) = %zu, _Alignof = %zu\n",
+	       sizeof(struct good), _Alignof(struct good));
+	printf("  x @ %zu, i @ %zu, c @ %zu, d @ %zu\n",
+	       offsetof(struct good, x), offsetof(struct good, i),
+	       offsetof(struct good, c), offsetof(struct good, d));
+
+	/* 先把整塊填成 0xaa，再設欄位：沒被蓋掉的 aa 就是 padding */
+	memset(&b, 0xaa, sizeof(b));
+	b.c = 1;
+	b.i = 2;
+	b.d = 3;
+	b.x = 0.0;
+	for (size_t k = 0; k < sizeof(b); k++)
+		printf("%02x%c", ((unsigned char *)&b)[k], k % 8 == 7 ? '\n' : ' ');
+	return 0;
+}
+```
+
+兩個新東西：
+
+- `offsetof(型別, 欄位)`（`<stddef.h>`）：欄位離 `struct` 開頭幾個 byte，型別是 `size_t`。kernel 的版本是 `#define offsetof(TYPE, MEMBER) __builtin_offsetof(TYPE, MEMBER)`（`include/linux/stddef.h` 第 16 行），由編譯器直接算。
+- `_Alignof(型別)`（C11 關鍵字；`<stdalign.h>` 給它取了別名 `alignof`）：這個型別的對齊。
+
+```text
+$ gcc -Wall -Wextra layout.c -o layout && ./layout
+sizeof(struct bad) = 24, _Alignof = 8
+  c @ 0, i @ 4, d @ 8, x @ 16
+sizeof(struct good) = 16, _Alignof = 8
+  x @ 0, i @ 8, c @ 12, d @ 13
+01 aa aa aa 02 00 00 00
+03 aa aa aa aa aa aa aa
+00 00 00 00 00 00 00 00
+```
+
+- 第 1～2 行：`c` 在 0；`i` 要放在 4 的倍數，1～3 不行，所以跳到 4（**補 3 byte**）；`d` 在 8；`x` 要 8 的倍數，9～15 不行，跳到 16（**補 7 byte**）。欄位本身 1＋4＋1＋8 ＝ 14 byte，`sizeof` 卻是 24。
+- 第 3～4 行：由大排到小，`x` 在 0、`i` 在 8、`c` 在 12、`d` 在 13，用到 14；整個 `struct` 對齊 8，大小補到 8 的倍數 16（尾巴補 2 byte）。省了 8 byte。
+- 最後三行是 `struct bad` 的 24 個 byte（一行 8 個）：`memset` 先全部填成 `aa`，設完四個欄位後**還是 `aa` 的就是 padding**——第 1 行的 3 個、第 2 行的 7 個，跟上面算的一樣。`02 00 00 00` 是 `i = 2` 的小端序（[第 2 課第三節](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md#三位元組順序endianness)）。
+
+圖一：`struct bad` 與 `struct good` 的版面（數字是上面實測的偏移）
+
+```text
+struct bad（24 byte）
+偏移  0    1    2    3    4    5    6    7
+     ┌────┬────┬────┬────┬────┬────┬────┬────┐
+  0  │ c  │ pad│ pad│ pad│ i  │ i  │ i  │ i  │
+     ├────┼────┼────┼────┼────┼────┼────┼────┤
+  8  │ d  │ pad│ pad│ pad│ pad│ pad│ pad│ pad│
+     ├────┼────┼────┼────┼────┼────┼────┼────┤
+ 16  │ x  │ x  │ x  │ x  │ x  │ x  │ x  │ x  │
+     └────┴────┴────┴────┴────┴────┴────┴────┘
+
+struct good（16 byte）
+     ┌────┬────┬────┬────┬────┬────┬────┬────┐
+  0  │ x  │ x  │ x  │ x  │ x  │ x  │ x  │ x  │
+     ├────┼────┼────┼────┼────┼────┼────┼────┤
+  8  │ i  │ i  │ i  │ i  │ c  │ d  │ pad│ pad│
+     └────┴────┴────┴────┴────┴────┴────┴────┘
+```
+
+這張圖要看的是：padding 都出現在「小欄位後面緊接著大欄位」的地方；由大排到小時，小欄位擠在一起，只剩尾巴一點點。
+
+**要編譯器告訴你哪裡補了**：`-Wpadded`（不在 `-Wall`／`-Wextra` 裡，要自己加）：
+
+```text
+$ gcc -Wall -Wextra -Wpadded -c layout.c
+layout.c:8:13: warning: padding struct to align ‘i’ [-Wpadded]
+    8 |         int i;
+      |             ^
+layout.c:10:16: warning: padding struct to align ‘x’ [-Wpadded]
+   10 |         double x;
+      |                ^
+layout.c:18:1: warning: padding struct size to alignment boundary with 2 bytes [-Wpadded]
+   18 | };
+      | ^
+```
+
+- 前兩個警告是 `struct bad` 的 `i`、`x` 前面補了；第三個是 `struct good` 的尾巴補了 2 byte。
+- kernel 開發者常用 `pahole`（dwarves 套件，讀除錯資訊印出每個 `struct` 的洞）找 padding；本機沒裝，未實測。
+
+**為什麼要對齊**：CPU 從記憶體搬資料是以對齊的區塊為單位（快取線是 64 byte）。一個 8 byte 的 `double` 放在 8 的倍數上，一定落在同一個區塊裡、一次搬完；放在奇數位址上，可能橫跨兩個區塊，要搬兩次再拼起來。x86 對沒對齊的存取只是變慢；有些架構（例如舊的 ARM、SPARC）直接觸發例外，程式當掉——本機只有 x86，未實測。
+
+### 尾巴的 padding 是為了陣列；`packed` 拿掉 padding 的代價
+
+`packed.c`（檔案：[`packed.c`](../small-project/s1-10-struct-fnptr/examples/packed/packed.c)）完整原始碼：
+
+```c
+/* packed.c：尾巴的 padding 是為了陣列；packed 拿掉 padding 的代價 */
+#include <stdio.h>
+#include <stddef.h>
+
+struct tail {
+	int i;
+	char c;
+};
+
+struct tight {
+	int i;
+	char c;
+} __attribute__((packed));
+
+int main(void)
+{
+	struct tail t[2];
+	struct tight p[2];
+
+	printf("sizeof(struct tail)  = %zu, _Alignof = %zu\n",
+	       sizeof(struct tail), _Alignof(struct tail));
+	printf("sizeof(struct tight) = %zu, _Alignof = %zu\n",
+	       sizeof(struct tight), _Alignof(struct tight));
+	printf("&t[0].i = %p, &t[1].i = %p\n", (void *)&t[0].i, (void *)&t[1].i);
+	printf("&p[0].i = %p, &p[1].i = %p\n", (void *)&p[0].i, (void *)&p[1].i);
+
+	int *ip = &p[1].i;	/* 取 packed 欄位的位址：gcc 會警告 */
+	*ip = 7;
+	printf("p[1].i = %d\n", p[1].i);
+	return 0;
+}
+```
+
+`__attribute__((packed))` 是 GNU C 擴充（[GNU是什麼](../linux/GNU是什麼-Linux核心與GNU工具的分工.md)講過 kernel 用 GNU C 寫），叫編譯器不要補任何 padding、對齊降成 1。
+
+```text
+$ gcc -Wall -Wextra packed.c -o packed && ./packed
+packed.c: In function ‘main’:
+packed.c:27:19: warning: taking address of packed member of ‘struct tight’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+   27 |         int *ip = &p[1].i;      /* 取 packed 欄位的位址：gcc 會警告 */
+      |                   ^~~~~~~
+sizeof(struct tail)  = 8, _Alignof = 4
+sizeof(struct tight) = 5, _Alignof = 1
+&t[0].i = 0x7fffcd2739d0, &t[1].i = 0x7fffcd2739d8
+&p[0].i = 0x7fffcd2739c6, &p[1].i = 0x7fffcd2739cb
+p[1].i = 7
+```
+
+- `struct tail` 欄位只有 5 byte，`sizeof` 卻是 8：尾巴補 3。**理由在第 3 行**：陣列的元素是緊緊相鄰的（[第 3 課第一節](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#一陣列一段連續同型別的格子)），`t[1]` 從 `t[0]` 開始加 `sizeof(struct tail)` 的地方。大小是 8，`t[1].i` 在 `…d8`，仍是 4 的倍數；如果大小是 5，`t[1].i` 就會落在 `…d5`，沒對齊。所以「大小補到對齊的倍數」是為了讓陣列的**每一個**元素都對齊。
+- `struct tight` 大小 5、對齊 1：`p[1].i` 在 `…cb`（十進位結尾是 11），不是 4 的倍數。
+- 編譯時的警告：拿 packed 欄位的位址存進一般的 `int *`，之後透過 `ip` 存取的程式碼會**假設**它對齊。在 x86 上照樣能跑（最後一行印出 7），在要求對齊的架構上就可能當掉。
+
+**什麼時候用 `packed`**：只有在「版面是外面規定的」時候——網路封包的標頭、檔案格式、硬體暫存器，必須一個 byte 都不差。kernel 自己的資料結構不加 `packed`，要省空間就**重排欄位**：重排不會產生沒對齊的存取，`packed` 會。
+
+### 位元欄位：讓編譯器替你做位移與遮罩
+
+[第 9 課第三節〈取出一段欄位：先位移、再遮罩〉](./位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.md#取出一段欄位先位移再遮罩)用 `(mode >> 6) & 07` 取出擁有者的 `rwx`。C 有另一種寫法：在欄位名字後面寫 `: 位元數`，叫位元欄位（bit-field）。
+
+`bitfield.c`（檔案：[`bitfield.c`](../small-project/s1-10-struct-fnptr/examples/bitfield/bitfield.c)）完整原始碼：
+
+```c
+/* bitfield.c：位元欄位——讓編譯器替你做第 9 課的位移與遮罩 */
+#include <stdio.h>
+#include <string.h>
+
+struct perm {
+	unsigned int other : 3;	/* 最低 3 位（gcc 在 x86-64 從低位開始放） */
+	unsigned int group : 3;
+	unsigned int owner : 3;
+	unsigned int special : 3;	/* setuid、setgid、sticky */
+	unsigned int type  : 4;
+};
+
+int main(void)
+{
+	struct perm p = { 0 };
+	unsigned int raw;
+
+	p.owner = 7;		/* rwx */
+	p.group = 5;		/* r-x */
+	p.other = 4;		/* r-- */
+	p.special = 0;
+	p.type = 8;		/* 一般檔案：0100000 >> 12 */
+	memcpy(&raw, &p, sizeof(raw));
+	printf("sizeof(struct perm) = %zu\n", sizeof(struct perm));
+	printf("raw = 0%o (0x%x)\n", raw, raw);
+
+	p.other = 9;		/* 9 放不進 3 個位元（第 27 行） */
+	printf("other = %u\n", p.other);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra bitfield.c -o bitfield && ./bitfield
+bitfield.c: In function ‘main’:
+bitfield.c:27:19: warning: unsigned conversion from ‘int’ to ‘unsigned char:3’ changes value from ‘9’ to ‘1’ [-Woverflow]
+   27 |         p.other = 9;            /* 9 放不進 3 個位元 */
+      |                   ^
+sizeof(struct perm) = 4
+raw = 0100754 (0x81ec)
+other = 1
+```
+
+- 五個欄位共 16 位，放在一個 4 byte 的 `unsigned int` 裡。`memcpy` 把整個 `struct` 當一個整數讀出來是 `0100754`——正好是第 9 課那個「一般檔案、`rwxr-xr--`」的 `st_mode`：gcc 在 x86-64 從最低位開始依序放欄位。
+- 存 9（`1001`₂）進 3 位的欄位，只留下低 3 位 `001`，讀回來是 1；常數的話 gcc 會用 `-Woverflow` 警告，存變數就不會警告。
+- **為什麼 kernel 描述硬體暫存器時大多不用位元欄位，而用第 9 課的遮罩**：C 標準沒規定位元欄位從高位還是低位開始放、會不會跨過儲存單位，這些都是「由實作定義（implementation-defined）」——換編譯器或換架構，版面可能不同。硬體的版面是固定的，所以用 `GENMASK()` 這種明確的遮罩。只在 kernel 內部用、不跟外界交換的旗標，位元欄位就很常見。第三節會看到它編出來的組合語言就是第 9 課的遮罩。
+
+---
+
+## 三、組合語言怎麼存取 `struct` 的欄位
+
+**結論：`struct` 在組合語言裡不存在，只剩「基底位址＋固定偏移」。** 偏移在編譯時就算好了（就是 `offsetof`），所以存取欄位跟存取陣列元素一樣快。
+
+`access.c`（檔案：[`access.c`](../small-project/s1-10-struct-fnptr/examples/access/access.c)）完整原始碼：
+
+```c
+/* access.c：編譯器怎麼存取 struct 的欄位——基底位址＋固定偏移 */
+struct point {
+	int x;
+	int y;
+};
+
+struct rec {
+	char tag;
+	int id;
+	int score;
+};			/* 12 byte */
+
+struct perm {
+	unsigned int other : 3;
+	unsigned int group : 3;
+};
+
+int get_y(struct point *p)
+{
+	return p->y;
+}
+
+int get_y_val(struct point p)
+{
+	return p.y;
+}
+
+int nth_score(struct rec *r, long i)
+{
+	return r[i].score;
+}
+
+void set_group(struct perm *p, unsigned int v)
+{
+	p->group = v;
+}
+```
+
+```text
+$ gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none access.c
+```
+
+- `-fno-asynchronous-unwind-tables`：不產生 `.cfi_*` 指示詞（[第 4 課第六節〈先看完整的 `.s` 檔：哪些是指令、哪些不是〉](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md#先看完整的-s-檔哪些是指令哪些不是)）。
+- `-fcf-protection=none`：不在每個函式開頭放 `endbr64`。Ubuntu 的 gcc 預設會放（控制流程保護，第 9 課的題目都是手動刪掉它）；這裡直接叫 gcc 不放，輸出比較乾淨。
+
+下面的輸出已刪掉 `.globl`、`.type` 等指示詞，只留標籤與指令，`#` 後面是我加的說明。
+
+**`get_y`：指標存取**
+
+```asm
+get_y:
+	movl	4(%rdi), %eax     # %eax = *(int *)(p + 4)，也就是 p->y
+	ret
+```
+
+- 第 1 個參數 `p` 在 `%rdi`（[第 5 課第五節](./x86-64組合語言入門二-call與ret、堆疊框、參數與呼叫慣例.md#五參數與回傳值放哪裡)）。`y` 的偏移是 4，所以讀 `4(%rdi)`：位址 `%rdi + 4` 那 4 個 byte。`x` 的偏移是 0，`p->x` 就會是 `(%rdi)`。
+
+**`get_y_val`：`struct` 整個傳值**
+
+```asm
+get_y_val:
+	shrq	$32, %rdi         # %rdi 右移 32 位：把高 4 byte 移到低 4 byte
+	movl	%edi, %eax        # 取低 4 byte 當回傳值
+	ret
+```
+
+- `struct point` 只有 8 byte，ABI 規定這麼小的 `struct` 傳值時**整個塞進一個暫存器**：`x` 在 `%rdi` 的低 32 位、`y` 在高 32 位（小端序，偏移 4 的放高位）。所以取 `y` 是右移 32（[第 9 課第四節](./位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.md#四右移算術右移與邏輯右移)的 `shr`）。
+- 大的 `struct`（超過 16 byte）傳值時會整個複製到堆疊上——這就是 kernel 幾乎只傳 `struct` 的**指標**的原因：複製 8 byte 的位址，而不是整個 `task_struct`（好幾 KB）。
+
+**`nth_score`：`struct` 的陣列**
+
+```asm
+nth_score:
+	leaq	(%rsi,%rsi,2), %rax   # %rax = i + i*2 = 3i
+	movl	8(%rdi,%rax,4), %eax  # %eax = *(int *)(r + 3i*4 + 8)
+	ret
+```
+
+- `struct rec` 是 `char`＋`int`＋`int`：`tag` 在 0、`id` 在 4（補 3）、`score` 在 8，大小 12。
+- `r[i]` 在 `r + i * 12`。`12` 不能直接寫在定址模式裡（比例只能是 1、2、4、8，[第 4 課第四節〈`lea` 被拿來做算術〉](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md#lea-被拿來做算術)），gcc 拆成 `3i × 4`：先 `leaq` 算 `3i`，再在定址模式裡乘 4。
+- 前面的 `8` 是 `score` 的偏移。整個位址 ＝ 基底 `%rdi` ＋ 元素位置 `3i × 4` ＋ 欄位偏移 `8`。
+
+**`set_group`：位元欄位寫入**
+
+```asm
+set_group:
+	andl	$7, %esi              # v &= 7：只留低 3 位
+	leal	0(,%rsi,8), %eax      # %eax = v * 8，也就是 v << 3
+	movzbl	(%rdi), %esi          # 讀出原本那個 byte（零擴展成 32 位）
+	andl	$-57, %esi            # -57 = 0x...c7 = 1100 0111₂：清掉第 3～5 位
+	orl	%eax, %esi            # 把新的 group 放進去
+	movb	%sil, (%rdi)          # 寫回那個 byte
+	ret
+```
+
+- 這就是第 9 課的「先清除、再設定」：清除用 `& ~mask`（`-57` 就是 `~0x38`，`0x38` ＝ `111000`₂ 是第 3～5 位），設定用 `|`。位元欄位沒有比較快，只是編譯器替你寫遮罩。
+- 讀的是**整個 byte**、改完再寫回去（讀—改—寫，read-modify-write）。如果另一個 CPU 同時在改同一個 byte 裡的 `other`，其中一個人的修改會被蓋掉——位元欄位跟遮罩一樣不是原子操作，多執行緒的問題留到第 ⑤ 站。
+
+### `offsetof` 反過來用：下一課的 `container_of`
+
+知道欄位的位址和它的偏移，就能反推整個 `struct` 的開頭：`(char *)欄位位址 - offsetof(型別, 欄位)`。kernel 把這件事包成 `container_of(ptr, type, member)`（`include/linux/container_of.h` 第 19 行），鏈結串列、驅動程式到處都在用。第 11 課講鏈結串列時再細講，這裡先記住：**它之所以可行，是因為欄位的偏移在編譯時就固定了**。
+
+---
+
+## 四、`union`：同一段 byte，幾種讀法
+
+`union` 的文法跟 `struct` 一模一樣，差別只有一個：**所有成員都從偏移 0 開始**，彼此重疊。所以 `sizeof` 是最大的那個成員（再補到對齊），同一時間只有一個成員的值「有意義」。
+
+`union.c`（檔案：[`union.c`](../small-project/s1-10-struct-fnptr/examples/union/union.c)）完整原始碼：
+
+```c
+/* union.c：所有成員從同一個位址開始，大小是最大的成員 */
+#include <stdio.h>
+#include <stdint.h>
+
+union word {
+	uint32_t u;
+	float f;
+	unsigned char b[4];
+};
+
+/* 有標籤的 union（tagged union）：另外記「現在放的是哪一種」 */
+enum kind { K_INT, K_FLOAT };
+
+struct value {
+	enum kind kind;
+	union {
+		int i;
+		float f;
+	};		/* C11 的匿名 union：直接寫 v.i、v.f */
+};
+
+static void print_value(const struct value *v)
+{
+	switch (v->kind) {
+	case K_INT:
+		printf("int %d\n", v->i);
+		break;
+	case K_FLOAT:
+		printf("float %g\n", v->f);
+		break;
+	}
+}
+
+int main(void)
+{
+	union word w;
+
+	printf("sizeof(union word) = %zu\n", sizeof(union word));
+	printf("&w.u = %p, &w.f = %p, &w.b = %p\n",
+	       (void *)&w.u, (void *)&w.f, (void *)&w.b);
+
+	w.f = 9.0f;
+	printf("f = %g, u = 0x%08x, b = %02x %02x %02x %02x\n",
+	       w.f, w.u, w.b[0], w.b[1], w.b[2], w.b[3]);
+
+	w.u = 0x41424344;
+	printf("u = 0x%08x, b = %c%c%c%c\n", w.u, w.b[0], w.b[1], w.b[2], w.b[3]);
+
+	struct value a = { .kind = K_INT, .i = 42 };
+	struct value b = { .kind = K_FLOAT, .f = 2.5f };
+
+	print_value(&a);
+	print_value(&b);
+	printf("sizeof(struct value) = %zu\n", sizeof(struct value));
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra union.c -o union && ./union
+sizeof(union word) = 4
+&w.u = 0x7ffe8dd5dad4, &w.f = 0x7ffe8dd5dad4, &w.b = 0x7ffe8dd5dad4
+f = 9, u = 0x41100000, b = 00 00 10 41
+u = 0x41424344, b = DCBA
+int 42
+float 2.5
+sizeof(struct value) = 8
+```
+
+- 第 1～2 行：三個成員都是 4 byte，`union` 也是 4；三個位址一模一樣。
+- 第 3 行：寫 `f = 9.0f`，用 `u` 讀出 `0x41100000`——就是[第 9 課第七節〈實驗：把 `float` 拆成三段〉](./位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.md#實驗把-float-拆成三段)用 `memcpy` 看到的同一串位元。用 `b` 一個 byte 一個 byte 讀是 `00 00 10 41`：小端序，最低位的 byte 放在最低位址。
+- 第 4 行：`0x41424344` 的四個 byte 從低位址起是 `44 43 42 41`，當字元印是 `DCBA`。
+- **這樣讀合法嗎**：在 C 裡，寫一個成員、讀另一個成員，會把那段 byte 重新解讀成新型別（C11 6.5.2.3 的註腳 95），GCC 的手冊也明說支援；C++ 不允許。另一種同樣合法的做法是第 9 課的 `memcpy`。kernel 兩種都用。
+- 第 5～7 行：**tagged union**。`union` 自己不記得現在放的是哪一個成員，所以實務上一定配一個欄位記錄種類（`kind`），讀的人先看 `kind` 再決定讀 `i` 還是 `f`。`struct value` 是 `enum`（4 byte）＋`union`（4 byte）＝ 8。中間的 `union` 沒有名字，叫匿名 union（C11），可以直接寫 `v->i`，不用寫 `v->u.i`。
+
+**kernel 裡的 `union`**：同一塊記憶體在不同時期有不同用途時就用 `union` 省空間。例如 `struct page`（描述一個實體分頁）裡有一大段 `union`：這一頁拿來放檔案快取時用一組欄位、拿來給 slab 配置器時用另一組。哪一組有效，由別的旗標決定——跟上面的 `kind` 是同一個道理。
+
+---
+
+## 五、`enum` 與 `typedef`
+
+### `enum`：一組有名字的 `int` 常數
+
+`enum.c`（檔案：[`enum.c`](../small-project/s1-10-struct-fnptr/examples/enum/enum.c)）完整原始碼：
+
+```c
+/* enum.c：列舉常數就是 int 常數；switch 漏掉一個值時 -Wswitch 會警告 */
+#include <stdio.h>
+
+enum color { RED, GREEN, BLUE };		/* 0, 1, 2 */
+enum errno_like { E_OK = 0, E_NOENT = 2, E_IO = 5, E_NEXT };	/* E_NEXT = 6 */
+
+static const char *color_name(enum color c)
+{
+	switch (c) {
+	case RED:
+		return "red";
+	case GREEN:
+		return "green";
+	}			/* 故意漏掉 BLUE */
+	return "?";
+}
+
+int main(void)
+{
+	enum color c = BLUE;
+
+	printf("RED=%d GREEN=%d BLUE=%d\n", RED, GREEN, BLUE);
+	printf("E_IO=%d E_NEXT=%d\n", E_IO, E_NEXT);
+	printf("sizeof(enum color) = %zu, sizeof(RED) = %zu\n",
+	       sizeof(enum color), sizeof(RED));
+	printf("color_name(BLUE) = %s\n", color_name(c));
+
+	c = 42;			/* C 不檢查：42 不是任何一個列舉值，照樣存進去 */
+	printf("c = %d\n", c);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra enum.c -o enum && ./enum
+enum.c: In function ‘color_name’:
+enum.c:9:9: warning: enumeration value ‘BLUE’ not handled in switch [-Wswitch]
+    9 |         switch (c) {
+      |         ^~~~~~
+RED=0 GREEN=1 BLUE=2
+E_IO=5 E_NEXT=6
+sizeof(enum color) = 4, sizeof(RED) = 4
+color_name(BLUE) = ?
+c = 42
+```
+
+- 文法：`enum <標籤> { 名字 [= 值], ... };`。沒給值的從 0 開始，每個比前一個多 1（`E_NEXT` 接在 5 後面是 6）。
+- 列舉常數的型別就是 `int`（`sizeof(RED)` 是 4）；`enum color` 型別在 gcc 上也是 4 byte。
+- **C 不檢查範圍**：`c = 42` 沒有任何警告，照樣存進去。`enum` 給的是**名字**，不是型別安全。
+- 它真正的好處在編譯器警告：`switch` 的對象是 `enum`、又沒有 `default` 時，漏掉任何一個列舉值 `-Wswitch`（`-Wall` 包含）就會警告。所以 kernel 的風格是對 `enum` 做 `switch` 時**不寫 `default`**——以後有人加了新的值，所有沒處理到的 `switch` 都會被編譯器點名。
+- 跟 `#define RED 0` 比：`enum` 的名字 gdb 看得到（`print c` 會印 `BLUE` 而不是 2）、有作用範圍、編譯器能做上面的檢查。
+
+### `typedef`：替型別取別名
+
+```c
+typedef unsigned int u32;		/* typedef <原本的型別> <新名字>; */
+typedef struct point point_t;		/* 之後 point_t a; 等於 struct point a; */
+typedef int (*binop_fn)(int, int);	/* 函式指標型別，第七節 */
+```
+
+- 讀法：把 `typedef` 拿掉，剩下的就是「宣告一個變數」；加上 `typedef` 後，那個變數名就變成型別名。`typedef int (*binop_fn)(int, int);` 拿掉 `typedef` 是「`binop_fn` 是一個函式指標變數」，所以加上後 `binop_fn` 是「函式指標型別」。
+- 它**不產生新型別**，只是別名：`u32` 和 `unsigned int` 完全可以互換。
+
+**kernel 的規定**：[kernel coding style 第 5 節〈Typedefs〉](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#三kernel-coding-style-全部-22-節速查)說**不要對 `struct` 和指標用 `typedef`**：看到 `struct virtual_container *a;` 就知道 `a` 是指向結構的指標，看到 `vps_t a;` 什麼都不知道。只有幾種例外，例如 `u8`／`u32` 這種明確寬度的整數、完全不透明的物件。函式指標型別用 `typedef` 取名（例如 `binop_fn`）在 kernel 裡也常見，因為原本的寫法太難讀。
+
+---
+
+## 六、`const` 與 `volatile`
+
+C17 的型別修飾詞（type qualifier）**全部只有 4 個**：`const`、`volatile`、`restrict`、`_Atomic`。本課講前兩個；`restrict`（告訴編譯器「這個指標指的記憶體不會被別的指標碰」，讓它放心最佳化，`memcpy` 的參數就有）與 `_Atomic`（原子操作，第 ⑤ 站）只先知道名字。
+
+### `const`：不能透過這個名字寫
+
+**讀法**：`const` 修飾它**左邊**緊鄰的東西；左邊沒東西時，修飾右邊。所以：
+
+| 宣告 | 怎麼讀 | `*p = …` | `p = …` |
+|---|---|---|---|
+| `const int *p` | `const` 左邊沒東西，修飾右邊的 `int`：指向 const int 的指標 | 不行 | 可以 |
+| `int const *p` | `const` 修飾左邊的 `int`：跟上一列完全一樣 | 不行 | 可以 |
+| `int *const p` | `const` 修飾左邊的 `*`：const 的指標 | 可以 | 不行 |
+| `const int *const p` | 兩個都 const | 不行 | 不行 |
+
+另一種讀法是從名字往外、由右往左讀：`int *const p` →「`p` 是 const 的、指標、指向 int」。
+
+`constbad.c`（檔案：[`constbad.c`](../small-project/s1-10-struct-fnptr/examples/const/constbad.c)）完整原始碼（標了「錯」的五行會編譯失敗）：
+
+```c
+/* constbad.c：const 擋的是「透過這個名字寫」——四種宣告各擋什麼 */
+int main(void)
+{
+	int a = 1, b = 2;
+
+	const int *p1 = &a;		/* 指向 const int 的指標：*p1 不能改，p1 能改 */
+	int *const p2 = &a;		/* const 指標：p2 不能改，*p2 能改 */
+	const int *const p3 = &a;	/* 兩個都不能改 */
+	int const *p4 = &a;		/* 跟 p1 一樣：const 寫在 int 前後都可以 */
+
+	p1 = &b;	/* OK */
+	*p1 = 10;	/* 第 12 行：錯 */
+	*p2 = 10;	/* OK */
+	p2 = &b;	/* 第 14 行：錯 */
+	*p3 = 10;	/* 第 15 行：錯 */
+	p3 = &b;	/* 第 16 行：錯 */
+	*p4 = 10;	/* 第 17 行：錯 */
+	a = 10;		/* OK：a 本身不是 const */
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra -c constbad.c 2>&1 | grep error
+constbad.c:12:13: error: assignment of read-only location ‘*p1’
+constbad.c:14:12: error: assignment of read-only variable ‘p2’
+constbad.c:15:13: error: assignment of read-only location ‘*(const int *)p3’
+constbad.c:16:12: error: assignment of read-only variable ‘p3’
+constbad.c:17:13: error: assignment of read-only location ‘*p4’
+```
+
+- 錯誤訊息有兩種：`read-only location`（擋的是指到的東西，`*p1`）和 `read-only variable`（擋的是指標本身，`p2`），正好對應表格的兩欄。
+- 最後的 `a = 10` 可以：`a` 本身不是 const。`const int *p1 = &a` 只是承諾「**不透過 `p1`** 改 `a`」，不是讓 `a` 變成唯讀。
+
+### 函式參數的 `const`：給呼叫者的承諾
+
+`qualifier.c`（檔案：[`qualifier.c`](../small-project/s1-10-struct-fnptr/examples/const/qualifier.c)）完整原始碼：
+
+```c
+/* qualifier.c：把「指向 const 的指標」交給收 char * 的函式，gcc 會警告 */
+#include <stdio.h>
+
+static void upcase(char *s)	/* 會改字串：參數不是 const */
+{
+	for (; *s; s++)
+		if (*s >= 'a' && *s <= 'z')
+			*s -= 'a' - 'A';
+}
+
+static size_t count_a(const char *s)	/* 只讀：參數寫 const，呼叫者一看就知道不會被改 */
+{
+	size_t n = 0;
+
+	for (; *s; s++)
+		n += *s == 'a';
+	return n;
+}
+
+int main(void)
+{
+	char buf[] = "banana";		/* 陣列：字串複製到堆疊上，可以改 */
+	const char *name = buf;
+
+	printf("%zu\n", count_a(buf));	/* char * 交給 const char *：OK，加上 const 不用轉型 */
+	upcase(name);			/* const char * 交給 char *：警告（第 26 行） */
+	printf("%s\n", buf);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra qualifier.c -o qualifier && ./qualifier
+qualifier.c: In function ‘main’:
+qualifier.c:26:16: warning: passing argument 1 of ‘upcase’ discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+   26 |         upcase(name);                   /* const char * 交給 char *：警告 */
+      |                ^~~~
+qualifier.c:4:26: note: expected ‘char *’ but argument is of type ‘const char *’
+    4 | static void upcase(char *s)     /* 會改字串：參數不是 const */
+      |                    ~~~~~~^
+3
+BANANA
+```
+
+- **加上 const 是安全的，拿掉 const 會警告**：`char *` 交給 `const char *`（`count_a(buf)`）沒事，因為函式承諾得更多；`const char *` 交給 `char *`（`upcase(name)`）會丟掉承諾，gcc 用 `-Wdiscarded-qualifiers`（預設就開）警告。這只是警告，程式照樣編出來、照樣改了字串——`const` 是給人和編譯器看的約定。
+- 所以標準函式庫只讀的參數都寫 `const`：`size_t strlen(const char *s)`、`int strcmp(const char *, const char *)`。呼叫者看宣告就知道傳進去的字串不會被改，傳 `const char *` 進去也不會有警告。**寫函式時，只讀的指標參數一律加 `const`**。
+
+### `const` 是編譯時的檢查：硬拿掉會怎樣
+
+`castaway.c`（檔案：[`castaway.c`](../small-project/s1-10-struct-fnptr/examples/const/castaway.c)）完整原始碼：
+
+```c
+/* castaway.c：const 只是編譯器的檢查；把 const 轉型拿掉再寫，是未定義行為 */
+#include <stdio.h>
+
+static const int limit = 100;		/* 全域 const：放在唯讀的 .rodata */
+
+int main(void)
+{
+	const int local = 5;			/* 區域 const：放在堆疊 */
+	int *p = (int *)&local;
+
+	*p = 6;				/* 未定義行為：堆疊可寫，所以「好像成功了」 */
+	printf("local = %d, *p = %d\n", local, *p);
+
+	char *s = "hello";		/* 字串常數也在 .rodata，型別卻是 char *（歷史原因） */
+	printf("s = %s\n", s);
+
+	int *q = (int *)&limit;
+	printf("about to write limit\n");
+	fflush(stdout);
+	*q = 200;			/* .rodata 是唯讀分頁：segfault */
+	printf("limit = %d\n", limit);
+	return 0;
+}
+```
+
+`(int *)&local` 用轉型把 const 拿掉，編譯器就不再擋——但 C 標準規定：**修改一個定義成 const 的物件是未定義行為**。實際會怎樣看最佳化等級：
+
+**① `-O0`：區域的改成功了，全域的 segfault**
+
+```text
+$ gcc -Wall -Wextra -O0 castaway.c -o castaway && ./castaway; echo "exit=$?"
+local = 6, *p = 6
+s = hello
+about to write limit
+exit=139
+```
+
+- 第 1 行：`local` 在堆疊上，堆疊是可寫的分頁，所以寫進去了，`local` 也讀到 6。
+- 第 4 行的 139 ＝ 128＋11（SIGSEGV，[第 3 課第五節〈結束狀態 139 和 134 是什麼〉](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#結束狀態-139-和-134-是什麼)）：`limit` 放在 `.rodata`（`objdump -t castaway | grep -w limit` 印出 `0000000000002004 l     O .rodata	0000000000000004              limit`），載入時對映成唯讀分頁（[ELF是什麼第四節](./ELF是什麼-可執行與可連結格式的兩種視角.md#四名字的關鍵兩種視角)），寫它就被 CPU 擋下來。
+
+**② `-O2`：同一支程式，結果全變了**
+
+```text
+$ gcc -Wall -Wextra -O2 castaway.c -o castaway2 && ./castaway2; echo "exit=$?"
+local = 5, *p = 6
+s = hello
+about to write limit
+limit = 100
+exit=0
+```
+
+- 第 1 行：`local` 印 5、`*p` 印 6——同一個位址讀出兩個值。gcc 知道 `local` 是 const 而且是 5，直接把 5 當常數寫進 `printf` 的參數，不去讀記憶體。
+- 第 4 行：沒有 segfault，`limit` 還是 100。看組合語言（`gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none castaway.c`，`main` 的片段）：
+
+```asm
+	movl	$6, %ecx          # printf 的第 4 個參數 *p：常數 6
+	movl	$5, %edx          # 第 3 個參數 local：常數 5
+	...
+	call	fflush@PLT
+	movl	$100, %edx        # limit：常數 100，寫入的那一行整個不見了
+```
+
+  `*q = 200` 根本沒有被編出來：寫 const 物件是未定義行為，gcc 可以假設它不會發生，就把它刪了；`limit` 也被當常數 100 直接用掉，`.s` 裡連 `limit` 這個符號都沒有。
+
+**結論**：`const` 擋的是「透過這個名字寫」，是編譯時的檢查。轉型可以騙過檢查，但結果是未定義行為——跟[第 2 課第八節](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md#有號溢位在-c-標準裡是未定義行為)的有號溢位一樣，最佳化等級不同、結果就不同。
+
+**字串常數**：`char *s = "hello";` 沒有警告，但 `"hello"` 也放在 `.rodata`（[第 3 課第四節](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#四字串以-0-結尾的-char-陣列)），寫 `s[0] = 'H'` 一樣會 segfault。它的型別是 `char[6]` 而不是 `const char[6]`，只是因為 C 在有 `const` 之前就有字串了，為了相容舊程式沒改。**指向字串常數的指標一律寫 `const char *`**，讓編譯器幫你擋。對照 `qualifier.c` 的 `char buf[] = "banana"`：那是一個陣列，字串被**複製**到堆疊上，可以改。
+
+### `volatile`：每一次讀寫都要真的去碰記憶體
+
+正常情況下，編譯器可以把變數留在暫存器裡、合併重複的寫入、刪掉沒人讀的寫入——只要「這支程式自己」看起來結果一樣。但有些記憶體會被**程式以外的東西**改變或讀取：硬體暫存器（記憶體對映 I/O，MMIO）、別的執行緒、訊號處理函式（第 ② 站）。`volatile` 告訴編譯器：**這個變數的每一次讀、每一次寫都要照原樣產生記憶體存取**。
+
+`volatile.c`（檔案：[`volatile.c`](../small-project/s1-10-struct-fnptr/examples/volatile/volatile.c)）完整原始碼：
+
+```c
+/* volatile.c：volatile 叫編譯器每一次讀寫都真的去碰記憶體 */
+int flag;
+volatile int vflag;
+
+int reg;
+volatile int vreg;
+
+void wait_flag(void)
+{
+	while (!flag)
+		;		/* 等別人把 flag 設成 1 */
+}
+
+void wait_vflag(void)
+{
+	while (!vflag)
+		;
+}
+
+void poke(void)
+{
+	reg = 1;
+	reg = 2;
+}
+
+void vpoke(void)
+{
+	vreg = 1;
+	vreg = 2;
+}
+```
+
+`gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none volatile.c` 的輸出（只留指令）：
+
+```asm
+wait_flag:
+	movl	flag(%rip), %eax      # 讀 flag 一次
+	testl	%eax, %eax
+	jne	.L1                   # 不是 0 就結束
+.L3:
+	jmp	.L3                   # 是 0：無窮迴圈，再也不讀 flag
+.L1:
+	ret
+wait_vflag:
+.L6:
+	movl	vflag(%rip), %eax     # 每一圈都重新讀 vflag
+	testl	%eax, %eax
+	je	.L6
+	ret
+poke:
+	movl	$2, reg(%rip)         # reg = 1 被刪掉，只剩最後的 2
+	ret
+vpoke:
+	movl	$1, vreg(%rip)        # 兩次寫入都留著
+	movl	$2, vreg(%rip)
+	ret
+```
+
+- `wait_flag`：迴圈裡沒有任何東西會改 `flag`，gcc 就推論「讀一次就夠了」——是 0 的話變成 `jmp .L3` 跳回自己的無窮迴圈。如果 `flag` 其實會被別人改，這個程式永遠等不到。
+- `wait_vflag`：`volatile` 讓每一圈都重新 `movl vflag(%rip)`。
+- `poke`：`reg = 1` 馬上被 `reg = 2` 蓋掉，gcc 刪掉前一個寫入。如果 `reg` 是一個硬體暫存器（寫 1 啟動、寫 2 送資料），刪掉就壞了；`vpoke` 兩次都留著。
+
+**`volatile` 不做什麼**：它只管「這一個變數的存取不能省、不能合併」，**不保證**多核心之間的順序（CPU 可能讓別的核心先看到後面的寫入）、**不保證**原子性（`vcount++` 仍然是讀—改—寫三步）。用它來做執行緒同步是錯的。
+
+**kernel 為什麼不鼓勵用 `volatile`**：kernel 文件 `Documentation/process/volatile-considered-harmful.rst`（[線上版](https://docs.kernel.org/process/volatile-considered-harmful.html)，2026-11-14 讀）的論點是——`volatile` 的作用是「阻止最佳化」，而這幾乎從來不是你真正要的；kernel 裡共用的資料該用鎖（spinlock、mutex）和記憶體屏障保護，這些機制本身就會阻止編譯器亂搬存取。在鎖保護的區段裡資料根本不會被別人改，加 `volatile` 只會讓程式變慢；文件甚至說，如果還覺得需要 `volatile`，程式裡幾乎一定有 bug。
+
+文件沒講、但 kernel 實際的做法是：真的要「這一次讀一定去讀記憶體」（例如不加鎖地偷看一個旗標）時，用 `READ_ONCE()`／`WRITE_ONCE()` 標在**那一次存取**上，而不是把整個變數宣告成 `volatile`。看本機 kernel 標頭檔 `include/asm-generic/rwonce.h`，它們其實就是在那一次存取時轉型成 `volatile`：
+
+```c
+#define __READ_ONCE(x)	(*(const volatile __unqual_scalar_typeof(x) *)&(x))
+
+#define __WRITE_ONCE(x, val)						\
+do {									\
+	*(volatile typeof(x) *)&(x) = (val);				\
+} while (0)
+```
+
+- `__READ_ONCE(x)`：取 `x` 的位址、轉成「指向 volatile 的指標」再讀，所以這一次讀一定會產生記憶體存取。`__unqual_scalar_typeof`、`typeof` 是 GNU C 的「取得某個運算式的型別」，第 12 課講巨集時再看。
+- 文件列出的少數例外（全部 4 種）：① 硬體 I/O 記憶體的存取函式內部；② 會改記憶體、但沒有其他看得見效果的 inline 組合語言（加 `volatile` 防止 gcc 把它刪掉）；③ `jiffies`（kernel 的時間計數，本機 `include/linux/jiffies.h` 第 86 行宣告成 `extern unsigned long volatile … jiffies;`）——文件引 Linus 的話說這是歷史包袱，不准再新增這種變數；④ 指向會被裝置直接改寫的記憶體的指標（例如網卡的環狀緩衝區）。
+
+---
+
+## 七、函式指標與操作表
+
+### 函式也有位址
+
+函式的機器碼放在 `.text` 裡，跟變數一樣有位址（[第 5 課](./x86-64組合語言入門二-call與ret、堆疊框、參數與呼叫慣例.md#三call-與-ret用-gdb-一條一條走)的 `call` 就是跳到那個位址）。**函式指標**就是存這個位址的變數，透過它呼叫，就能在執行時才決定要呼叫哪個函式。
+
+**文法**：
+
+```c
+int (*op)(int, int);	/* op 是指標，指向「收兩個 int、回傳 int」的函式 */
+int *op(int, int);	/* 少了括號：op 是函式，回傳 int *——完全不同的東西 */
+```
+
+- 逐位置：`int`（回傳型別）`(*op)`（名字是 `op`，`*` 說它是指標）`(int, int)`（參數型別）。
+- `(*op)` 的括號**不能省**：`()`（函式呼叫）的優先順序比 `*` 高，沒括號時 `op` 先跟 `(int, int)` 結合成「函式」，`*` 變成回傳型別的一部分。
+- 讀法跟 `const` 一樣從名字往外：`op` → 往右碰到 `)`，回頭往左是 `*`：「`op` 是指標」→ 出括號往右 `(int, int)`：「指向收兩個 `int` 的函式」→ 最左邊 `int`：「回傳 `int`」。
+- 函式名本身在運算式裡會自動變成它的位址（跟[第 3 課第三節](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#三陣列名稱什麼時候變成指標什麼時候不會)的陣列名稱一樣），所以 `op = add` 和 `op = &add` 相同；呼叫時 `op(7, 3)` 和 `(*op)(7, 3)` 也相同。
+
+`fnptr.c`（檔案：[`fnptr.c`](../small-project/s1-10-struct-fnptr/examples/fnptr/fnptr.c)）完整原始碼：
+
+```c
+/* fnptr.c：函式指標——把「要呼叫哪個函式」存進變數 */
+#include <stdio.h>
+#include <stdlib.h>	/* qsort */
+
+static int add(int a, int b) { return a + b; }
+static int sub(int a, int b) { return a - b; }
+
+/* qsort 的比較函式：a 該排在 b 前面回傳負數，相等回傳 0，後面回傳正數 */
+static int cmp_int(const void *a, const void *b)
+{
+	int x = *(const int *)a;
+	int y = *(const int *)b;
+
+	return (x > y) - (x < y);	/* 不寫 x - y：會溢位 */
+}
+
+static int cmp_int_desc(const void *a, const void *b)
+{
+	return cmp_int(b, a);
+}
+
+typedef int (*binop_fn)(int, int);	/* 幫函式指標型別取名字 */
+
+int main(void)
+{
+	int (*op)(int, int) = add;	/* op 是指標，指向「收兩個 int、回傳 int」的函式 */
+
+	printf("op(7, 3) = %d\n", op(7, 3));
+	op = sub;
+	printf("op(7, 3) = %d\n", op(7, 3));
+	printf("(*op)(7, 3) = %d\n", (*op)(7, 3));	/* 跟 op(7, 3) 一樣 */
+	printf("add = %p, &add = %p, sizeof(op) = %zu\n",
+	       (void *)add, (void *)&add, sizeof(op));
+
+	binop_fn table[] = { add, sub };	/* 函式指標的陣列 */
+
+	for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+		printf("table[%zu](10, 4) = %d\n", i, table[i](10, 4));
+
+	int v[] = { 42, -7, 0, 2147483647, -2147483647 - 1, 5 };
+	size_t n = sizeof(v) / sizeof(v[0]);
+
+	qsort(v, n, sizeof(v[0]), cmp_int);
+	for (size_t i = 0; i < n; i++)
+		printf("%d%c", v[i], i + 1 < n ? ' ' : '\n');
+	qsort(v, n, sizeof(v[0]), cmp_int_desc);
+	for (size_t i = 0; i < n; i++)
+		printf("%d%c", v[i], i + 1 < n ? ' ' : '\n');
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra fnptr.c -o fnptr && ./fnptr
+op(7, 3) = 10
+op(7, 3) = 4
+(*op)(7, 3) = 4
+add = 0x573bffea3189, &add = 0x573bffea3189, sizeof(op) = 8
+table[0](10, 4) = 14
+table[1](10, 4) = 6
+-2147483648 -7 0 5 42 2147483647
+2147483647 42 5 0 -7 -2147483648
+```
+
+- 第 1～3 行：同一個 `op(7, 3)`，換了指向的函式結果就不同；`(*op)` 寫法結果一樣。
+- 第 4 行：`add` 和 `&add` 是同一個位址；函式指標在 x86-64 是 8 byte。（把函式指標轉成 `void *` 在標準 C 裡沒有定義，加 `-Wpedantic` 會警告；POSIX 要求這個轉換可行，`dlsym` 就靠它，所以 Linux 上照樣能用。）
+- 第 5～6 行：函式指標可以放進陣列，用索引選要呼叫哪個。
+- 第 7～8 行：`qsort`。
+
+### callback：`qsort` 不知道怎麼比，讓你告訴它
+
+```c
+void qsort(void *base, size_t nmemb, size_t size,
+           int (*compar)(const void *, const void *));
+```
+
+`qsort`（`man 3 qsort`）能排任何型別的陣列，因為它只知道「從 `base` 開始、有 `nmemb` 個、每個 `size` byte」，**怎麼比兩個元素**由第 4 個參數——你的函式——決定。這種「把自己的函式交給別人，讓別人在適當時候呼叫」的用法叫 **callback（回呼）**。
+
+- 參數是 `const void *`：`qsort` 不知道元素是什麼型別，只能給你一個「指向某個東西」的指標；`const` 表示你不該改它。比較函式自己轉回 `const int *` 再取值。
+- 回傳值的約定：負數＝`a` 排前面、0＝相等、正數＝`a` 排後面。`cmp_int_desc` 把參數對調，就變成由大到小。
+- **為什麼不寫 `return x - y;`**：`badcmp.c`（檔案：[`badcmp.c`](../small-project/s1-10-struct-fnptr/examples/fnptr/badcmp.c)）完整原始碼：
+
+```c
+/* badcmp.c：比較函式寫成 a - b，遇到極端值會溢位，排序就錯了 */
+#include <stdio.h>
+#include <stdlib.h>
+static int cmp_sub(const void *a, const void *b)
+{
+	return *(const int *)a - *(const int *)b;
+}
+int main(void)
+{
+	int v[] = { 42, -7, 0, 2147483647, -2147483647 - 1, 5 };
+	size_t n = sizeof(v) / sizeof(v[0]);
+	qsort(v, n, sizeof(v[0]), cmp_sub);
+	for (size_t i = 0; i < n; i++)
+		printf("%d%c", v[i], i + 1 < n ? ' ' : '\n');
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra badcmp.c -o badcmp && ./badcmp
+-7 0 5 42 2147483647 -2147483648
+```
+
+  最小的 −2147483648 被排到最後。例如比 `2147483647` 和 `-2147483648`：相減是 4294967295，超出 `int` 範圍，有號溢位（[第 2 課第八節](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md#八溢位無號回繞有號是未定義行為)），本機實際得到 −1，`qsort` 就以為前者比較小。`(x > y) - (x < y)` 只會算出 1−0、0−0、0−1，不可能溢位。
+
+### 操作表：裝滿函式指標的 `struct`
+
+把好幾個相關的函式指標放進同一個 `struct`，就是一張**操作表（operations table）**。呼叫的程式碼只認得這張表的形狀，不認得背後是哪個實作——換一張表，就換了一個「後端」。這是 C 寫物件導向介面的標準做法。
+
+`devread.c`（檔案：[`devread.c`](../small-project/s1-10-struct-fnptr/examples/devops/devread.c)）模仿 kernel 的 `/dev/zero`、`/dev/null`，完整原始碼：
+
+```c
+/* devread.c：操作表——同一段程式碼，換一張函式指標表就換了「裝置」 */
+#include <stdio.h>
+#include <string.h>
+
+struct dev_ops {
+	const char *name;
+	size_t (*read)(unsigned char *buf, size_t n);
+};
+
+static size_t zero_read(unsigned char *buf, size_t n)	/* 像 /dev/zero */
+{
+	memset(buf, 0, n);
+	return n;
+}
+
+static size_t count_read(unsigned char *buf, size_t n)	/* 每次接著上次的數 */
+{
+	static unsigned char next;
+
+	for (size_t i = 0; i < n; i++)
+		buf[i] = next++;
+	return n;
+}
+
+static size_t null_read(unsigned char *buf, size_t n)	/* 像 /dev/null：讀到的永遠是 EOF */
+{
+	(void)buf;
+	(void)n;
+	return 0;
+}
+
+static const struct dev_ops devices[] = {
+	{ .name = "zero",  .read = zero_read },
+	{ .name = "count", .read = count_read },
+	{ .name = "null",  .read = null_read },
+};
+
+static const struct dev_ops *find_dev(const char *name)
+{
+	for (size_t i = 0; i < sizeof(devices) / sizeof(devices[0]); i++)
+		if (strcmp(devices[i].name, name) == 0)
+			return &devices[i];
+	return NULL;
+}
+
+int main(int argc, char *argv[])
+{
+	const struct dev_ops *dev;
+	unsigned char buf[8];
+
+	if (argc != 2) {
+		fprintf(stderr, "usage: devread DEVICE\n");
+		return 2;
+	}
+	dev = find_dev(argv[1]);
+	if (!dev) {
+		fprintf(stderr, "devread: no such device '%s'\n", argv[1]);
+		return 1;
+	}
+	for (int round = 0; round < 2; round++) {	/* 讀兩次，每次最多 8 byte */
+		size_t got = dev->read(buf, sizeof(buf));
+
+		printf("%s: read %zu:", dev->name, got);
+		for (size_t i = 0; i < got; i++)
+			printf(" %02x", buf[i]);
+		putchar('\n');
+	}
+	return 0;
+}
+```
+
+- `count_read` 裡的 `static unsigned char next;`：函式裡的 `static`，值留到下一次呼叫（[第 6 課第五節〈函式裡的 `static`：不放堆疊，值留到下一次〉](./多檔案的C程式-標頭檔、static與extern、連結錯誤與make.md#函式裡的-static不放堆疊值留到下一次)），所以第二次讀接著第一次的數。
+- `devices[]` 是 `static const`：操作表在執行時不需要改，宣告成 `const` 讓它放進唯讀的 `.rodata`。
+
+**① 三個裝置：同一段 `main`，行為各不相同**
+
+```text
+$ gcc -Wall -Wextra devread.c -o devread
+$ ./devread zero; echo "exit=$?"    # 像 /dev/zero：讀到的全是 0
+zero: read 8: 00 00 00 00 00 00 00 00
+zero: read 8: 00 00 00 00 00 00 00 00
+exit=0
+```
+
+- 兩次都讀到 8 個 0。
+
+```text
+$ ./devread count; echo "exit=$?"   # 每次讀接著上次的數
+count: read 8: 00 01 02 03 04 05 06 07
+count: read 8: 08 09 0a 0b 0c 0d 0e 0f
+exit=0
+```
+
+- 第 2 行從 `08` 接著數：`next` 是函式裡的 `static`。
+
+```text
+$ ./devread null; echo "exit=$?"    # 像 /dev/null：讀到 0 byte，也就是 EOF
+null: read 0:
+null: read 0:
+exit=0
+```
+
+- 讀到 0 個 byte——`read` 回傳 0 就是 EOF（[第 8 課第三節](./寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.md#三讀到-eofgetc-為什麼回傳-int)）。
+
+**② 沒有這個裝置、沒給參數**
+
+```text
+$ ./devread tty; echo "exit=$?"
+devread: no such device 'tty'
+exit=1
+$ ./devread; echo "exit=$?"
+usage: devread DEVICE
+exit=2
+```
+
+- `find_dev` 找遍整張表沒找到，回傳 `NULL`。
+
+**這張表在說什麼**：`main` 裡沒有任何一行寫著 `zero`、`count` 或 `null`，也沒有 `if (strcmp(name, "zero") == 0) … else if …`。要加一個新裝置（例如 `random`），只要寫一個 `random_read`、在 `devices[]` 加一列，`main` 一個字都不用改。這正是 [good taste 準則第 3 條〈資料結構優先〉](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先)：把「有哪些選擇」放進資料（表格），程式碼只剩一條通用的路徑。
+
+**kernel 的版本：`struct file_operations`**。本機 `include/linux/fs.h` 第 1926 行起（節錄前幾個欄位）：
+
+```c
+struct file_operations {
+	struct module *owner;
+	fop_flags_t fop_flags;
+	loff_t (*llseek) (struct file *, loff_t, int);
+	ssize_t (*read) (struct file *, char __user *, size_t, loff_t *);
+	ssize_t (*write) (struct file *, const char __user *, size_t, loff_t *);
+	ssize_t (*read_iter) (struct kiocb *, struct iov_iter *);
+	ssize_t (*write_iter) (struct kiocb *, struct iov_iter *);
+	/* ……後面還有 poll、unlocked_ioctl、mmap、open、release 等幾十個 */
+```
+
+- 每個欄位都是一個函式指標，對應一個系統呼叫。你在使用者空間 `read(fd, buf, n)`，kernel 找到那個 fd 對應的 `struct file`，再呼叫它的 `f_op->read`（或 `read_iter`）——是哪個驅動程式的函式，看當初開的是哪個裝置。`/dev/zero` 和 `/dev/null` 在 kernel 原始碼的 `drivers/char/mem.c` 裡各有一張這樣的表（本機只有標頭檔，沒有這個檔案，第 ② 站和 D 段再實際讀）。
+- `char __user *` 的 `__user` 是給靜態檢查工具 sparse 看的標記：「這是使用者空間的位址，不能直接讀」，編譯時是空的。
+- 驅動程式裡填表也是用 `.read = xxx_read,` 這種指定欄位名的寫法，沒填的欄位是 `NULL`，kernel 呼叫前會先檢查。
+- **操作表為什麼要 `const`**：函式指標是攻擊者最想改的東西——如果能把某張表的 `read` 改成指向自己的程式碼，下一次 `read()` 就會執行它。表放在唯讀記憶體裡，就算有記憶體越界寫入的 bug 也改不了。kernel 的操作表幾乎都宣告成 `static const struct file_operations …`。
+
+### 組合語言：間接呼叫 `call *`
+
+`indirect.c`（檔案：[`indirect.c`](../small-project/s1-10-struct-fnptr/examples/fnptr/indirect.c)）完整原始碼：
+
+```c
+/* indirect.c：透過函式指標呼叫，組語是 call／jmp 到暫存器或記憶體裡的位址 */
+int apply(int (*f)(int, int), int a, int b)
+{
+	return f(a, b);
+}
+
+struct ops {
+	int (*open)(void);
+	int (*read)(char *buf, int n);
+};
+
+struct dev {
+	const char *name;
+	const struct ops *ops;
+};
+
+int dev_read(struct dev *d, char *buf, int n)
+{
+	return d->ops->read(buf, n);
+}
+```
+
+**① `-O0` 的 `apply`：`call *%rcx`**（`gcc -O0 -S -fno-asynchronous-unwind-tables -fcf-protection=none indirect.c`）
+
+```asm
+apply:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	movq	%rdi, -8(%rbp)        # 把 f 存到堆疊
+	movl	%esi, -12(%rbp)       # a
+	movl	%edx, -16(%rbp)       # b
+	movl	-16(%rbp), %edx
+	movl	-12(%rbp), %eax
+	movq	-8(%rbp), %rcx        # %rcx = f（函式的位址）
+	movl	%edx, %esi            # 第 2 個參數 = b
+	movl	%eax, %edi            # 第 1 個參數 = a
+	call	*%rcx                 # 呼叫 %rcx 裡存的位址
+	leave
+	ret
+```
+
+- 一般的 `call add` 後面是固定的位址；`call *%rcx` 的 `*` 表示「跳到 `%rcx` **裡面存的**位址」，叫**間接呼叫（indirect call）**。這就是函式指標的全部：位址放在暫存器或記憶體裡，執行時才讀出來。
+
+**② `-O2`：`jmp *` 與兩層的 `d->ops->read`**（`gcc -O2 -S …`）
+
+```asm
+apply:
+	movq	%rdi, %rax            # %rax = f
+	movl	%esi, %edi            # 參數往前挪：a 變成第 1 個
+	movl	%edx, %esi            # b 變成第 2 個
+	jmp	*%rax                 # 直接跳過去（不是 call）
+dev_read:
+	movq	%rdi, %rax            # %rax = d
+	movq	%rsi, %rdi            # buf 變成第 1 個參數
+	movl	%edx, %esi            # n 變成第 2 個參數
+	movq	8(%rax), %rax         # %rax = d->ops（ops 在 struct dev 的偏移 8）
+	jmp	*8(%rax)              # 跳到 d->ops->read（read 在 struct ops 的偏移 8）
+```
+
+- **新觀念：尾呼叫（tail call）**。`return f(a, b);` 是函式的最後一件事，`f` 的回傳值就是 `apply` 的回傳值。這時不必 `call` 再 `ret`：直接 `jmp` 過去，`f` 執行完的 `ret` 會直接回到**呼叫 `apply` 的人**那裡（返回位址還是 `apply` 被呼叫時推的那個）。`-O2` 做這個最佳化，省一層堆疊框。
+- `dev_read` 看得出兩層偏移：`8(%rax)` 先讀出 `d->ops`（`name` 佔偏移 0～7），`*8(%rax)` 再從表裡讀出 `read` 的位址跳過去（`open` 佔 0～7）。**每多一層 `->` 就多一次記憶體讀取**；kernel 的 `file->f_op->read_iter(...)` 在組合語言裡就是這個樣子。
+
+---
+
+## 八、本課用到的工具、選項與完整清單
+
+### `gcc`：本課用到的選項
+
+這裡只列本課用到的 10 個；`gcc` 的選項有上千個，完整清單見 `man gcc`。警告選項的分組見 [第 2 課第九節〈`gcc`：本課用到的選項〉](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md#gcc本課用到的選項)。
+
+| 選項 | 做什麼 | 本課在哪 |
+|---|---|---|
+| `-Wpadded` | `struct` 裡補了 padding 就警告；不在 `-Wall`／`-Wextra` 裡 | 第二節 `layout.c` |
+| `-Waddress-of-packed-member` | 取 packed 欄位的位址時警告；預設就開 | 第二節 `packed.c` |
+| `-Woverflow` | 常數存進放不下的型別（含位元欄位）時警告；預設就開 | 第二節 `bitfield.c` |
+| `-Wswitch` | 對 `enum` 做 `switch`、沒有 `default`、又漏了某個值時警告；`-Wall` 包含 | 第五節 `enum.c` |
+| `-Wdiscarded-qualifiers` | 把 `const`／`volatile` 指標交給沒有修飾詞的指標時警告；預設就開（C） | 第六節 `qualifier.c` |
+| `-Wpedantic` | 嚴格照 ISO C 檢查，GNU 擴充與非標準轉換都警告 | 第七節 `fnptr.c` 的說明 |
+| `-fcf-protection=none` | 不產生 `endbr64` 等控制流程保護指令（Ubuntu 預設是 `full`） | 第三、六、七節的組合語言 |
+| `-fno-asynchronous-unwind-tables` | 不產生 `.cfi_*` 指示詞 | 同上 |
+| `-S`、`-O0`／`-O2` | 只編到組合語言；最佳化等級（[〈gcc最佳化等級〉](./gcc最佳化等級-O0到O3差在哪.md)） | 同上 |
+
+### C 語言：本課的關鍵字與運算子
+
+| 名稱 | 做什麼 | 本課在哪 |
+|---|---|---|
+| `struct`、`union`、`enum` | 三種自訂型別 | 第二、四、五節 |
+| `typedef` | 型別別名 | 第五節 |
+| `const`、`volatile` | 型別修飾詞，C17 全部 4 個裡的 2 個（另外是 `restrict`、`_Atomic`） | 第六節 |
+| `.`、`->` | 存取欄位；`p->m` 就是 `(*p).m` | 第二節 |
+| `_Alignof`（`alignof`）、`_Alignas`（`alignas`） | 查詢對齊；指定對齊（例如 `_Alignas(16) char buf[64];`，本課沒用到） | 第二節 |
+| `.欄位 = 值` | 指定欄位名的初始化（C99） | 第二、七節 |
+
+### 標頭檔與函式
+
+| 名稱 | 標頭檔 | 本課用途 |
+|---|---|---|
+| `offsetof` | `<stddef.h>` | 欄位的偏移 |
+| `qsort` | `<stdlib.h>` | 用 callback 排序，`man 3 qsort`；同一類的還有 `bsearch`（二分搜尋，也收比較函式，`man 3 bsearch`） |
+| `memset`、`memcpy`、`strcmp` | `<string.h>` | 填 byte、複製 byte、比字串 |
+| `uint32_t` 等 | `<stdint.h>` | 固定寬度整數（[第 9 課第八節〈標頭檔與函式〉](./位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.md#標頭檔與函式)） |
+
+### GNU C 的屬性（attribute）
+
+本課只用到 `__attribute__((packed))` 這 1 個。型別屬性還有 `aligned(N)`（提高對齊，kernel 用來讓資料對齊快取線）、`may_alias`、`designated_init`（強制只能用 `.欄位 =` 初始化，kernel 的操作表有用）等十幾個；函式、變數、型別各有一組，完整清單見 GCC 手冊〈Common Type Attributes〉〈Common Function Attributes〉〈Common Variable Attributes〉三節（`info gcc`，或 gcc.gnu.org 的線上手冊）。
+
+### x86 指令
+
+本課新出現 2 種寫法：`call *<暫存器或記憶體>`、`jmp *<暫存器或記憶體>`（間接呼叫、間接跳躍，`*` 表示「目的位址存在這裡面」）；其餘（`movl`、`movzbl`、`movslq`、`leaq`、`andl`、`orl`、`shrq`、`imulq`）都在第 4、5、9 課出現過。完整指令清單見 Intel《Intel 64 and IA-32 Architectures Software Developer's Manual》第 2 卷。
+
+---
+
+## 九、動手作業
+
+作業在 [`small-project/s1-10-struct-fnptr/README.md`](../small-project/s1-10-struct-fnptr/README.md)：手算一個封包 `struct` 的版面並重排、讀懂 `const` 與函式指標的宣告、從組合語言反推 `struct` 的版面、預測 `union` 的輸出，最後用操作表寫一支可以換輸出格式（`text`／`csv`／`json`）的 `report`。
+
+---
+
+## 自我測驗
+
+> 參考答案寫在每題下面，HTML 版預設收起；作答時先不要打開，寫完再對答案。作答寫在 [`small-project/s1-10-struct-fnptr/quiz.md`](../small-project/s1-10-struct-fnptr/quiz.md)。
+
+1. 下面兩個 `struct` 欄位一樣，差在第二個加了 `packed`。`sizeof(struct tail)` 是 8、`sizeof(struct tight)` 是 5。
+   ```c
+   struct tail {
+   	int i;
+   	char c;
+   };
+
+   struct tight {
+   	int i;
+   	char c;
+   } __attribute__((packed));
+   ```
+   (1) `struct tail` 尾巴那 3 byte 為什麼要補？如果大小是 5，`struct tail t[2];` 的 `t[1].i` 會有什麼問題？(2) `struct tight p[2];` 之後寫 `int *ip = &p[1].i;`，gcc 為什麼警告？為什麼在 x86 上照樣跑得出正確結果，換一個架構卻可能當掉？(3) 情境題：同事想把 kernel 裡一個很常用的 `struct { char a; long b; char c; }`（24 byte）加上 `packed` 省空間。你會建議怎麼做？為什麼不用 `packed`？什麼情況才該用 `packed`？
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **1-1**【[第二節〈尾巴的 padding 是為了陣列〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#尾巴的-padding-是為了陣列packed-拿掉-padding-的代價)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 陣列元素緊緊相鄰，`t[1]` 從 `t[0]` 加 `sizeof` 的地方開始。
+   > 2. 大小補到 `struct` 對齊（4）的倍數，才能讓**每一個**元素的 `i` 都落在 4 的倍數上；大小是 5 的話 `t[1].i` 在偏移 5，沒對齊。
+   >
+   > **詳細說明**：本機實測 `&t[0].i = …d0`、`&t[1].i = …d8`。單一個 `struct tail` 不補也不會沒對齊，尾巴的 padding 完全是為了陣列。
+   >
+   > **1-2**【[第二節〈尾巴的 padding 是為了陣列〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#尾巴的-padding-是為了陣列packed-拿掉-padding-的代價)、〈對齊規則〉後面的「為什麼要對齊」】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `packed` 讓對齊變 1，`p[1].i` 的位址（本機 `…cb`）不是 4 的倍數；存進一般的 `int *` 後，透過它存取的程式碼會假設它對齊。
+   > 2. x86 允許沒對齊的存取（只是可能變慢，要跨兩個區塊搬），所以結果正確；有些架構（舊 ARM、SPARC）沒對齊的存取會觸發例外，程式當掉。
+   >
+   > **詳細說明**：警告名稱是 `-Waddress-of-packed-member`。直接寫 `p[1].i = 7` 不會警告，因為編譯器知道它是 packed 欄位，會在需要的架構上產生逐 byte 的存取；拿出位址後這個資訊就丟了。
+   >
+   > **1-3**【[第二節〈實驗：同樣四個欄位，換個順序就差 8 byte〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#實驗同樣四個欄位換個順序就差-8-byte)、〈尾巴的 padding 是為了陣列〉】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 重排欄位、由大排到小：`long b; char a; char c;` 變成 16 byte。
+   > 2. 不用 `packed` 的理由：`packed` 會讓 `b` 沒對齊，每次存取都可能變慢（或在某些架構上當掉、要用逐 byte 的存取），而重排一樣省空間、沒有這個代價。
+   > 3. `packed` 只用在版面是外面規定的時候：網路封包標頭、檔案格式、硬體暫存器。
+   >
+   > **詳細說明**：原本 `a` 在 0、`b` 在 8（補 7）、`c` 在 16、尾巴補 7，共 24；重排後 `b` 0、`a` 8、`c` 9、尾巴補 6，共 16。加 `packed` 是 10，比 16 小，但換來的是每次讀 `b` 都沒對齊。可以用 `-Wpadded` 或 `pahole` 找洞。
+
+2. 下面是 `access.c` 的兩個函式與它們的 `-O2` 組合語言（`gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none access.c`）。
+   ```c
+   struct point {
+   	int x;
+   	int y;
+   };
+
+   struct rec {
+   	char tag;
+   	int id;
+   	int score;
+   };
+
+   int get_y_val(struct point p)
+   {
+   	return p.y;
+   }
+
+   int nth_score(struct rec *r, long i)
+   {
+   	return r[i].score;
+   }
+   ```
+   ```asm
+   get_y_val:
+   	shrq	$32, %rdi         # %rdi 邏輯右移 32 位
+   	movl	%edi, %eax        # 取低 4 byte 當回傳值
+   	ret
+   nth_score:
+   	leaq	(%rsi,%rsi,2), %rax   # %rax = %rsi + %rsi*2
+   	movl	8(%rdi,%rax,4), %eax  # %eax = 位址 %rdi + %rax*4 + 8 的 4 byte
+   	ret
+   ```
+   (1) `nth_score` 的 `movl` 讀的是哪個位址（用 `r`、`i` 表示）？為什麼要先 `leaq` 算 `3i`、再在定址模式裡乘 4，而不直接乘 12？(2) 定址模式裡的 `8` 代表什麼？為什麼是 8 而不是 5（`char` 1 byte＋`int` 4 byte）？(3) `get_y_val` 為什麼要 `shrq $32`？kernel 為什麼幾乎都傳 `struct` 的指標而不是整個 `struct`？
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **2-1**【[第三節〈`nth_score`：`struct` 的陣列〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#三組合語言怎麼存取-struct-的欄位)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 位址是 `r + i × 12 + 8`：`r[i]` 在 `r + i × sizeof(struct rec)`，`sizeof` 是 12。
+   > 2. 定址模式的比例只能是 1、2、4、8，不能是 12，所以拆成 `3i × 4`。
+   >
+   > **詳細說明**：`leaq (%rsi,%rsi,2)` 是用 `lea` 做算術（第 4 課），算出 `i + 2i = 3i`；`movl 8(%rdi,%rax,4)` 再算 `r + 3i × 4 + 8`。
+   >
+   > **2-2**【[第二節〈對齊規則〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#對齊規則每個欄位放在自己大小的倍數上)、第三節】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `8` 是 `score` 欄位的偏移（`offsetof(struct rec, score)`），在編譯時就固定。
+   > 2. `id` 是 `int`，要放在 4 的倍數上，`tag` 後面補 3 byte，`id` 在 4、`score` 在 8；所以不是 5。
+   >
+   > **詳細說明**：`struct rec` 是 1＋3（padding）＋4＋4 ＝ 12，對齊 4，剛好是 4 的倍數，尾巴不用補。
+   >
+   > **2-3**【[第三節〈`get_y_val`：`struct` 整個傳值〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#三組合語言怎麼存取-struct-的欄位)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 8 byte 的 `struct point` 傳值時整個放在一個暫存器 `%rdi`：`x`（偏移 0）在低 32 位、`y`（偏移 4）在高 32 位，右移 32 才把 `y` 移到低位。
+   > 2. 傳值要複製整個 `struct`（大的會複製到堆疊上），kernel 的 `struct` 動輒幾百 byte 到幾 KB；傳指標只複製 8 byte 的位址，而且被呼叫的函式可以改到原本那一份。
+   >
+   > **詳細說明**：x86-64 System V ABI 規定 16 byte 以內的小 `struct` 用暫存器傳，超過就放記憶體。小端序讓偏移較大的欄位落在暫存器的高位。
+
+3. `const` 與 `volatile`。`castaway.c` 用轉型拿掉 `const` 再寫：
+   ```c
+   #include <stdio.h>
+
+   static const int limit = 100;
+
+   int main(void)
+   {
+   	const int local = 5;
+   	int *p = (int *)&local;
+
+   	*p = 6;
+   	printf("local = %d, *p = %d\n", local, *p);
+
+   	int *q = (int *)&limit;
+   	printf("about to write limit\n");
+   	fflush(stdout);
+   	*q = 200;
+   	printf("limit = %d\n", limit);
+   	return 0;
+   }
+   ```
+   `-O0` 編譯執行印出 `local = 6, *p = 6`、`about to write limit`，然後結束狀態 139；`-O2` 印出 `local = 5, *p = 6`、`about to write limit`、`limit = 100`，結束狀態 0。
+   另外，`volatile.c` 的兩個函式在 `-O2` 編成：
+   ```c
+   int flag;
+   volatile int vflag;
+
+   void wait_flag(void)  { while (!flag) ; }
+   void wait_vflag(void) { while (!vflag) ; }
+   ```
+   ```asm
+   wait_flag:
+   	movl	flag(%rip), %eax      # 讀 flag
+   	testl	%eax, %eax
+   	jne	.L1                   # 不是 0 就跳到 ret
+   .L3:
+   	jmp	.L3                   # 跳回自己
+   .L1:
+   	ret
+   wait_vflag:
+   .L6:
+   	movl	vflag(%rip), %eax     # 讀 vflag
+   	testl	%eax, %eax
+   	je	.L6                   # 是 0 就跳回 .L6
+   	ret
+   ```
+   (1) `-O0` 時，為什麼寫 `local` 沒事、寫 `limit` 卻 segfault？(2) `-O2` 時，為什麼同一個位址會印出 `local = 5`、`*p = 6` 兩個不同的值？為什麼 `*q = 200` 沒有 segfault？(3) `flag` 是 0 時，`wait_flag` 為什麼會永遠卡住，即使別的執行緒後來把 `flag` 設成 1？`volatile` 讓編譯器做了什麼不一樣的事？(4) kernel 為什麼不鼓勵把共用的變數宣告成 `volatile`？真的要確保某一次讀一定去讀記憶體時，kernel 用什麼？
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **3-1**【[第六節〈`const` 是編譯時的檢查：硬拿掉會怎樣〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#const-是編譯時的檢查硬拿掉會怎樣)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `local` 是區域變數，放在堆疊，堆疊的分頁可寫，所以寫得進去。
+   > 2. `limit` 是全域的 const，放在 `.rodata`，載入時對映成唯讀分頁，寫它被 CPU 擋下（SIGSEGV，139 ＝ 128＋11）。
+   >
+   > **詳細說明**：`const` 本身只是編譯時的檢查，轉型騙過檢查後，有沒有真的被擋，取決於那塊記憶體的分頁權限。兩者都是未定義行為。
+   >
+   > **3-2**【[第六節〈`const` 是編譯時的檢查：硬拿掉會怎樣〉②](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#const-是編譯時的檢查硬拿掉會怎樣)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 修改定義成 const 的物件是未定義行為，編譯器可以假設它不會被改。
+   > 2. 所以 gcc 把 `local` 直接當常數 5 用（不去讀記憶體），`*p` 則是剛寫進去的 6；`limit` 也被當常數 100，`*q = 200` 這個寫入整個被刪掉，所以沒有 segfault。
+   >
+   > **詳細說明**：`-O2` 的組合語言裡是 `movl $5, %edx`、`movl $6, %ecx`、`movl $100, %edx`，沒有任何對 `limit` 的寫入，連 `limit` 符號都沒有。跟第 2 課的有號溢位一樣：UB 的結果隨最佳化等級變。
+   >
+   > **3-3**【[第六節〈`volatile`：每一次讀寫都要真的去碰記憶體〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#volatile每一次讀寫都要真的去碰記憶體)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 迴圈裡沒有東西會改 `flag`，編譯器推論讀一次就夠，`flag` 是 0 就進入 `jmp .L3` 的無窮迴圈，再也不讀記憶體，所以別人改了也看不到。
+   > 2. `volatile` 要求每一次讀寫都照原樣產生記憶體存取，所以 `wait_vflag` 每一圈都重新 `movl vflag(%rip)`。
+   >
+   > **詳細說明**：編譯器只保證「這支程式自己」看起來結果一樣，不知道有程式以外的東西（別的執行緒、硬體、訊號處理函式）會改這個變數。
+   >
+   > **3-4**【[第六節〈`volatile`〉的 kernel 段落](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#volatile每一次讀寫都要真的去碰記憶體)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `volatile` 不保證原子性、也不保證多核心之間的順序，拿來同步是錯的；kernel 共用的資料該用鎖保護，鎖本身就會阻止編譯器亂搬存取，再加 `volatile` 只會變慢。
+   > 2. 要確保某一次讀寫真的去碰記憶體，用 `READ_ONCE()`／`WRITE_ONCE()` 標在那一次存取上（它們內部就是轉型成 `volatile` 指標）。
+   >
+   > **詳細說明**：文件 `volatile-considered-harmful.rst` 的例外只有 4 種：I/O 存取函式內部、inline 組合語言、`jiffies`、指向被裝置直接改寫的記憶體的指標。
+
+4. `union` 與 `enum`。
+   ```c
+   union word {
+   	uint32_t u;
+   	float f;
+   	unsigned char b[4];
+   };
+   ```
+   寫 `w.f = 9.0f;` 之後，用 `w.u` 讀是 `0x41100000`，用 `w.b[0]`～`w.b[3]` 讀是 `00 00 10 41`。
+   (1) 為什麼 `b` 的順序跟 `u` 的十六進位看起來是反的？為什麼 `sizeof(union word)` 是 4 而不是 4＋4＋4？(2) 下面的 `struct value` 為什麼需要 `kind` 這個欄位？拿掉它，`print_value` 會遇到什麼問題？
+   ```c
+   enum kind { K_INT, K_FLOAT };
+
+   struct value {
+   	enum kind kind;
+   	union {
+   		int i;
+   		float f;
+   	};
+   };
+   ```
+   (3) `enum color { RED, GREEN, BLUE };`，寫 `enum color c = 42;` 沒有任何警告。既然 C 不檢查範圍，`enum` 比 `#define` 好在哪裡？kernel 對 `enum` 做 `switch` 時為什麼不寫 `default`？
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **4-1**【[第四節](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#四union同一段-byte幾種讀法)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `union` 的所有成員都從偏移 0 開始、重疊在同一段 byte，所以大小是最大的成員（4）。
+   > 2. x86 是小端序：`u` 的最低位 byte `00` 放在最低位址（`b[0]`），最高位 byte `41` 放在 `b[3]`，所以逐 byte 讀起來是反的。
+   >
+   > **詳細說明**：`0x41100000` 是 9.0 的 IEEE 754 位元（第 9 課）。在 C 裡寫一個成員、讀另一個成員是合法的重新解讀（C11 6.5.2.3 註腳 95），C++ 不行。
+   >
+   > **4-2**【[第四節〈tagged union〉段落](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#四union同一段-byte幾種讀法)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `union` 自己不記得最後寫的是哪個成員，同一段 byte 當 `int` 讀和當 `float` 讀會得到完全不同的值。
+   > 2. 拿掉 `kind`，`print_value` 沒辦法知道該讀 `i` 還是 `f`，猜錯就印出亂七八糟的數字；`kind` 記錄目前有效的是哪一個。
+   >
+   > **詳細說明**：kernel 的 `struct page` 也是同一個道理：大段 `union` 的哪一組欄位有效，由別的旗標決定。
+   >
+   > **4-3**【[第五節〈`enum`：一組有名字的 `int` 常數〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#enum一組有名字的-int-常數)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `enum` 的好處：編譯器知道有哪些值，`switch` 漏掉某個值時 `-Wswitch` 會警告；gdb 印得出名字；有作用範圍。
+   > 2. 不寫 `default`，以後有人在 `enum` 加新值時，所有沒處理到它的 `switch` 都會被編譯器警告點名；寫了 `default`，新值會安靜地掉進 `default`，警告就消失了。
+   >
+   > **詳細說明**：`-Wswitch` 只在 `switch` 的對象是 `enum` 型別、而且沒有 `default` 時檢查。列舉常數本身的型別是 `int`。
+
+5. 函式指標與操作表。
+   ```c
+   #include <stdio.h>
+   #include <stdlib.h>
+
+   static int cmp_sub(const void *a, const void *b)
+   {
+   	return *(const int *)a - *(const int *)b;
+   }
+
+   int main(void)
+   {
+   	int v[] = { 42, -7, 0, 2147483647, -2147483647 - 1, 5 };
+   	size_t n = sizeof(v) / sizeof(v[0]);
+
+   	qsort(v, n, sizeof(v[0]), cmp_sub);
+   	for (size_t i = 0; i < n; i++)
+   		printf("%d%c", v[i], i + 1 < n ? ' ' : '\n');
+   	return 0;
+   }
+   ```
+   執行結果是 `-7 0 5 42 2147483647 -2147483648`。
+   (1) `int (*op)(int, int);` 和 `int *op(int, int);` 各宣告了什麼？括號為什麼不能省？(2) 上面的排序為什麼把 −2147483648 排到最後？比較函式要怎麼寫才不會出錯？(3) 情境題：第七節的 `devread.c` 有一張 `static const struct dev_ops devices[]`（`zero`、`count`、`null` 三列，每列是名字和一個 `read` 函式指標），`main` 用 `find_dev` 找到那一列再呼叫 `dev->read(buf, sizeof(buf))`。要加一個新裝置 `random`，要改哪些地方？為什麼 `main` 不用改？這張表為什麼要宣告成 `const`？(4) 透過函式指標呼叫，組合語言是 `call *%rcx`；一般呼叫是 `call add`。兩者差在哪？`dev_read` 的 `-O2` 版是 `movq 8(%rax), %rax` 接 `jmp *8(%rax)`，這兩個 `8` 各是什麼？
+   ```c
+   struct ops {
+   	int (*open)(void);
+   	int (*read)(char *buf, int n);
+   };
+
+   struct dev {
+   	const char *name;
+   	const struct ops *ops;
+   };
+
+   int dev_read(struct dev *d, char *buf, int n)
+   {
+   	return d->ops->read(buf, n);
+   }
+   ```
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **5-1**【[第七節〈函式也有位址〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#函式也有位址)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `int (*op)(int, int);`：`op` 是指標，指向「收兩個 `int`、回傳 `int`」的函式。
+   > 2. `int *op(int, int);`：`op` 是函式（的宣告），回傳 `int *`。
+   > 3. 函式呼叫的 `()` 比 `*` 優先，沒括號時 `op` 先跟 `(int, int)` 結合成函式，`*` 就變成回傳型別的一部分。
+   >
+   > **5-2**【[第七節〈callback：`qsort` 不知道怎麼比，讓你告訴它〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#callbackqsort-不知道怎麼比讓你告訴它)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `a - b` 遇到極端值會有號溢位（例如 2147483647 − (−2147483648) 超出 `int`），本機得到負數，`qsort` 就以為大的比較小，排序錯。
+   > 2. 改成只比較不相減：`return (x > y) - (x < y);`（只會是 1、0、−1），或用 `if` 分別回傳。
+   >
+   > **詳細說明**：有號溢位是未定義行為（第 2 課第八節）；本機實際算出 −1。`qsort` 只看回傳值的正負。
+   >
+   > **5-3**【[第七節〈操作表：裝滿函式指標的 `struct`〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#操作表裝滿函式指標的-struct)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 只要寫一個 `random_read` 函式、在 `devices[]` 加一列 `{ .name = "random", .read = random_read }`。
+   > 2. `main` 只透過表格的形狀（`find_dev` 查表、`dev->read` 呼叫）工作，不認得任何一個具體的裝置，所以不用改。
+   > 3. `const` 讓表放進唯讀記憶體：函式指標被改掉就等於讓人執行任意程式碼，放在唯讀頁上，就算有越界寫入的 bug 也改不了它。
+   >
+   > **詳細說明**：這是 good taste 的「資料結構優先」：把選擇放進資料，程式碼只剩一條路徑。kernel 的 `file_operations` 是同一個形狀，也幾乎都宣告成 `static const`。
+   >
+   > **5-4**【[第七節〈組合語言：間接呼叫 `call *`〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#組合語言間接呼叫-call-)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `call add` 的目的位址是固定寫在指令裡的；`call *%rcx` 是跳到 `%rcx` **裡面存的**位址，執行時才決定（間接呼叫）。
+   > 2. 第一個 `8` 是 `ops` 在 `struct dev` 的偏移（`name` 佔 0～7），讀出 `d->ops`；第二個 `8` 是 `read` 在 `struct ops` 的偏移（`open` 佔 0～7），從表裡讀出函式位址再跳過去。
+   >
+   > **詳細說明**：`-O2` 用 `jmp` 不用 `call` 是尾呼叫：`return f(...)` 是最後一件事，直接跳過去，`f` 的 `ret` 會回到呼叫 `dev_read` 的人那裡。每多一層 `->` 就多一次記憶體讀取。
