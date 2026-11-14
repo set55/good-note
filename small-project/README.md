@@ -27,6 +27,7 @@
 | [s1-08-wc-cat](./s1-08-wc-cat/) | [quiz](./s1-08-wc-cat/quiz.md) | ① 第 8 課（本站專案） | 自己寫 `mycat`（多檔案、`-`、錯誤後繼續、結束狀態）、`mywc`（行／字／byte、總計、跟 `LC_ALL=C wc` 一致）、替 `mywc` 加 `-l`／`-w`／`-c` | [寫自己的wc與cat](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html) | 作業與測驗未交 |
 | [s1-09-bitops](./s1-09-bitops/) | [quiz](./s1-09-bitops/quiz.md) | ① 第 9 課（C 補完） | 寫 `fmode`（八進位模式 → `ls -l` 的 10 個字元，含類型與 setuid／setgid／sticky）、`bits`（印 32 位元、數 1、判斷 2 的冪、最低的 1）；預測位移、整數提升、優先順序的輸出；手算 `float` 的位元再用第 8 課的 `tohex` 驗證 |
 | [lwn-w01-how-programs-run](./lwn-w01-how-programs-run/) | — | 平行軌道 D 第 1 週 | LWN 導讀的範例：`#!` 帶選項、腳本包腳本的層數上限 | [LWN導讀-01](../lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md) | 範例，無作業 |
+| [en-00-placement](./en-00-placement/) | — | 技術英文 第 0 課 | 英文程度分級測驗：文法、字彙、閱讀（page cache 短文、mailing list 回信）、中翻英、commit message 與英文自我介紹、聽說自評 | — | 2026-11-13 作答、批改完：文法與寫作約 A2、字彙最弱、熟悉的技術閱讀約 B1（不排複習、不擋 Linux 進度） |
 
 ---
 > 新增練習時，記得把它加進上面的「練習列表」表格；批改完更新「狀態」。
