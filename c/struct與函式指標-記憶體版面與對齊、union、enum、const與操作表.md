@@ -424,6 +424,8 @@ set_group:
 - 這就是第 9 課的「先清除、再設定」：清除用 `& ~mask`（`-57` 就是 `~0x38`，`0x38` ＝ `111000`₂ 是第 3～5 位），設定用 `|`。位元欄位沒有比較快，只是編譯器替你寫遮罩。
 - 讀的是**整個 byte**、改完再寫回去（讀—改—寫，read-modify-write）。如果另一個 CPU 同時在改同一個 byte 裡的 `other`，其中一個人的修改會被蓋掉——位元欄位跟遮罩一樣不是原子操作，多執行緒的問題留到第 ⑤ 站。
 
+> 課後討論：[第十節第 2 章〈`set_group` 的組合語言逐條看：讀—改—寫的 6 步與每一步的值〉](#2-set_group-的組合語言逐條看讀改寫的-6-步與每一步的值)
+
 ### `offsetof` 反過來用：下一課的 `container_of`
 
 知道欄位的位址和它的偏移，就能反推整個 `struct` 的開頭：`(char *)欄位位址 - offsetof(型別, 欄位)`。kernel 把這件事包成 `container_of(ptr, type, member)`（`include/linux/container_of.h` 第 19 行），鏈結串列、驅動程式到處都在用。第 11 課講鏈結串列時再細講，這裡先記住：**它之所以可行，是因為欄位的偏移在編譯時就固定了**。
@@ -1259,6 +1261,7 @@ dev_read:
 課堂中的追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。
 
 - [第 1 章](#1-描述硬體暫存器是什麼遮罩看的是值不是位址所以不受端序影響)：「描述硬體暫存器」是什麼：遮罩看的是值、不是位址，所以不受端序影響
+- [第 2 章](#2-set_group-的組合語言逐條看讀改寫的-6-步與每一步的值)：`set_group` 的組合語言逐條看：讀—改—寫的 6 步與每一步的值
 
 ### 1. 「描述硬體暫存器」是什麼：遮罩看的是值、不是位址，所以不受端序影響
 
@@ -1423,6 +1426,152 @@ CPU 的暫存器（沒有位址，只有值）
 - 位元欄位的問題也在 ②：「哪幾位叫 `baud`」由編譯器挑，不一定對得上資料手冊。
 
 **一句話：裝置暫存器有位址，讀進來時要管端序；CPU 暫存器沒有位址，遮罩在那裡做，所以不用管。**
+
+### 2. `set_group` 的組合語言逐條看：讀—改—寫的 6 步與每一步的值
+
+> 2026-11-15 課後提問：「無法理解 set_group 的組語是怎麼運作的」
+> 正文出處：[第三節〈組合語言怎麼存取 `struct` 的欄位〉](#三組合語言怎麼存取-struct-的欄位)的「**`set_group`：位元欄位寫入**」——正文每條指令只有一行註解，這一章用 gdb 一條一條跑，把每一步的值印出來。
+
+**結論：這 6 條指令就是[第 9 課第三節〈實驗：四個動作〉](./位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.md#實驗四個動作)的「先清除、再設定」——截成 3 位 → 左移到定位 → 讀出整個 byte → 清掉舊的 → 放進新的 → 寫回。**
+
+#### 2-1. 要做什麼：把 `v` 塞進第 3～5 位，其他位不動
+
+正文 `access.c` 的 `struct perm` 兩個欄位只佔 6 個位元。下面 2-2 的 `main.c` 宣告了一個 `struct perm p`（`sizeof` 是 4 byte，因為欄位的型別是 `unsigned int`），兩個欄位都放在 **`p` 的第 0 個 byte**（`p` 開頭位址的那一個 byte）裡；`p` 的第 1～3 個 byte 沒有用到，`set_group` 也不會碰。
+
+**這一章說的「byte」，都是指 `p` 的第 0 個 byte。** `set_group` 的參數也叫 `p`，它是指向 `main` 那個 `p` 的指標（`&p`），所以在 `set_group` 裡 `(%rdi)` 讀寫的，就是 `main` 那個 `p` 的第 0 個 byte。
+
+```text
+p 的第 0 個 byte：  第 7 6 │ 5 4 3 │ 2 1 0
+                   (沒用) │ group │ other
+```
+
+`p->group = v` 要把 `v` 放進第 3～5 位，而且 `other`（第 0～2 位）和沒用到的第 6、7 位都不能被改到。
+
+> **注意：第 6、7 位沒有人設定過，裡面是殘留值。** `main.c` 的 `{ .other = 5, .group = 2 }` 只設定了第 0～5 位；第 6、7 位不屬於任何欄位，初始化不管它，`p` 又是堆疊上的區域變數，所以那兩位是**那塊堆疊記憶體之前留下來的值**，不是程式寫進去的。本機這次跑剛好是 `11`，換一台機器、改一下程式都可能不同。下面看到 `0xd5` 最上面的 `11` 時，不必去想「它為什麼是 11」——它沒有意義，重點是 `set_group` **沒有改動它**。
+
+#### 2-2. 實際跑一次：`other = 5`、`group = 2`，呼叫 `set_group(&p, 14)`
+
+`main.c`（檔案：[`main.c`](../small-project/s1-10-struct-fnptr/examples/access/main.c)）完整原始碼，跟正文的 `access.c`（檔案：[`access.c`](../small-project/s1-10-struct-fnptr/examples/access/access.c)，原始碼見[第三節](#三組合語言怎麼存取-struct-的欄位)）一起編譯；14（`1110`₂）故意放不進 3 個位元：
+
+```c
+/* main.c：呼叫 access.c 的 set_group，看那個 byte 前後的值 */
+#include <stdio.h>
+#include <string.h>
+
+struct perm {
+	unsigned int other : 3;
+	unsigned int group : 3;
+};
+
+void set_group(struct perm *p, unsigned int v);
+
+int main(void)
+{
+	struct perm p = { .other = 5, .group = 2 };
+	unsigned char b;
+
+	memcpy(&b, &p, 1);
+	printf("before: byte = 0x%02x\n", b);
+	set_group(&p, 14);	/* 14 = 1110₂，放不進 3 位 */
+	memcpy(&b, &p, 1);
+	printf("after:  byte = 0x%02x, other = %u, group = %u\n", b, p.other, p.group);
+	return 0;
+}
+```
+
+**① 編譯與執行：`group` 變成 6，`other` 沒被動到**
+
+```text
+$ gcc -O2 -fcf-protection=none -c access.c     # access.c 照正文用 -O2 編，set_group 的指令跟正文一樣
+$ gcc -O0 -g main.c access.o -o sg
+$ ./sg
+before: byte = 0xd5
+after:  byte = 0xf5, other = 5, group = 6
+```
+
+- 印的是 `p` 的第 0 個 byte（`memcpy` 把它複製到 `b`）。`0xd5` 平常寫成 `1101 0101`₂；這裡照欄位的邊界改成 2＋3＋3 分組，寫成 `11 010 101`₂，是同一串位元：`other` ＝ `101`（5）、`group` ＝ `010`（2）。
+- 最上面的 `11` 是**殘留值**（見 2-1 的注意），不是程式設定的。
+- `0xf5` ＝ `11 110 101`₂：只有中間 3 位變成 `110`（6），`other` 和殘留的 `11` 都沒變。
+
+**② 用 gdb 一條一條執行**
+
+`set_group.gdb`（檔案：[`set_group.gdb`](../small-project/s1-10-struct-fnptr/examples/access/set_group.gdb)）完整內容：
+
+```text
+# set_group.gdb：停在 set_group，每執行一條指令就印出相關的暫存器與那個 byte
+break set_group
+run
+printf "start: esi=%#x  byte=%#x\n", $esi, *(unsigned char *)$rdi
+stepi
+printf "andl $7:      esi=%#x\n", $esi
+stepi
+printf "leal:         eax=%#x\n", $eax
+stepi
+printf "movzbl:       esi=%#x\n", $esi
+stepi
+printf "andl $-57:    esi=%#x\n", $esi
+stepi
+printf "orl:          esi=%#x\n", $esi
+stepi
+printf "movb:         byte=%#x\n", *(unsigned char *)$rdi
+continue
+```
+
+（`stepi` 執行一條機器指令；`printf` 印暫存器時寫 `$esi`、`$eax`，`*(unsigned char *)$rdi` 是讀位址 `p` 那個 byte。gdb 命令的完整清單見 [gdb完整命令參考](./gdb完整命令參考.md)。）
+
+```text
+$ gdb -q -batch -x set_group.gdb ./sg
+Breakpoint 1 at 0x1240
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, 0x0000555555555240 in set_group ()
+start: esi=0xe  byte=0xd5
+0x0000555555555243 in set_group ()
+andl $7:      esi=0x6
+0x000055555555524a in set_group ()
+leal:         eax=0x30
+0x000055555555524d in set_group ()
+movzbl:       esi=0xd5
+0x0000555555555250 in set_group ()
+andl $-57:    esi=0xc5
+0x0000555555555252 in set_group ()
+orl:          esi=0xf5
+0x0000555555555255 in set_group ()
+movb:         byte=0xf5
+before: byte = 0xd5
+after:  byte = 0xf5, other = 5, group = 6
+[Inferior 1 (process 17762) exited normally]
+```
+
+- `0x…in set_group ()` 那幾行是 gdb 每次 `stepi` 後自己印的目前位址；我們要看的是自己 `printf` 的那幾行。
+- `printf` 裡的 `byte=` 是 `*(unsigned char *)$rdi`：`%rdi` 是參數 `p`（也就是 `main` 的 `&p`），所以印的是 `p` 的第 0 個 byte。
+- `start:` 那行：進函式時 `%esi` ＝ `0xe`（14，第 2 個參數 `v`），`p` 的第 0 個 byte 是 `0xd5`。
+
+#### 2-3. 逐條對照（換成二進位）
+
+進函式時 `%rdi` ＝ `p`（第 1 個參數）、`%esi` ＝ `v`（第 2 個參數，[第 5 課第五節](./x86-64組合語言入門二-call與ret、堆疊框、參數與呼叫慣例.md#五參數與回傳值放哪裡)）。
+
+| # | 指令 | 做什麼 | 結果（二進位） |
+|---|---|---|---|
+| 0 | （進來時） | `v` ＝ 14；`p` 的第 0 個 byte | `v` ＝ `0000 1110`；`p` 的第 0 個 byte ＝ `11 010 101`（`11` 是殘留值） |
+| 1 | `andl $7, %esi` | `v &= 7`：欄位只有 3 位，只留低 3 位 | `%esi` ＝ `0000 0110`（6） |
+| 2 | `leal 0(,%rsi,8), %eax` | `%eax = v * 8`，也就是 `v << 3`，推到第 3～5 位 | `%eax` ＝ `00 110 000`（`0x30`） |
+| 3 | `movzbl (%rdi), %esi` | 讀 `p` 的第 0 個 byte，上面補 0 | `%esi` ＝ `11 010 101`（`0xd5`） |
+| 4 | `andl $-57, %esi` | `& 0xc7`：清掉第 3～5 位，其他保留 | `%esi` ＝ `11 000 101`（`0xc5`） |
+| 5 | `orl %eax, %esi` | `|` 把新的 group 放進去 | `%esi` ＝ `11 110 101`（`0xf5`） |
+| 6 | `movb %sil, (%rdi)` | 把 `%esi` 的最低 8 位寫回 `p` 的第 0 個 byte | `p` 的第 0 個 byte ＝ `11 110 101`（`0xf5`） |
+
+每一列對照 2-2 的 gdb 輸出（第 0 列是 `start:`，第 1～6 列依序是 `andl $7:`～`movb:`）：
+
+- **第 1 列為什麼要 `& 7`**：14 是 `1110`，有 4 位，不截掉就會蓋到第 6 位。截成低 3 位 `110`（6），所以最後 `group = 6`——跟正文[〈位元欄位〉](#位元欄位讓編譯器替你做位移與遮罩)`bitfield.c` 的「存 9 讀回 1」同一件事。
+- **第 2 列為什麼用 `lea`**：`lea` 只算「位移＋基底＋索引×比例」的公式、不讀記憶體（[第 4 課第四節〈`lea` 被拿來做算術〉](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md#lea-被拿來做算術)）；`0(,%rsi,8)` ＝ `0 + %rsi × 8`，等於左移 3。group 從第 3 位開始，所以移 3。
+- **第 3 列為什麼只讀 1 個 byte**：兩個欄位都在 `p` 的第 0 個 byte 裡，gcc 只需要碰這一個 byte，第 1～3 個 byte 不讀也不寫。`movzbl` ＝ 讀 byte（`b`）、零擴展（`z`）成 32 位（`l`）。
+- **第 4 列的 `-57`**：寫成 32 位元的二補數是 `0xffffffc7`（`objdump -d` 就直接顯示成 `$0xffffffc7`），最低 byte `0xc7` ＝ `1100 0111`₂：第 3～5 位是 0、其他是 1。它就是 `~0x38`，`0x38` ＝ `0011 1000`₂ 正好是 group 那 3 位的遮罩。`&` 一個「要清的位是 0、其他是 1」的數，就只清掉 group。
+- **第 5 列**：第 3～5 位已經是 0，`|` 上 `0x30` 就把 `110` 放進去，其他位不受影響。
+- **第 6 列**：`%sil` 是 `%rsi` 的最低 8 位（跟[第 4 課〈讀懂實驗一的範例：為什麼寫 `1(%rdi)`、為什麼用 `%dil`〉](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md#讀懂實驗一的範例為什麼寫-1rdi為什麼用-dil)的 `%dil` 同一類）；只寫回 1 個 byte，跟第 3 列只讀 1 個 byte 對稱。
+
+**最上面的 `11`（殘留值）去哪了**：它不屬於任何欄位，第 4 列的遮罩在那兩位是 1，所以原樣保留，寫回去還是 `11`。這就是讀—改—寫的意思：把 `p` 的第 0 個 byte 整個讀出來，只改 group 那 3 位，其他位原封不動地寫回去——也是正文說「另一個 CPU 同時改 `other` 會被蓋掉」的原因：第 3 列到第 6 列之間別人寫進去的值，會被第 6 列用舊的 `other` 蓋回去。
 
 ---
 

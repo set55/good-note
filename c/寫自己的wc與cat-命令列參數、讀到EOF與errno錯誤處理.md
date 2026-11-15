@@ -2247,9 +2247,9 @@ $ cat -n tr.txt | sed -n '33,38p'
    > **核心關鍵**（答到這幾點就算對）：
    >
    > 1. 錯誤發生在 `fopen` **之後**：`fopen` 成功（kernel 允許用唯讀打開目錄，`openat(…, O_RDONLY) = 3`）。
-   > 2. 是迴圈裡**第一次 `getc`** 底下的 `read` 系統呼叫失敗（`EISDIR`），`getc` 回傳 `EOF`、迴圈停下；`ferror(fp)` 只是事後檢查這個 `FILE` 的錯誤記號，把它認出來、回報。
+   > 2. 錯誤發生在迴圈裡**第一次 `getc`** 讀內容的時候：目錄能打開，但不能當一般檔案讀內容。
    >
-   > **詳細說明**：本機 `strace -e trace=openat,read ./countch adir a`：`openat(AT_FDCWD, "adir", O_RDONLY) = 3`、`read(3, …, 4096) = -1 EISDIR (Is a directory)`，接著 `perror` 印出 `adir: Is a directory`、`exited with 1`。所以 `fopen` 回傳的不是 `NULL`；`errno` 是 `read` 失敗時設成 21 的。
+   > **詳細說明**：本機 `strace -e trace=openat,read ./countch adir a`：`openat(AT_FDCWD, "adir", O_RDONLY) = 3`、`read(3, …, 4096) = -1 EISDIR (Is a directory)`，接著 `perror` 印出 `adir: Is a directory`、`exited with 1`。所以 `fopen` 回傳的不是 `NULL`；`errno` 是 `read` 失敗時設成 21 的。（2026-11-15 依使用者意見兩次改寫核心關鍵 2：題目只問「錯誤在哪一步發生、為什麼」，沒問出錯的過程。原本列在核心關鍵的「底下是 `read` 失敗（`EISDIR`）」「`getc` 回傳 `EOF`、在 `fp` 上記下錯誤」「`ferror(fp)` 事後檢查錯誤記號、`perror` 印出訊息」都移到這裡當補充：`getc` 出錯時回傳 `EOF`、在 `fp` 上記下錯誤記號，`ferror` 事後檢查這個記號，`perror` 再印出訊息。）
    >
    > **3-2**【[第四節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#eof-有兩種意思讀完了或出錯了)〈`EOF` 有兩種意思：讀完了，或出錯了〉、[第五節](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#結束狀態return-的值)〈結束狀態：`return` 的值〉】
    >

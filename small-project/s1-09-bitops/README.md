@@ -47,6 +47,8 @@
 | [`examples/divzero/`](./examples/divzero/) | [`divz.c`](./examples/divzero/divz.c) | [第十節第 8 章〈C 的 `/` 為什麼規定往 0 捨入〉](../../html/c/位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.html#c-的--為什麼規定往-0-捨入) | `idivl` 往 0 捨入、`-7 % 2 = -1`、`(a / b) * b + a % b == a` |
 | [`examples/fpinsn/`](./examples/fpinsn/) | [`fp.c`](./examples/fpinsn/fp.c)、[`copy.c`](./examples/fpinsn/copy.c) | [第十節第 9 章](../../html/c/位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.html#9-浮點指令是什麼addss-與-xmm以及-gcc-不寫-float-也會用到它) | `addss`／`cvtsi2ss` 對照 `leal`；清 `struct` 用 `pxor`／`movups`，加 kernel 選項改成 `movq`；`SSE register return with SSE disabled` |
 | [`examples/promo/`](./examples/promo/) | [`promo.c`](./examples/promo/promo.c) | [第十節第 10 章](../../html/c/位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.html#10-整數提升的範圍只有比-int-小的才提升結果的型別怎麼決定) | `_Generic` 印 11 種運算式的型別：只有比 `int` 小的才提升 |
+| [`examples/notc/`](./examples/notc/) | [`notc.c`](./examples/notc/notc.c) | [第十節第 12 章](../../html/c/位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.html#12--為什麼也要整數提升所有運算子同一條規則movzblnotl) | `~c` 和 `a + b` 都先 `movzbl` 提升、再用 32 位元指令算 |
+| [`examples/trunc/`](./examples/trunc/) | [`trunc.c`](./examples/trunc/trunc.c) | [第十節第 13 章](../../html/c/位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.html#13-01f-為什麼比-01-大截斷只會變小捨入才會進位) | 印出 0.1 第 23 位前後的位元；`0.1f`（`…cd`，捨入）比 0.1 大、截斷（`…cc`）比 0.1 小 |
 
 ---
 
