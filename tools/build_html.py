@@ -739,6 +739,7 @@ def build_index(domains, converted, md, courses):
                 '<a href="learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html">📚 課程目錄</a>'
                 '<a href="small-project/README.html">✍️ 課程練習區（small-project）</a>'
                 '<a href="review/README.html">🔁 間隔複習（review）</a>'
+                '<a href="learning/%E5%95%8F%E7%AD%94%E7%B4%80%E9%8C%84.html">💬 問答紀錄</a>'
                 '<a href="CLAUDE.html">📜 上課與筆記規則（CLAUDE.md）</a>'
                 + (f'<a href="review/{quote(reviews[-1].stem)}.html">📅 最新複習：{html.escape(reviews[-1].stem)}</a>'
                    if reviews else "") + "</div>")

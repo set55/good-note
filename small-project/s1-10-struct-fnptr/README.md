@@ -37,6 +37,7 @@
 | [`examples/volatile/`](./examples/volatile/) | [`volatile.c`](./examples/volatile/volatile.c) | [第六節](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#volatile每一次讀寫都要真的去碰記憶體)〈`volatile`〉 | 有沒有 `volatile` 的等待迴圈與重複寫入 |
 | [`examples/fnptr/`](./examples/fnptr/) | [`fnptr.c`](./examples/fnptr/fnptr.c)、[`badcmp.c`](./examples/fnptr/badcmp.c)、[`indirect.c`](./examples/fnptr/indirect.c) | [第七節](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#七函式指標與操作表) | 函式指標的宣告與呼叫、`qsort` 的比較函式、相減會溢位、`call *`／`jmp *` |
 | [`examples/devops/`](./examples/devops/) | [`devread.c`](./examples/devops/devread.c) | [第七節](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#操作表裝滿函式指標的-struct)〈操作表〉 | 模仿 `/dev/zero`、`/dev/null` 的操作表 |
+| [`examples/endian-mask/`](./examples/endian-mask/) | [`value_bytes.c`](./examples/endian-mask/value_bytes.c)、[`lowbyte.c`](./examples/endian-mask/lowbyte.c) | [第十節第 1 章](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#1-描述硬體暫存器是什麼遮罩看的是值不是位址所以不受端序影響)〈課後討論〉 | 遮罩對值運算、不受端序影響；透過指標讀最低位址的 byte 才受端序影響；`movl`＋`movzbl %al` vs `movzbl (位址)` |
 
 ---
 
