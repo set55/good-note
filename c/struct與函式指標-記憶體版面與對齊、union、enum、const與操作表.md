@@ -842,6 +842,8 @@ vpoke:
 
 **`volatile` 不做什麼**：它只管「這一個變數的存取不能省、不能合併」，**不保證**多核心之間的順序（CPU 可能讓別的核心先看到後面的寫入）、**不保證**原子性（`vcount++` 仍然是讀—改—寫三步）。用它來做執行緒同步是錯的。
 
+> 課後討論：[第十節第 3 章〈`volatile` 不做什麼：不能合併、不保證原子性、不保證多核心之間的順序〉](#3-volatile-不做什麼不能合併不保證原子性不保證多核心之間的順序)
+
 **kernel 為什麼不鼓勵用 `volatile`**：kernel 文件 `Documentation/process/volatile-considered-harmful.rst`（[線上版](https://docs.kernel.org/process/volatile-considered-harmful.html)，2026-11-14 讀）的論點是——`volatile` 的作用是「阻止最佳化」，而這幾乎從來不是你真正要的；kernel 裡共用的資料該用鎖（spinlock、mutex）和記憶體屏障保護，這些機制本身就會阻止編譯器亂搬存取。在鎖保護的區段裡資料根本不會被別人改，加 `volatile` 只會讓程式變慢；文件甚至說，如果還覺得需要 `volatile`，程式裡幾乎一定有 bug。
 
 文件沒講、但 kernel 實際的做法是：真的要「這一次讀一定去讀記憶體」（例如不加鎖地偷看一個旗標）時，用 `READ_ONCE()`／`WRITE_ONCE()` 標在**那一次存取**上，而不是把整個變數宣告成 `volatile`。看本機 kernel 標頭檔 `include/asm-generic/rwonce.h`，它們其實就是在那一次存取時轉型成 `volatile`：
@@ -1262,6 +1264,7 @@ dev_read:
 
 - [第 1 章](#1-描述硬體暫存器是什麼遮罩看的是值不是位址所以不受端序影響)：「描述硬體暫存器」是什麼：遮罩看的是值、不是位址，所以不受端序影響
 - [第 2 章](#2-set_group-的組合語言逐條看讀改寫的-6-步與每一步的值)：`set_group` 的組合語言逐條看：讀—改—寫的 6 步與每一步的值
+- [第 3 章](#3-volatile-不做什麼不能合併不保證原子性不保證多核心之間的順序)：`volatile` 不做什麼：不能合併、不保證原子性、不保證多核心之間的順序
 
 ### 1. 「描述硬體暫存器」是什麼：遮罩看的是值、不是位址，所以不受端序影響
 
@@ -1572,6 +1575,353 @@ after:  byte = 0xf5, other = 5, group = 6
 - **第 6 列**：`%sil` 是 `%rsi` 的最低 8 位（跟[第 4 課〈讀懂實驗一的範例：為什麼寫 `1(%rdi)`、為什麼用 `%dil`〉](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md#讀懂實驗一的範例為什麼寫-1rdi為什麼用-dil)的 `%dil` 同一類）；只寫回 1 個 byte，跟第 3 列只讀 1 個 byte 對稱。
 
 **最上面的 `11`（殘留值）去哪了**：它不屬於任何欄位，第 4 列的遮罩在那兩位是 1，所以原樣保留，寫回去還是 `11`。這就是讀—改—寫的意思：把 `p` 的第 0 個 byte 整個讀出來，只改 group 那 3 位，其他位原封不動地寫回去——也是正文說「另一個 CPU 同時改 `other` 會被蓋掉」的原因：第 3 列到第 6 列之間別人寫進去的值，會被第 6 列用舊的 `other` 蓋回去。
+
+### 3. `volatile` 不做什麼：不能合併、不保證原子性、不保證多核心之間的順序
+
+> 2026-11-16 課後提問：「volatile 不做什麼：……用它來做執行緒同步是錯的。有點看不明白這段話的意思，存取不能省能理解，但不能合併是什麼？另外後面幾句的意思是什麼」
+> 正文出處：[第六節〈`volatile`：每一次讀寫都要真的去碰記憶體〉](#volatile每一次讀寫都要真的去碰記憶體)最後的〈`volatile` 不做什麼〉那一段。
+
+**一句話：`volatile` 只約束編譯器——每一次讀寫都照原樣發出指令；指令發出去之後，兩個核心的指令會不會交錯（原子性）、別的核心什麼時候看到這次寫入（順序），它都管不到。**
+
+> 這一章後半用到**執行緒（thread）**，是第 ⑤ 站（並行）才正式教的內容，這裡只先用來把現象跑出來。執行緒是同一支程式裡「同時在跑的好幾條執行流程」，共用同一份全域變數，可以分在不同的 CPU 核心上**真的同時**執行；`pthread_create` 開一條新的執行緒去跑指定的函式，`pthread_join` 等它跑完，編譯要加 `-pthread`。本機 `nproc` 印 `32`（32 個核心）。
+
+#### 3-1. 「不能合併」：好幾次存取不能併成一次
+
+「不能省」是一次都不能少；「不能合併」是好幾次不能**變成一次**。`merge.c`（檔案：[`merge.c`](../small-project/s1-10-struct-fnptr/examples/merge/merge.c)）完整原始碼：
+
+```c
+/* merge.c：同樣的讀寫，一般變數會被合併，volatile 不會 */
+int x;
+volatile int vx;
+
+int read_twice(void)
+{
+	return x + x;		/* 讀 x 兩次 */
+}
+
+int vread_twice(void)
+{
+	return vx + vx;		/* 讀 vx 兩次 */
+}
+
+void add_twice(void)
+{
+	x += 1;
+	x += 1;
+}
+
+void vadd_twice(void)
+{
+	vx += 1;
+	vx += 1;
+}
+```
+
+```sh
+gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none merge.c -o -   # 印到螢幕，下面只留指令
+```
+
+```asm
+read_twice:
+	movl	x(%rip), %eax         # 只讀 x 一次
+	addl	%eax, %eax            # 自己加自己
+	ret
+vread_twice:
+	movl	vx(%rip), %eax        # 讀第 1 次
+	movl	vx(%rip), %edx        # 讀第 2 次
+	addl	%edx, %eax
+	ret
+add_twice:
+	addl	$2, x(%rip)           # 兩次 +1 併成一次 +2
+	ret
+vadd_twice:
+	movl	vx(%rip), %eax        # 第 1 次：讀
+	addl	$1, %eax              #          加 1
+	movl	%eax, vx(%rip)        #          寫回
+	movl	vx(%rip), %eax        # 第 2 次：讀
+	addl	$1, %eax              #          加 1
+	movl	%eax, vx(%rip)        #          寫回
+	ret
+```
+
+- `read_twice`：C 寫了讀兩次，gcc 推論「兩次之間沒人改 `x`，讀到的一定一樣」，只讀一次。
+- `add_twice`：兩次 `+1` **合併**成一次 `addl $2`，中間「`x` 等於舊值 ＋ 1」的那一刻消失了。
+- 加了 `volatile` 就讀幾次讀幾次、寫幾次寫幾次。`vx` 如果是硬體暫存器（每讀一次就從裝置拿一筆新資料、寫一次就是一個命令），兩次讀本來就可能不一樣、`+2` 也不能代替兩次 `+1`，合併就錯了。正文 `poke` 刪掉 `reg = 1` 是「省」，這裡是「併」，同一類事。
+
+#### 3-2. 「不保證原子性」：`vcount++` 仍然是三個指令
+
+3-1 的 `vadd_twice` 已經看到：每一個 `vx += 1` 都是**讀、加 1、寫回**三個指令。**原子性（atomicity）**是「這件事要嘛整個做完、要嘛完全沒做，中間不會被別人插進來」。`volatile` 只保證三步都真的做，不會把它們變成不可分割的一步；三個指令之間，別的核心可以插進來。
+
+`lostinc.c`（檔案：[`lostinc.c`](../small-project/s1-10-struct-fnptr/examples/lostinc/lostinc.c)）讓兩條執行緒各把 `vcount` 加 1,000,000 次：
+
+```c
+/* lostinc.c：兩個執行緒各把 volatile 的 vcount 加 1,000,000 次，結果卻不到 2,000,000 */
+#include <pthread.h>
+#include <stdio.h>
+
+#define N 1000000
+
+volatile int vcount;
+
+static void *worker(void *arg)
+{
+	(void)arg;
+	for (int i = 0; i < N; i++)
+		vcount++;	/* 讀、加 1、寫回：三步 */
+	return NULL;
+}
+
+int main(void)
+{
+	pthread_t t1, t2;
+
+	pthread_create(&t1, NULL, worker, NULL);
+	pthread_create(&t2, NULL, worker, NULL);
+	pthread_join(t1, NULL);
+	pthread_join(t2, NULL);
+	printf("vcount = %d（應該是 %d）\n", vcount, 2 * N);
+	return 0;
+}
+```
+
+```sh
+gcc -Wall -Wextra -O2 -pthread lostinc.c -o lostinc && for i in 1 2 3; do ./lostinc; done   # 跑三次
+```
+
+```text
+vcount = 1040696（應該是 2000000）
+vcount = 1360834（應該是 2000000）
+vcount = 1033558（應該是 2000000）
+```
+
+- 少了將近一半，而且每次少的不一樣。
+
+少掉的那一次是這樣發生的（假設 `vcount` 是 5）：
+
+| 時間 | 核心 A | 核心 B | 記憶體裡的 `vcount` |
+|---|---|---|---|
+| 1 | 讀到 5 | | 5 |
+| 2 | | 讀到 5 | 5 |
+| 3 | 加 1 → 6 | 加 1 → 6 | 5 |
+| 4 | 寫回 6 | | 6 |
+| 5 | | 寫回 6 | 6 |
+
+- 兩邊各加了一次，結果只多 1。每一步都真的讀寫了記憶體（`volatile` 做到了），問題出在兩邊的三步**交錯**。要解決，得用不可分割的讀—改—寫指令（x86 的 `lock` 前綴，原子操作）或鎖，第 ⑤ 站教。
+
+#### 3-3. 「不保證多核心之間的順序」：寫入緩衝區
+
+`volatile` 保證的是**編譯器**照程式順序發出讀寫指令；指令發出去之後，**CPU** 什麼時候讓別的核心看到，它管不到。CPU 為了快，每個核心有一個**寫入緩衝區（store buffer）**：寫入先放進自己的緩衝區，指令就算做完、接著往下跑，晚一點才真的寫進大家共用的記憶體。所以核心 A 先寫了 `x`，這筆寫入還在 A 的緩衝區裡時，核心 B 去讀 `x`，讀到的還是舊值。
+
+`sb.c`（store buffering，寫入緩衝的經典實驗；檔案：[`sb.c`](../small-project/s1-10-struct-fnptr/examples/storebuf/sb.c)）：兩條執行緒各自「**先寫自己的變數，再讀對方的變數**」，重複 100 萬回合，數「兩邊都讀到 0」的次數：
+
+```c
+/* sb.c：store buffering。兩個執行緒各「先寫自己的、再讀對方的」，
+ * 照程式順序 r1、r2 不可能同時是 0，但多核心上會發生 */
+#include <pthread.h>
+#include <stdio.h>
+
+#define ROUNDS 1000000
+
+volatile int x, y, r1, r2;
+volatile int go1, go2, done1, done2;
+
+static void *t1(void *arg)
+{
+	(void)arg;
+	for (int i = 1; i <= ROUNDS; i++) {
+		while (go1 != i)
+			;		/* 等 main 叫我開始第 i 回合 */
+		x = 1;			/* 先寫 x */
+		r1 = y;			/* 再讀 y */
+		done1 = i;
+	}
+	return NULL;
+}
+
+static void *t2(void *arg)
+{
+	(void)arg;
+	for (int i = 1; i <= ROUNDS; i++) {
+		while (go2 != i)
+			;
+		y = 1;			/* 先寫 y */
+		r2 = x;			/* 再讀 x */
+		done2 = i;
+	}
+	return NULL;
+}
+
+int main(void)
+{
+	pthread_t a, b;
+	int both_zero = 0;
+
+	pthread_create(&a, NULL, t1, NULL);
+	pthread_create(&b, NULL, t2, NULL);
+	for (int i = 1; i <= ROUNDS; i++) {
+		x = 0;
+		y = 0;
+		go1 = i;		/* 兩個執行緒同時開始 */
+		go2 = i;
+		while (done1 != i || done2 != i)
+			;		/* 等兩邊都做完 */
+		if (r1 == 0 && r2 == 0)
+			both_zero++;
+	}
+	pthread_join(a, NULL);
+	pthread_join(b, NULL);
+	printf("%d 回合裡，r1 和 r2 同時是 0 的有 %d 次\n", ROUNDS, both_zero);
+	return 0;
+}
+```
+
+照程式順序，`r1`、`r2` **不可能同時是 0**：兩條執行緒的「讀」都排在自己的「寫」後面，所以比較晚讀的那一邊，讀的時候兩個寫都已經做了，至少它會讀到 1。
+
+```sh
+gcc -Wall -Wextra -O2 -pthread sb.c -o sb && ./sb && ./sb   # 跑兩次
+```
+
+```text
+1000000 回合裡，r1 和 r2 同時是 0 的有 757 次
+1000000 回合裡，r1 和 r2 同時是 0 的有 997 次
+```
+
+- 「不可能」的事發生了幾百次。
+
+是不是編譯器把順序搬亂了？看 `t1` 的機器碼：
+
+```sh
+objdump -d --no-show-raw-insn sb   # 下面只節錄 t1 裡寫 x、讀 y、存 r1 的三行
+```
+
+```text
+    12ca:	movl   $0x1,0x2d5c(%rip)        # 4030 <x>
+    12d4:	mov    0x2d52(%rip),%eax        # 402c <y>
+    12da:	mov    %eax,0x2d48(%rip)        # 4028 <r1>
+```
+
+- 第 1 行先寫 `x`，第 2 行再讀 `y`，**順序完全照 C 寫的**：`volatile` 的工作做到了。
+- 錯在 CPU：兩個核心的 `x = 1`、`y = 1` 都還在各自的寫入緩衝區裡，兩邊去讀對方的變數，都讀到舊的 0。
+
+圖一：兩邊都讀到 0 的那一回合（順序是一種可能的情況）：
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as 核心 A（t1）
+    participant BA as A 的寫入緩衝區
+    participant M as 共用記憶體（x=0, y=0）
+    participant BB as B 的寫入緩衝區
+    participant B as 核心 B（t2）
+    A->>BA: x = 1（先放進緩衝區，指令就算做完）
+    B->>BB: y = 1（先放進緩衝區）
+    A->>M: 讀 y：記憶體裡還是 0，r1 = 0
+    B->>M: 讀 x：記憶體裡還是 0，r2 = 0
+    BA->>M: 晚一點才寫進 x = 1
+    BB->>M: 晚一點才寫進 y = 1
+```
+
+重點：第 1、2 步「寫」在程式裡排在前面，也真的先執行了，但它們停在各自的緩衝區；第 3、4 步的「讀」去共用記憶體拿，拿到的是舊值。
+
+要讓 CPU 也守順序，得加**記憶體屏障（memory barrier）**：「在這裡停下來，等我的寫入讓大家都看到，才往下做」。`sb_fence.c`（檔案：[`sb_fence.c`](../small-project/s1-10-struct-fnptr/examples/storebuf/sb_fence.c)）只在兩個「先寫」後面各加一行 `__atomic_thread_fence(__ATOMIC_SEQ_CST);`（GCC 的內建函式，`SEQ_CST` 是最強的那一種屏障），其他跟 `sb.c` 一樣。完整原始碼：
+
+```c
+/* sb_fence.c：跟 sb.c 一樣，只在兩個「先寫」後面各加一道記憶體屏障，
+ * 等自己的寫入讓別的核心看得到，才去讀對方的 */
+#include <pthread.h>
+#include <stdio.h>
+
+#define ROUNDS 1000000
+
+volatile int x, y, r1, r2;
+volatile int go1, go2, done1, done2;
+
+static void *t1(void *arg)
+{
+	(void)arg;
+	for (int i = 1; i <= ROUNDS; i++) {
+		while (go1 != i)
+			;		/* 等 main 叫我開始第 i 回合 */
+		x = 1;			/* 先寫 x */
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);	/* 屏障 */
+		r1 = y;			/* 再讀 y */
+		done1 = i;
+	}
+	return NULL;
+}
+
+static void *t2(void *arg)
+{
+	(void)arg;
+	for (int i = 1; i <= ROUNDS; i++) {
+		while (go2 != i)
+			;
+		y = 1;			/* 先寫 y */
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);	/* 屏障 */
+		r2 = x;			/* 再讀 x */
+		done2 = i;
+	}
+	return NULL;
+}
+
+int main(void)
+{
+	pthread_t a, b;
+	int both_zero = 0;
+
+	pthread_create(&a, NULL, t1, NULL);
+	pthread_create(&b, NULL, t2, NULL);
+	for (int i = 1; i <= ROUNDS; i++) {
+		x = 0;
+		y = 0;
+		go1 = i;		/* 兩個執行緒同時開始 */
+		go2 = i;
+		while (done1 != i || done2 != i)
+			;		/* 等兩邊都做完 */
+		if (r1 == 0 && r2 == 0)
+			both_zero++;
+	}
+	pthread_join(a, NULL);
+	pthread_join(b, NULL);
+	printf("%d 回合裡，r1 和 r2 同時是 0 的有 %d 次\n", ROUNDS, both_zero);
+	return 0;
+}
+```
+
+```sh
+gcc -Wall -Wextra -O2 -pthread sb_fence.c -o sb_fence && ./sb_fence && ./sb_fence   # 跑兩次
+```
+
+```text
+1000000 回合裡，r1 和 r2 同時是 0 的有 0 次
+1000000 回合裡，r1 和 r2 同時是 0 的有 0 次
+```
+
+```sh
+objdump -d --no-show-raw-insn sb_fence   # 下面只節錄 t1 裡寫 x、屏障、讀 y 的三行
+```
+
+```text
+    131a:	movl   $0x1,0x2d0c(%rip)        # 4030 <x>
+    1324:	lock orq $0x0,(%rsp)
+    132a:	mov    0x2cfc(%rip),%eax        # 402c <y>
+```
+
+- 變成 0 次。屏障在機器碼裡是第 2 行的 `lock orq $0x0,(%rsp)`：對堆疊頂端「或上 0」，值不變，真正的作用在 `lock` 前綴——它會先把寫入緩衝區清空。
+- `volatile` 不會產生這種指令，所以它管不到 CPU 的順序。
+
+**另一種順序問題（未實測）**：`volatile` 只約束 volatile 變數**彼此之間**的順序，編譯器仍然可以把**一般變數**的讀寫搬到 volatile 存取的前後。例如 `data = 42;`（一般變數）接 `ready = 1;`（volatile），寫 `data` 可能被搬到寫 `ready` 之後，另一個核心看到 `ready` 是 1，卻讀到舊的 `data`。
+
+#### 3-4. 所以「用它做執行緒同步是錯的」
+
+同步要的兩件事，`volatile` 一件都不給：
+
+| 同步要的 | `volatile` 有嗎 | 該用什麼（第 ⑤ 站） |
+|---|---|---|
+| 讀—改—寫不被插隊（原子性） | 沒有（3-2 的 `lostinc.c`） | 原子操作（`lock` 前綴）、鎖 |
+| 別的核心照順序看到我的寫入 | 沒有（3-3 的 `sb.c`） | 記憶體屏障、鎖（鎖裡面就有屏障） |
+
+這就是正文接著引的 kernel 文件 `volatile-considered-harmful` 的論點：共用的資料用鎖和屏障保護。`volatile` 真正適合的是正文說的硬體暫存器——要的只是「每一次讀寫都真的發出去、不能省、不能併」。
 
 ---
 

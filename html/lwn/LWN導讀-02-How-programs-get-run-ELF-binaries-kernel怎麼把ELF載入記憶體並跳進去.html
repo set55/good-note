@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LWN 導讀第 2 週：How programs get run: ELF binaries —— kernel 怎麼把一個 ELF 檔載入記憶體、跳到第一個指令？</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">lwn</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleAnswers(true)">展開答案</button><button onclick="toggleAnswers(false)">收起答案</button></div>
+<ul>
+<li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
+<li class="l2"><a href="#%E4%B8%80%E7%82%BA%E4%BB%80%E9%BA%BC%E9%81%B8%E9%80%99%E7%AF%87">一、為什麼選這篇</a></li>
+<li class="l2"><a href="#%E4%BA%8C%E8%AE%80%E4%B9%8B%E5%89%8D%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84">二、讀之前要知道的</a></li>
+<li class="l2"><a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">三、分段導讀</a></li>
+<li class="l2"><a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">四、在本機實際看一次</a></li>
+<li class="l2"><a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">五、2015 年到現在改了什麼</a></li>
+<li class="l2"><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
+<li class="l2"><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
+<li class="l2"><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="lwn-導讀第-2-週how-programs-get-run-elf-binaries--kernel-怎麼把一個-elf-檔載入記憶體跳到第一個指令">LWN 導讀第 2 週：How programs get run: ELF binaries —— kernel 怎麼把一個 ELF 檔載入記憶體、跳到第一個指令？</h1>
+<blockquote>
+<p>課程：<a href="../learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html#linux-%E8%88%87%E7%B3%BB%E7%B5%B1%E7%A8%8B%E5%BC%8F%E7%B3%BB%E7%B5%B1%E5%8C%96%E5%AD%B8%E7%BF%92">Linux 與系統程式系統化學習</a>｜平行軌道 D（社群閱讀）・第 2 週<br />
+日期：2026-11-16<br />
+原文：David Drysdale，<a href="https://lwn.net/Articles/631631/">How programs get run: ELF binaries</a>，LWN.net，2015-02-04（免費公開）。上一篇是第 1 週的 <a href="https://lwn.net/Articles/630727/">How programs get run</a>（<a href="LWN%E5%B0%8E%E8%AE%80-01-How-programs-get-run-kernel%E6%80%8E%E9%BA%BC%E6%B1%BA%E5%AE%9A%E4%B8%80%E5%80%8B%E6%AA%94%E6%A1%88%E6%80%8E%E9%BA%BC%E5%9F%B7%E8%A1%8C.html">導讀</a>）<br />
+情境：第 1 週導讀預告「下週接著讀第二篇」；這篇剛好也接上第 10 課的函式指標操作表（<code>struct linux_binfmt</code>）<br />
+適用範圍：原文以 Linux 3.18 為準；跟 2026-11-16 主線（7.4-rc3）不同的地方整理在<a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">第五節</a>。本機實驗是 Ubuntu 24.04、gcc 13.3<br />
+對應檔案：範例在 <a href="../small-project/lwn-w02-elf-binaries/README.html"><code>small-project/lwn-w02-elf-binaries/</code></a>，會進 git</p>
+</blockquote>
+<p><strong>一句話結論：ELF 處理器只看程式標頭（program header）裡的三種：<code>PT_LOAD</code> 告訴 kernel 把檔案哪幾段映射到哪裡、<code>PT_INTERP</code> 告訴它還要載入哪支動態載入器、<code>PT_GNU_STACK</code> 決定堆疊能不能執行；清掉舊程式、映射好新程式、在堆疊頂端排好 <code>argc</code>／<code>argv</code>／<code>envp</code>／輔助向量（auxv）之後，把「回到使用者空間時的 <code>%rip</code>」改成進入點——動態連結的程式，這個進入點是 <code>ld.so</code> 的，不是你的 <code>main</code>。</strong></p>
+<blockquote>
+<p>這篇是<strong>導讀</strong>，不是原文的翻譯：每一段在講什麼用我的話摘要，細節請讀原文。導讀的問題（<a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">第八節</a>）在對話裡回答，不排間隔複習。</p>
+</blockquote>
+<hr />
+<h2 id="目錄">目錄</h2>
+<ul>
+<li><a href="#%E4%B8%80%E7%82%BA%E4%BB%80%E9%BA%BC%E9%81%B8%E9%80%99%E7%AF%87">一、為什麼選這篇</a></li>
+<li><a href="#%E4%BA%8C%E8%AE%80%E4%B9%8B%E5%89%8D%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84">二、讀之前要知道的</a></li>
+<li><a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">三、分段導讀</a></li>
+<li><a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">四、在本機實際看一次</a></li>
+<li><a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">五、2015 年到現在改了什麼</a></li>
+<li><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
+<li><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
+<li><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+</ul>
+<hr />
+<h2 id="一為什麼選這篇">一、為什麼選這篇</h2>
+<ul>
+<li><strong>第 1 週的下半場</strong>：第 1 週停在「格式處理器輪流問，最後幾乎都會落到 ELF」。這篇就是 ELF 處理器 <code>load_elf_binary()</code> 接手之後做的事。</li>
+<li><strong>接回第 10 課</strong>：<code>struct linux_binfmt</code> 就是第 10 課<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#%E4%B8%83%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8">第七節〈函式指標與操作表〉</a>講的「操作表」：一個 <code>struct</code> 裡放函式指標，每種格式填自己的 <code>load_binary</code>。這篇看的是 ELF 填進去的那一個函式。</li>
+<li><strong>接回第 1 課與 ELF 筆記</strong>：<a href="../c/ELF%E6%98%AF%E4%BB%80%E9%BA%BC-%E5%8F%AF%E5%9F%B7%E8%A1%8C%E8%88%87%E5%8F%AF%E9%80%A3%E7%B5%90%E6%A0%BC%E5%BC%8F%E7%9A%84%E5%85%A9%E7%A8%AE%E8%A6%96%E8%A7%92.html">ELF 是什麼</a>講過「連結器看區段（section）、載入器看段（segment）」；
+<a href="../c/ELF%E7%9A%84interpreter%E6%98%AF%E4%BB%80%E9%BA%BC-%E5%8B%95%E6%85%8B%E8%BC%89%E5%85%A5%E5%99%A8%E8%88%87%E4%BA%95%E5%AD%97%E8%99%9F%E9%A9%9A%E5%98%86%E8%99%9F.html">ELF 的 interpreter 是什麼</a>講過 <code>PT_INTERP</code> 指向 <code>ld.so</code>。這篇是「載入器」那一側在 kernel 裡的實際做法。</li>
+<li><strong>預告</strong>：第 ② 站第 3 課（<code>execve</code> 與程式載入）、②K-2（<code>execve</code> 在 kernel 裡的實作）、第 ③ 站（虛擬記憶體）都會再碰到。</li>
+</ul>
+<h2 id="二讀之前要知道的">二、讀之前要知道的</h2>
+<table>
+<thead>
+<tr>
+<th>文章裡出現的</th>
+<th>白話說明</th>
+<th>課程裡什麼時候正式教</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>程式標頭表（program header table）</td>
+<td>ELF 檔裡給<strong>載入器</strong>看的表，每一列是一個「段」：從檔案哪裡、映射到哪個位址、多大、權限</td>
+<td>已教：<a href="../c/ELF%E6%98%AF%E4%BB%80%E9%BA%BC-%E5%8F%AF%E5%9F%B7%E8%A1%8C%E8%88%87%E5%8F%AF%E9%80%A3%E7%B5%90%E6%A0%BC%E5%BC%8F%E7%9A%84%E5%85%A9%E7%A8%AE%E8%A6%96%E8%A7%92.html">ELF 是什麼</a></td>
+</tr>
+<tr>
+<td>BSS（Block Started by Symbol）</td>
+<td>初值是 0 的全域變數。檔案裡不必存一堆 0，只記「要多大」，載入時給全 0 的頁</td>
+<td>已教：第 1 課 <code>size</code> 的 <code>bss</code> 欄</td>
+</tr>
+<tr>
+<td><code>mmap</code> / 映射</td>
+<td>把檔案的某一段「對應」到行程的位址空間，用到時才真的讀進來</td>
+<td>第 ③ 站</td>
+</tr>
+<tr>
+<td>分頁（page）</td>
+<td>記憶體管理的單位，x86-64 一頁 4096 byte</td>
+<td>第 ③ 站</td>
+</tr>
+<tr>
+<td>ASLR（Address Space Layout Randomization，位址空間配置隨機化）</td>
+<td>每次執行，堆疊、函式庫、PIE 程式本身放的位址都不一樣，讓攻擊者猜不到</td>
+<td>已提過：<a href="../c/ELF%E6%98%AF%E4%BB%80%E9%BA%BC-%E5%8F%AF%E5%9F%B7%E8%A1%8C%E8%88%87%E5%8F%AF%E9%80%A3%E7%B5%90%E6%A0%BC%E5%BC%8F%E7%9A%84%E5%85%A9%E7%A8%AE%E8%A6%96%E8%A7%92.html">ELF 是什麼</a></td>
+</tr>
+<tr>
+<td>vDSO（virtual Dynamic Shared Object，虛擬動態共享物件）</td>
+<td>kernel 自動映射進每個行程的一小塊程式碼，讓 <code>gettimeofday</code> 這類呼叫不必真的進 kernel</td>
+<td>第 ② 站</td>
+</tr>
+<tr>
+<td><code>struct pt_regs</code></td>
+<td>進 kernel 時存下來的使用者暫存器；離開 kernel 時照它恢復</td>
+<td>第 ② 站、②K</td>
+</tr>
+<tr>
+<td><code>O_CLOEXEC</code>、訊號處置（signal disposition）</td>
+<td>「<code>exec</code> 時要不要關掉這個 fd」、「收到訊號要做什麼」</td>
+<td>第 ② 站</td>
+</tr>
+<tr>
+<td>LSM hook</td>
+<td>第 1 週<a href="LWN%E5%B0%8E%E8%AE%80-01-How-programs-get-run-kernel%E6%80%8E%E9%BA%BC%E6%B1%BA%E5%AE%9A%E4%B8%80%E5%80%8B%E6%AA%94%E6%A1%88%E6%80%8E%E9%BA%BC%E5%9F%B7%E8%A1%8C.html#%E4%BA%8C%E8%AE%80%E4%B9%8B%E5%89%8D%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84">第二節</a>講過：安全模組的檢查點</td>
+<td>不在主線</td>
+</tr>
+</tbody>
+</table>
+<h2 id="三分段導讀">三、分段導讀</h2>
+<p>原文分七段（第一段沒有標題）。</p>
+<p><strong>1.（開頭）接上一篇</strong>
+所有格式處理器最後幾乎都會走到 ELF：腳本換成直譯器、直譯器本身就是 ELF。</p>
+<p><strong>2. The ELF format：ELF 格式</strong></p>
+<ul>
+<li>ELF 支援在 <code>fs/binfmt_elf.c</code>，比當時的 a.out 處理器大四倍多；<code>load_elf_binary()</code> 一個函式就超過 400 行。</li>
+<li>執行檔一定有<strong>程式標頭表</strong>。kernel 只關心三種：
+<ul>
+<li><code>PT_LOAD</code>：一段要映射進記憶體的範圍（程式碼、資料，加上 BSS 的大小）；</li>
+<li><code>PT_INTERP</code>：還需要哪一支執行時連結器（run-time linker）；</li>
+<li><code>PT_GNU_STACK</code>：只用到一個 bit，堆疊要不要可執行。</li>
+</ul>
+</li>
+</ul>
+<p><strong>3. Processing ELF binaries：處理 ELF</strong>
+照順序做這幾件事（原文給的是 3.18 的函式名，現在的名字見<a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">第五節</a>）：</p>
+<ol>
+<li>檢查 ELF 標頭；程式標頭表可能不在 <code>buf</code> 的前 128 byte 裡，所以另外讀進來。</li>
+<li>掃一遍程式標頭，找 <code>PT_INTERP</code> 和 <code>PT_GNU_STACK</code>。</li>
+<li><strong>清掉舊程式</strong>（<code>flush_old_exec()</code>）：殺掉其他執行緒（新程式從單一執行緒開始）、訊號處理資料不再共用、清掉 POSIX 計時器、更新 <code>/proc/&lt;pid&gt;/exe</code>、釋放舊的記憶體映射、清掉 personality 裡跟安全有關的旗標。</li>
+<li><strong>設定新程式</strong>（<code>setup_new_exec()</code>）：決定能不能 core dump／被 <code>ptrace</code>（setuid 程式預設不行）、把 <code>comm</code>（<code>ps</code> 看到的名字）設成檔名、訊號處置除了「忽略」以外都恢復預設、關掉標了 <code>O_CLOEXEC</code> 的 fd。</li>
+<li><strong>記憶體</strong>：堆疊頂端往下隨機移一段（ASLR）、把堆疊搬到新位置、每個 <code>PT_LOAD</code> 映射進來、替 BSS 準備全 0 的頁、映射 vDSO；為了很舊的程式，可能在位址 0 放一個空頁。</li>
+<li><strong>身分</strong>：通知 LSM、<code>commit_creds()</code> 把新身分裝上去（setuid 在這裡生效）。</li>
+<li><code>create_elf_tables()</code> 排好堆疊（下一段）。</li>
+<li><strong>起跑</strong>：進 kernel 時存在 <code>pt_regs</code> 的暫存器清成 0，<code>start_thread()</code> 把存下來的指令指標改成進入點、堆疊指標改成新堆疊頂端（<code>bprm-&gt;p</code>）。<code>execve</code> 一「返回」，就回到新程式的第一個指令。</li>
+</ol>
+<p><strong>4. Populating the stack：把堆疊排好</strong></p>
+<ul>
+<li>字串（<code>argv</code>、環境變數、檔名）在第 1 週已經放在最上面了。這裡往下再放：平台字串 <code>&quot;x86_64&quot;</code>、16 個隨機 byte（給使用者空間的亂數產生器當種子），然後是<strong>輔助向量（auxiliary vector，auxv）</strong>：一串 <code>(id, 值)</code> 配對，kernel 用它告訴使用者空間「程式標頭在哪、頁多大、進入點在哪、vDSO 在哪」。</li>
+<li>再往下依序是 <code>envp</code> 指標陣列（<code>NULL</code> 結尾）、<code>argv</code> 指標陣列（<code>NULL</code> 結尾）、最底下是 <code>argc</code>。新程式開始時 <code>%rsp</code> 指著 <code>argc</code>。</li>
+<li>原文畫了一張完整的堆疊圖，有兩個地方是隨機的空隙；程式不需要知道空隙多大，因為從 <code>argc</code> 往上一路照指標走就找得到。<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節 ①</a>用自己寫的程式在本機印出同一張圖。</li>
+</ul>
+<p><strong>5. Dynamically linked programs：動態連結的程式</strong></p>
+<ul>
+<li>有 <code>PT_INTERP</code> 時，ELF 處理器讀出直譯器路徑（例如 <code>/lib64/ld-linux-x86-64.so.2</code>），打開它、把它的開頭讀進 <code>buf</code>（直譯器也必須是 ELF）。</li>
+<li>映射完程式自己的段之後，<code>load_elf_interp()</code> 再映射直譯器的 <code>PT_LOAD</code>。</li>
+<li><strong>起跑位址換成直譯器的進入點</strong>。<code>ld.so</code> 載入共享函式庫、解析符號，做完才跳到程式自己的進入點——它從 auxv 的 <code>AT_ENTRY</code> 知道在哪。</li>
+</ul>
+<p><strong>6. Compatibility with other architectures：32 位元程式</strong>
+<code>fs/compat_binfmt_elf.c</code> 幾乎沒有自己的程式碼：它 <code>#include &quot;binfmt_elf.c&quot;</code>，用前置處理器把型別、常數、幾個函式換成 32 位元的版本，同一份原始碼編兩次。這是第 1 課<a href="../c/hello.c%E6%80%8E%E9%BA%BC%E8%AE%8A%E6%88%90%E8%83%BD%E8%B7%91%E7%9A%84%E7%A8%8B%E5%BC%8F-%E7%B7%A8%E8%AD%AF%E7%9A%84%E5%9B%9B%E5%80%8B%E9%9A%8E%E6%AE%B5.html#%E4%BA%8C%E5%89%8D%E8%99%95%E7%90%86include-%E5%8F%AA%E6%98%AF%E8%A4%87%E8%A3%BD%E8%B2%BC%E4%B8%8A">第二節〈前處理：<code>#include</code> 只是複製貼上〉</a>的一個很極端的用法：連 <code>.c</code> 檔都可以貼進來。</p>
+<p><strong>7. Epilogue：結語</strong>
+kernel 只做到「段映射好、<code>ld.so</code> 跑起來」為止，剩下的交給使用者空間。</p>
+<h2 id="四在本機實際看一次">四、在本機實際看一次</h2>
+<p>範例在 <a href="../small-project/lwn-w02-elf-binaries/README.html"><code>small-project/lwn-w02-elf-binaries/examples/stack/</code></a>。</p>
+<p><code>stackdump.c</code>（檔案：<a href="../../small-project/lwn-w02-elf-binaries/examples/stack/stackdump.c"><code>stackdump.c</code></a>）利用「<code>argv</code> 陣列的正下方就是 <code>argc</code>」，從 <code>argv</code> 往高位址一路走，把堆疊上的 <code>argc</code>、<code>argv</code>、<code>envp</code>、auxv 依序印出來（auxv 的常數在 <code>&lt;elf.h&gt;</code>；<code>27</code>～<code>30</code> 是比較新的編號，這台的 <code>&lt;elf.h&gt;</code> 還沒有名字，所以直接寫數字）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;elf.h&gt;</span>
+
+<span class="cm">/* 從 argv 往上（往高位址）走，把新程式一開始堆疊上的東西依序印出來 */</span>
+
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="nf">at_name</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">type</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">switch</span><span class="w"> </span><span class="p">(</span><span class="n">type</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_NULL</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_NULL&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_PHDR</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_PHDR&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_PHENT</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_PHENT&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_PHNUM</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_PHNUM&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_PAGESZ</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_PAGESZ&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_BASE</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_BASE&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_FLAGS</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_FLAGS&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_ENTRY</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_ENTRY&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_UID</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_UID&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_EUID</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_EUID&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_GID</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_GID&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_EGID</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_EGID&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_PLATFORM</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_PLATFORM&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_HWCAP</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_HWCAP&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_CLKTCK</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_CLKTCK&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_SECURE</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_SECURE&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_RANDOM</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_RANDOM&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_HWCAP2</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_HWCAP2&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_EXECFN</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_EXECFN&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_SYSINFO_EHDR</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_SYSINFO_EHDR&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">AT_MINSIGSTKSZ</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_MINSIGSTKSZ&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="mi">27</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_RSEQ_FEATURE_SIZE&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="mi">28</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_RSEQ_ALIGN&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="mi">29</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_HWCAP3&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="mi">30</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;AT_HWCAP4&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">default</span><span class="o">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">&quot;?&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[],</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">envp</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="o">*</span><span class="n">sp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">argv</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">	</span><span class="cm">/* argc 就在 argv 陣列的正下方 */</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="o">**</span><span class="n">p</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="o">*</span><span class="n">aux</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%p: argc = %lu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">sp</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">sp</span><span class="p">);</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">argv</span><span class="p">;</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">;</span><span class="w"> </span><span class="n">p</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%p: argv[%td] = %p </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">argv</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">*</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%p: argv[%td] = NULL</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">argv</span><span class="p">);</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">envp</span><span class="p">;</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">;</span><span class="w"> </span><span class="n">p</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%p: envp[%td] = %p </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">envp</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">*</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%p: envp[%td] = NULL</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">envp</span><span class="p">);</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">aux</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="o">*</span><span class="p">)(</span><span class="n">p</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span><span class="w"> </span><span class="p">;</span><span class="w"> </span><span class="n">aux</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%p: %-20s (%2lu) = 0x%lx&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">aux</span><span class="p">,</span><span class="w"> </span><span class="n">at_name</span><span class="p">(</span><span class="n">aux</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span><span class="w"> </span><span class="n">aux</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="n">aux</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">aux</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">AT_PLATFORM</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">aux</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">AT_EXECFN</span><span class="p">)</span>
+<span class="w">			</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot; -&gt; </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">aux</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">aux</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">AT_RANDOM</span><span class="p">)</span>
+<span class="w">			</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot; -&gt; 16 個隨機 byte&quot;</span><span class="p">);</span>
+<span class="w">		</span><span class="n">putchar</span><span class="p">(</span><span class="sc">&#39;\n&#39;</span><span class="p">);</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">aux</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">AT_NULL</span><span class="p">)</span>
+<span class="w">			</span><span class="k">break</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="n">argc</span><span class="p">;</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>準備（編一個動態連結版、一個靜態連結版）：</p>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>stackdump.c<span class="w"> </span>-o<span class="w"> </span>stackdump<span class="w">                  </span><span class="c1"># 動態連結（預設是 PIE）</span>
+gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-static<span class="w"> </span>stackdump.c<span class="w"> </span>-o<span class="w"> </span>stackdump-static<span class="w">   </span><span class="c1"># 靜態連結，沒有 PT_INTERP</span>
+</code></pre>
+<p><strong>① 新程式一開始的堆疊：<code>argc</code> → <code>argv</code> → <code>envp</code> → auxv，由低往高</strong></p>
+<pre><code class="language-sh">env<span class="w"> </span>-i<span class="w"> </span><span class="nv">ENVVAR1</span><span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="nv">ENVVAR2</span><span class="o">=</span><span class="m">2</span><span class="w"> </span>./stackdump<span class="w"> </span>zero<span class="w"> </span>one<span class="w"> </span>two<span class="w">   </span><span class="c1"># env -i 清空環境，只給兩個變數，跟原文的圖一樣</span>
+</code></pre>
+<pre><code class="language-text">0x7ffc2592ae60: argc = 4
+0x7ffc2592ae68: argv[0] = 0x7ffc2592bfbf &quot;./stackdump&quot;
+0x7ffc2592ae70: argv[1] = 0x7ffc2592bfcb &quot;zero&quot;
+0x7ffc2592ae78: argv[2] = 0x7ffc2592bfd0 &quot;one&quot;
+0x7ffc2592ae80: argv[3] = 0x7ffc2592bfd4 &quot;two&quot;
+0x7ffc2592ae88: argv[4] = NULL
+0x7ffc2592ae90: envp[0] = 0x7ffc2592bfd8 &quot;ENVVAR1=1&quot;
+0x7ffc2592ae98: envp[1] = 0x7ffc2592bfe2 &quot;ENVVAR2=2&quot;
+0x7ffc2592aea0: envp[2] = NULL
+0x7ffc2592aea8: AT_SYSINFO_EHDR      (33) = 0x7d5ad148a000
+0x7ffc2592aeb8: AT_MINSIGSTKSZ       (51) = 0xe30
+0x7ffc2592aec8: AT_HWCAP             (16) = 0xbfebfbff
+0x7ffc2592aed8: AT_PAGESZ            ( 6) = 0x1000
+0x7ffc2592aee8: AT_CLKTCK            (17) = 0x64
+0x7ffc2592aef8: AT_PHDR              ( 3) = 0x594b771b5040
+0x7ffc2592af08: AT_PHENT             ( 4) = 0x38
+0x7ffc2592af18: AT_PHNUM             ( 5) = 0xd
+0x7ffc2592af28: AT_BASE              ( 7) = 0x7d5ad148c000
+0x7ffc2592af38: AT_FLAGS             ( 8) = 0x0
+0x7ffc2592af48: AT_ENTRY             ( 9) = 0x594b771b6080
+0x7ffc2592af58: AT_UID               (11) = 0x3e8
+0x7ffc2592af68: AT_EUID              (12) = 0x3e8
+0x7ffc2592af78: AT_GID               (13) = 0x3e8
+0x7ffc2592af88: AT_EGID              (14) = 0x3e8
+0x7ffc2592af98: AT_SECURE            (23) = 0x0
+0x7ffc2592afa8: AT_RANDOM            (25) = 0x7ffc2592b019 -&gt; 16 個隨機 byte
+0x7ffc2592afb8: AT_HWCAP2            (26) = 0x2
+0x7ffc2592afc8: AT_EXECFN            (31) = 0x7ffc2592bfec -&gt; &quot;./stackdump&quot;
+0x7ffc2592afd8: AT_PLATFORM          (15) = 0x7ffc2592b029 -&gt; &quot;x86_64&quot;
+0x7ffc2592afe8: AT_RSEQ_FEATURE_SIZE (27) = 0x21
+0x7ffc2592aff8: AT_RSEQ_ALIGN        (28) = 0x40
+0x7ffc2592b008: AT_NULL              ( 0) = 0x0
+</code></pre>
+<ul>
+<li>第 1～9 行：每一格 8 byte、位址一路變大。<code>argc</code> 在最低的位址，往上是 <code>argv</code> 指標陣列（<code>NULL</code> 結尾）、<code>envp</code> 指標陣列（<code>NULL</code> 結尾）——就是原文那張圖的順序。這裡的 <code>argc</code> 是 4，因為 <code>argv[0]</code> 是 <code>./stackdump</code>（原文的例子把 <code>argv[0]</code> 設成 <code>zero</code>，所以它是 3）。</li>
+<li>指標指去的字串都在 <code>0x7ffc2592bf..</code> 那一帶，比 auxv 還高——第 1 週講的「字串先複製到堆疊最頂端」。</li>
+<li>auxv 每一項 16 byte（<code>id</code> 8 byte＋值 8 byte），到 <code>AT_NULL</code> 結束。值用十六進位印：<code>AT_PAGESZ</code> <code>0x1000</code> 就是 4096、<code>AT_UID</code> <code>0x3e8</code> 就是 1000、<code>AT_PHENT</code> <code>0x38</code> 就是 56（一個 64 位元程式標頭的大小），跟原文的數字一樣。</li>
+<li><code>AT_RANDOM</code>、<code>AT_PLATFORM</code> 指去的 <code>0x7ffc2592b019</code>、<code>0x7ffc2592b029</code> 在 auxv 上面一點點、字串區下面——原文說的「放不進 8 byte 的東西先推上去」。</li>
+<li>跟原文（2015）比，多了 <code>AT_MINSIGSTKSZ</code>、<code>AT_HWCAP2</code>、<code>AT_RSEQ_FEATURE_SIZE</code>、<code>AT_RSEQ_ALIGN</code>，見<a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">第五節</a>。</li>
+</ul>
+<p>圖一：把上面的輸出畫成堆疊（位址取自上面那次執行，高位址在上）：</p>
+<pre><code class="language-text"> 高位址
+ 0x7ffc2592bfec  &quot;./stackdump\0&quot;  ◀── AT_EXECFN
+ 0x7ffc2592bfe2  &quot;ENVVAR2=2\0&quot;    ◀── envp[1]
+ 0x7ffc2592bfd8  &quot;ENVVAR1=1\0&quot;    ◀── envp[0]
+ 0x7ffc2592bfcb  &quot;zero\0&quot; &quot;one\0&quot; &quot;two\0&quot;  ◀── argv[1..3]
+ 0x7ffc2592bfbf  &quot;./stackdump\0&quot;  ◀── argv[0]
+        ⋮        （隨機空隙）
+ 0x7ffc2592b029  &quot;x86_64\0&quot;       ◀── AT_PLATFORM
+ 0x7ffc2592b019  16 個隨機 byte    ◀── AT_RANDOM
+        ⋮
+ ┌──────────────────────────────┐
+ │ 0x7ffc2592b008  AT_NULL, 0     │ ┐
+ │        ⋮       （共 22 對）    │ │ 輔助向量 auxv
+ │ 0x7ffc2592aea8  AT_SYSINFO_EHDR│ ┘
+ ├──────────────────────────────┤
+ │ 0x7ffc2592aea0  NULL           │ ┐
+ │ 0x7ffc2592ae98  envp[1]        │ │ envp 指標陣列
+ │ 0x7ffc2592ae90  envp[0]        │ ┘
+ ├──────────────────────────────┤
+ │ 0x7ffc2592ae88  NULL           │ ┐
+ │ 0x7ffc2592ae68  argv[0..3]     │ │ argv 指標陣列
+ ├──────────────────────────────┤ ┘
+ │ 0x7ffc2592ae60  argc = 4       │ ◀── 新程式開始時 %rsp 指這裡
+ └──────────────────────────────┘
+ 低位址
+</code></pre>
+<p>重點：「表」（<code>argc</code>、兩個指標陣列、auxv）在下面，「表指去的資料」（字串、隨機 byte）在上面；中間的空隙大小每次不同，但程式從 <code>%rsp</code> 往上照指標走就全部找得到。</p>
+<p><strong>② 靜態連結：沒有 <code>ld.so</code>，<code>AT_BASE</code> 是 0</strong></p>
+<pre><code class="language-sh">env<span class="w"> </span>-i<span class="w"> </span>./stackdump-static<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s2">&quot;argc|AT_PHDR |AT_BASE|AT_ENTRY&quot;</span><span class="w">   </span><span class="c1"># 只挑跟載入位址有關的幾行</span>
+</code></pre>
+<pre><code class="language-text">0x7fff35608ad0: argc = 1
+0x7fff35608b40: AT_PHDR              ( 3) = 0x400040
+0x7fff35608b70: AT_BASE              ( 7) = 0x0
+0x7fff35608b90: AT_ENTRY             ( 9) = 0x401790
+</code></pre>
+<ul>
+<li><code>AT_BASE</code> 是直譯器（<code>ld.so</code>）被載入的位址；靜態連結沒有 <code>PT_INTERP</code>，所以是 0。① 的動態版是 <code>0x7d5ad148c000</code>。</li>
+<li>靜態版不是 PIE，<code>AT_PHDR</code>、<code>AT_ENTRY</code> 就是 <code>readelf</code> 寫的固定位址（③ 的 <code>Entry point 0x401790</code>）；① 的動態版是 PIE，<code>AT_ENTRY</code> <code>0x594b771b6080</code> ＝ 隨機的載入基址 <code>0x594b771b5000</code> ＋ <code>readelf</code> 的 <code>0x1080</code>。</li>
+</ul>
+<p><strong>③ kernel 看的程式標頭：<code>PT_LOAD</code>、<code>PT_INTERP</code>、<code>PT_GNU_STACK</code></strong></p>
+<pre><code class="language-sh">readelf<span class="w"> </span>-lW<span class="w"> </span>stackdump<span class="w">   </span><span class="c1"># -l 印程式標頭，-W 不截斷長行</span>
+</code></pre>
+<pre><code class="language-text">Elf file type is DYN (Position-Independent Executable file)
+Entry point 0x1080
+There are 13 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x0002d8 0x0002d8 R   0x8
+  INTERP         0x000318 0x0000000000000318 0x0000000000000318 0x00001c 0x00001c R   0x1
+      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x000660 0x000660 R   0x1000
+  LOAD           0x001000 0x0000000000001000 0x0000000000001000 0x0004f1 0x0004f1 R E 0x1000
+  LOAD           0x002000 0x0000000000002000 0x0000000000002000 0x000390 0x000390 R   0x1000
+  LOAD           0x002db0 0x0000000000003db0 0x0000000000003db0 0x000260 0x000268 RW  0x1000
+  DYNAMIC        0x002dc0 0x0000000000003dc0 0x0000000000003dc0 0x0001f0 0x0001f0 RW  0x8
+  NOTE           0x000338 0x0000000000000338 0x0000000000000338 0x000030 0x000030 R   0x8
+  NOTE           0x000368 0x0000000000000368 0x0000000000000368 0x000044 0x000044 R   0x4
+  GNU_PROPERTY   0x000338 0x0000000000000338 0x0000000000000338 0x000030 0x000030 R   0x8
+  GNU_EH_FRAME   0x002280 0x0000000000002280 0x0000000000002280 0x00003c 0x00003c R   0x4
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+  GNU_RELRO      0x002db0 0x0000000000003db0 0x0000000000003db0 0x000250 0x000250 R   0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     
+   01     .interp 
+   02     .interp .note.gnu.property .note.gnu.build-id .note.ABI-tag .gnu.hash .dynsym .dynstr .gnu.version .gnu.version_r .rela.dyn .rela.plt 
+   03     .init .plt .plt.got .plt.sec .text .fini 
+   04     .rodata .eh_frame_hdr .eh_frame 
+   05     .init_array .fini_array .dynamic .got .data .bss 
+   06     .dynamic 
+   07     .note.gnu.property 
+   08     .note.gnu.build-id .note.ABI-tag 
+   09     .note.gnu.property 
+   10     .eh_frame_hdr 
+   11     
+   12     .init_array .fini_array .dynamic .got 
+</code></pre>
+<ul>
+<li>第 4 行 <code>There are 13 program headers</code> 對上 ① 的 <code>AT_PHNUM</code> <code>0xd</code>（13）；<code>starting at offset 64</code>（<code>0x40</code>）對上 <code>AT_PHDR</code> 的尾數 <code>…040</code>：kernel 把「程式標頭在記憶體的哪裡」經 auxv 告訴 <code>ld.so</code>。</li>
+<li>4 個 <code>LOAD</code> 就是 kernel 要映射的 4 段，權限分別是 <code>R</code>、<code>R E</code>（程式碼）、<code>R</code>、<code>RW</code>（資料）。</li>
+<li>最後一個 <code>LOAD</code> 的 <code>MemSiz</code> <code>0x268</code> 比 <code>FileSiz</code> <code>0x260</code> 多 8 byte：這 8 byte 就是 <code>.bss</code>（檔案裡沒有，載入時補 0）——原文說的「BSS 只存長度」。</li>
+<li><code>INTERP</code> 那一列直接寫出要的直譯器；<code>GNU_STACK</code> 的旗標是 <code>RW</code>，沒有 <code>E</code>：堆疊不可執行。</li>
+<li><code>GNU_PROPERTY</code> 是原文沒提到的第四種，現在的 kernel 也會看（第五節）。</li>
+</ul>
+<p><strong>④ 第一個指令在 <code>ld.so</code> 裡，不在你的程式裡</strong></p>
+<p>用 gdb 的 <code>starti</code>：執行到新程式的<strong>第一個</strong>使用者空間指令就停（這時 <code>main</code>、甚至 libc 都還沒開始）。輸出裡程式的路徑很長，用 <code>…/</code> 縮寫：</p>
+<pre><code class="language-sh">gdb<span class="w"> </span>-q<span class="w"> </span>-batch<span class="w"> </span>-ex<span class="w"> </span>starti<span class="w"> </span>-ex<span class="w"> </span><span class="s1">&#39;p/x $pc&#39;</span><span class="w"> </span>-ex<span class="w"> </span><span class="s1">&#39;p/x $rsp&#39;</span><span class="w"> </span>-ex<span class="w"> </span><span class="s1">&#39;x/gd $rsp&#39;</span><span class="w"> </span>-ex<span class="w"> </span><span class="s1">&#39;info proc mappings&#39;</span><span class="w"> </span>./stackdump<span class="w">   </span><span class="c1"># 停在第一個指令，印 pc、rsp、rsp 指的值、記憶體映射</span>
+</code></pre>
+<pre><code class="language-text">Program stopped.
+0x00007ffff7fe4530 in _start () from /lib64/ld-linux-x86-64.so.2
+$1 = 0x7ffff7fe4530
+$2 = 0x7fffffffd570
+0x7fffffffd570:	1
+process 8049
+Mapped address spaces:
+          Start Addr           End Addr       Size     Offset  Perms  objfile
+      0x555555554000     0x555555555000     0x1000        0x0  r--p   …/stackdump
+      0x555555555000     0x555555556000     0x1000     0x1000  r-xp   …/stackdump
+      0x555555556000     0x555555557000     0x1000     0x2000  r--p   …/stackdump
+      0x555555557000     0x555555559000     0x2000     0x2000  rw-p   …/stackdump
+      0x7ffff7fbd000     0x7ffff7fc1000     0x4000        0x0  r--p   [vvar]
+      0x7ffff7fc1000     0x7ffff7fc3000     0x2000        0x0  r--p   [vvar_vclock]
+      0x7ffff7fc3000     0x7ffff7fc5000     0x2000        0x0  r-xp   [vdso]
+      0x7ffff7fc5000     0x7ffff7fc6000     0x1000        0x0  r--p   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+      0x7ffff7fc6000     0x7ffff7ff1000    0x2b000     0x1000  r-xp   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+      0x7ffff7ff1000     0x7ffff7ffb000     0xa000    0x2c000  r--p   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+      0x7ffff7ffb000     0x7ffff7fff000     0x4000    0x36000  rw-p   /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+      0x7ffffffdd000     0x7ffffffff000    0x22000        0x0  rw-p   [stack]
+  0xffffffffff600000 0xffffffffff601000     0x1000        0x0  --xp   [vsyscall]
+</code></pre>
+<ul>
+<li>第 2 行：第一個指令是 <strong><code>ld-linux-x86-64.so.2</code> 的 <code>_start</code></strong>，不是 <code>stackdump</code> 的——原文第 5 段「起跑位址換成直譯器的進入點」。</li>
+<li>第 4～5 行：<code>%rsp</code> 指的那一格是 <code>1</code>，就是 <code>argc</code>（gdb 沒給參數）——① 的圖最底下那一格。</li>
+<li>映射表裡<strong>只有</strong> <code>stackdump</code> 的 4 段、vDSO、<code>ld.so</code>、堆疊：<strong>還沒有 <code>libc.so.6</code></strong>。kernel 只載入程式和 <code>ld.so</code>；<code>libc</code> 是 <code>ld.so</code> 接手後才自己 <code>mmap</code> 進來的。</li>
+<li><code>stackdump</code> 的 4 段對上 ③ 的 4 個 <code>LOAD</code>，權限一樣是 <code>r--</code>、<code>r-x</code>、<code>r--</code>、<code>rw-</code>。</li>
+<li>gdb 預設<strong>關掉 ASLR</strong>，所以位址是好看的 <code>0x5555…</code>、<code>0x7ffff7…</code>；直接執行時每次都不一樣：</li>
+</ul>
+<pre><code class="language-sh"><span class="k">for</span><span class="w"> </span>i<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">2</span><span class="p">;</span><span class="w"> </span><span class="k">do</span><span class="w"> </span>env<span class="w"> </span>-i<span class="w"> </span>./stackdump<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1<span class="p">;</span><span class="w"> </span><span class="k">done</span><span class="w">   </span><span class="c1"># 連跑兩次，只看 argc 的位址</span>
+</code></pre>
+<pre><code class="language-text">0x7fff40241580: argc = 1
+0x7ffe8ebf5b80: argc = 1
+</code></pre>
+<ul>
+<li>兩次 <code>argc</code> 的位址不同：原文第 3 段的「堆疊頂端往下隨機移一段」。</li>
+</ul>
+<p>靜態版用同樣的方法看，第一個指令就是程式自己的 <code>_start</code>，位址等於 ② 的 <code>AT_ENTRY</code>：</p>
+<pre><code class="language-sh">gdb<span class="w"> </span>-q<span class="w"> </span>-batch<span class="w"> </span>-ex<span class="w"> </span>starti<span class="w"> </span>-ex<span class="w"> </span><span class="s1">&#39;p/x $pc&#39;</span><span class="w"> </span>./stackdump-static<span class="w">   </span><span class="c1"># 靜態版的第一個指令</span>
+</code></pre>
+<pre><code class="language-text">0x0000000000401790 in _start ()
+$1 = 0x401790
+</code></pre>
+<h2 id="五2015-年到現在改了什麼">五、2015 年到現在改了什麼</h2>
+<p>2026-11-16 對照主線（torvalds/linux master，<code>Makefile</code> 寫 7.4-rc3）的 <code>fs/exec.c</code>、<code>fs/binfmt_elf.c</code>、<code>include/linux/binfmts.h</code>：</p>
+<table>
+<thead>
+<tr>
+<th>原文（3.18）</th>
+<th>現在的主線</th>
+<th>影響</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>flush_old_exec()</code> 清掉舊程式</td>
+<td>改名 <strong><code>begin_new_exec()</code></strong>，而且吸收了原本在 <code>setup_new_exec()</code> 的大半：決定能不能 dump、設 <code>comm</code>、<code>flush_signal_handlers()</code>、關掉 close-on-exec 的 fd（<code>close_cloexec_files()</code>）</td>
+<td>讀原始碼時找新名字；<code>setup_new_exec()</code> 還在，但只剩記憶體配置（<code>arch_pick_mmap_layout()</code>）這類事</td>
+</tr>
+<tr>
+<td><code>install_exec_creds()</code> 另外裝身分</td>
+<td>這個函式已經沒有了；<code>commit_creds()</code> 和兩個 LSM hook 都在 <code>begin_new_exec()</code> 裡</td>
+<td>身分在「不能回頭」的那一刻一起換</td>
+</tr>
+<tr>
+<td><code>buf</code> 前 128 byte</td>
+<td>256 byte（第 1 週<a href="LWN%E5%B0%8E%E8%AE%80-01-How-programs-get-run-kernel%E6%80%8E%E9%BA%BC%E6%B1%BA%E5%AE%9A%E4%B8%80%E5%80%8B%E6%AA%94%E6%A1%88%E6%80%8E%E9%BA%BC%E5%9F%B7%E8%A1%8C.html#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">第五節</a>）</td>
+<td>—</td>
+</tr>
+<tr>
+<td>程式標頭在 <code>load_elf_binary()</code> 裡讀</td>
+<td>拆出 <code>load_elf_phdrs()</code>；每一段的映射與 BSS 補 0 拆成 <code>elf_load()</code></td>
+<td>函式變短</td>
+</tr>
+<tr>
+<td>只看 <code>PT_INTERP</code>、<code>PT_GNU_STACK</code></td>
+<td>另外看 <strong><code>PT_GNU_PROPERTY</code></strong>（例如 x86 的 CET／IBT、arm64 的 BTI 這類硬體保護要不要開）和架構專用的 <code>PT_LOPROC</code>～<code>PT_HIPROC</code></td>
+<td>第四節 ③ 的 <code>GNU_PROPERTY</code> 那一列</td>
+</tr>
+<tr>
+<td>auxv 到 <code>AT_SYSINFO_EHDR</code> 為止</td>
+<td>多了 <code>AT_HWCAP2</code>／<code>AT_HWCAP3</code>／<code>AT_HWCAP4</code>、<code>AT_BASE_PLATFORM</code>、<code>AT_EXECFD</code>、<code>AT_RSEQ_FEATURE_SIZE</code>／<code>AT_RSEQ_ALIGN</code>；x86 另外有 <code>AT_MINSIGSTKSZ</code></td>
+<td>第四節 ① 看得到其中 4 個</td>
+</tr>
+<tr>
+<td>直接呼叫 <code>start_thread()</code>、<code>arch_setup_additional_pages()</code></td>
+<td>經過 <code>START_THREAD()</code>、<code>ARCH_SETUP_ADDITIONAL_PAGES()</code> 巨集</td>
+<td>行為一樣</td>
+</tr>
+<tr>
+<td><code>MMAP_PAGE_ZERO</code>（位址 0 放空頁）</td>
+<td>還在</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>compat_binfmt_elf.c</code> <code>#include &quot;binfmt_elf.c&quot;</code></td>
+<td>還是這樣</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p><strong>教訓</strong>（跟第 1 週一樣）：觀念沒變，名字和切法變了。這次最大的變化是「哪個函式做哪件事」重新分了一次：以「從這裡開始失敗也不能回到舊程式」為界，前面的都收進 <code>begin_new_exec()</code>。</p>
+<h2 id="六術語表">六、術語表</h2>
+<table>
+<thead>
+<tr>
+<th>英文</th>
+<th>中文說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>program header / segment</td>
+<td>程式標頭／段：給載入器看的「把檔案哪一段放到記憶體哪裡」</td>
+</tr>
+<tr>
+<td><code>PT_LOAD</code></td>
+<td>要映射進記憶體的段</td>
+</tr>
+<tr>
+<td><code>PT_INTERP</code></td>
+<td>指定動態載入器（<code>ld.so</code>）的路徑</td>
+</tr>
+<tr>
+<td><code>PT_GNU_STACK</code></td>
+<td>堆疊能不能執行</td>
+</tr>
+<tr>
+<td>BSS</td>
+<td>初值為 0 的資料；檔案只記大小</td>
+</tr>
+<tr>
+<td>auxiliary vector（auxv，輔助向量）</td>
+<td>kernel 放在新程式堆疊上的 <code>(id, 值)</code> 表，告訴使用者空間程式標頭位置、頁大小、進入點、vDSO 位址等</td>
+</tr>
+<tr>
+<td>entry point（進入點）</td>
+<td>第一個要執行的指令位址（ELF 標頭的 <code>e_entry</code>）</td>
+</tr>
+<tr>
+<td>run-time linker / dynamic loader</td>
+<td>執行時連結器／動態載入器：<code>ld-linux-x86-64.so.2</code></td>
+</tr>
+<tr>
+<td>vDSO</td>
+<td>kernel 映射進每個行程的小型共享函式庫</td>
+</tr>
+<tr>
+<td>personality</td>
+<td>行程的「相容模式」旗標，例如讓舊程式讀位址 0 不會當掉</td>
+</tr>
+<tr>
+<td><code>comm</code></td>
+<td>kernel 記的行程名字（<code>ps</code>、<code>/proc/&lt;pid&gt;/comm</code> 看到的）</td>
+</tr>
+<tr>
+<td>point of no return</td>
+<td><code>exec</code> 過程中「之後失敗也無法回到舊程式」的那一刻</td>
+</tr>
+</tbody>
+</table>
+<h2 id="七社群觀察">七、社群觀察</h2>
+<ul>
+<li><strong>同一位作者的系列文</strong>：第 1 週介紹過作者 David Drysdale 為了 <code>execveat()</code> 讀懂了這一段。兩篇連著寫，這篇比第一篇深，原始碼連結密到幾乎每一步都有行號——好的 LWN 教學文就是「帶著讀原始碼」。</li>
+<li><strong>讀者留言</strong>：
+<ul>
+<li>有人修正文章：<code>AT_SYSINFO_EHDR</code> 指的是 vDSO 裡的 <strong>ELF 標頭</strong>，不是「vDSO 那一頁的開頭」（以前另一個 <code>AT_SYSINFO</code> 才是指頁的開頭）。作者就在留言區接受指正——社群的技術討論就是這樣，錯了被糾正很正常。</li>
+<li>有人問「位址 0 放空頁」是不是要明確開啟才會發生；作者回覆：只有透過 <code>personality()</code> 設了特定的舊 Unix 相容模式才會開，setuid／setgid 程式會清掉它。</li>
+<li>有人貼了一個只有 45 byte、回傳 42 的 ELF 程式（手工擠出來的最小執行檔），當作「kernel 最少需要什麼」的有趣延伸。</li>
+</ul>
+</li>
+<li><strong>主線一直在整理這一段</strong>：2015 年到現在，函式被改名、拆開、重新劃分責任（第五節）。到 K1 學 <code>git log -- fs/exec.c</code> 之後，可以自己看是哪些 patch 做的、commit message 怎麼說理由。</li>
+</ul>
+<h2 id="八讀完要能回答的問題">八、讀完要能回答的問題</h2>
+<blockquote>
+<p>在對話裡回答，Claude 批改；不排間隔複習。</p>
+</blockquote>
+<ol>
+<li>kernel 載入 ELF 執行檔時只看程式標頭裡的哪三種？各自告訴 kernel 什麼？為什麼 BSS 在檔案裡只需要記大小？<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 2 段〈The ELF format〉</a>、<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節 ③</a>】<br />
+核心關鍵：</p>
+<ol>
+<li><code>PT_LOAD</code>：要映射進記憶體的段（檔案的哪一段、放到哪個位址、多大、權限）。</li>
+<li><code>PT_INTERP</code>：需要哪一支動態載入器（例如 <code>/lib64/ld-linux-x86-64.so.2</code>）。</li>
+<li><code>PT_GNU_STACK</code>：堆疊能不能執行。</li>
+<li>BSS 的內容全是 0，存一堆 0 沒有資訊，只要知道多大，載入時給全 0 的頁就好（<code>MemSiz</code> 比 <code>FileSiz</code> 多出的部分）。</li>
+</ol>
+<p>詳細說明：第四節 ③ 最後一個 <code>LOAD</code> 的 <code>MemSiz</code> <code>0x268</code> 比 <code>FileSiz</code> <code>0x260</code> 多 8 byte，就是 <code>.bss</code>。現在的 kernel 另外也看 <code>PT_GNU_PROPERTY</code>（第五節），但原文講的是這三種。</p>
+</details>
+</li>
+<li>用第四節 ① 的輸出說明：新程式開始時 <code>%rsp</code> 指著什麼？從那裡往高位址依序是哪幾塊？字串和隨機空隙的位置每次不同，程式為什麼還找得到 <code>envp</code> 和 auxv？<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 4 段〈Populating the stack〉</a>、<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節 ①、圖一</a>】<br />
+核心關鍵：</p>
+<ol>
+<li><code>%rsp</code> 指著 <code>argc</code>。</li>
+<li>往上依序是 <code>argv</code> 指標陣列（<code>NULL</code> 結尾）、<code>envp</code> 指標陣列（<code>NULL</code> 結尾）、auxv（到 <code>AT_NULL</code>），再上面才是字串、隨機 byte 這些被指的資料。</li>
+<li>表是從 <code>argc</code> 開始<strong>連續</strong>排的：照 <code>argc</code> 和 <code>NULL</code> 結尾一路往上走就到 <code>envp</code>、auxv；表裡存的是指標，所以字串放在哪、空隙多大都不必知道。</li>
+</ol>
+<p>詳細說明：<code>stackdump.c</code> 就是這樣走的：<code>argv - 1</code> 是 <code>argc</code>，<code>envp</code> 的 <code>NULL</code> 後面一格就是 auxv 的第一對。第四節 ④ 的 gdb <code>x/gd $rsp</code> 印出 <code>1</code>，證明一開始 <code>%rsp</code> 指的就是 <code>argc</code>。</p>
+</details>
+</li>
+<li>動態連結的程式，<code>execve</code> 回到使用者空間時執行的第一個指令在哪裡？為什麼那時候記憶體裡還沒有 <code>libc.so.6</code>？<code>ld.so</code> 做完事後，怎麼知道要跳到程式自己的進入點？<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 5 段〈Dynamically linked programs〉</a>、<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節 ④</a>】<br />
+核心關鍵：</p>
+<ol>
+<li>在 <code>ld.so</code>（<code>ld-linux-x86-64.so.2</code>）的進入點 <code>_start</code>：有 <code>PT_INTERP</code> 時，kernel 把起跑位址設成直譯器的進入點，不是程式的。</li>
+<li>kernel 只映射程式本身和 <code>ld.so</code>；載入 <code>libc.so.6</code> 這些共享函式庫是 <code>ld.so</code> 接手後在使用者空間做的事。</li>
+<li>kernel 把程式的進入點放在 auxv 的 <code>AT_ENTRY</code>，<code>ld.so</code> 從那裡讀到。</li>
+</ol>
+<p>詳細說明：第四節 ④ 的 <code>starti</code> 停在 <code>ld-linux-x86-64.so.2</code> 的 <code>_start</code>，映射表裡只有 <code>stackdump</code>、vDSO、<code>ld.so</code>、堆疊。靜態連結的程式沒有 <code>PT_INTERP</code>，第一個指令就是自己的 <code>_start</code>（<code>0x401790</code>，等於 <code>AT_ENTRY</code>），<code>AT_BASE</code> 是 0。</p>
+</details>
+</li>
+</ol>
+
+</main>
+</div>
+</body>
+</html>
