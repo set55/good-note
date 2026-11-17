@@ -41,6 +41,7 @@
 | [`examples/fnptr/`](./examples/fnptr/) | [`fnptr.c`](./examples/fnptr/fnptr.c)、[`badcmp.c`](./examples/fnptr/badcmp.c)、[`indirect.c`](./examples/fnptr/indirect.c) | [第七節](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#七函式指標與操作表) | 函式指標的宣告與呼叫、`qsort` 的比較函式、相減會溢位、`call *`／`jmp *` |
 | [`examples/devops/`](./examples/devops/) | [`devread.c`](./examples/devops/devread.c) | [第七節](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#操作表裝滿函式指標的-struct)〈操作表〉 | 模仿 `/dev/zero`、`/dev/null` 的操作表 |
 | [`examples/endian-mask/`](./examples/endian-mask/) | [`value_bytes.c`](./examples/endian-mask/value_bytes.c)、[`lowbyte.c`](./examples/endian-mask/lowbyte.c) | [第十節第 1 章](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#1-描述硬體暫存器是什麼遮罩看的是值不是位址所以不受端序影響)〈課後討論〉 | 遮罩對值運算、不受端序影響；透過指標讀最低位址的 byte 才受端序影響；`movl`＋`movzbl %al` vs `movzbl (位址)` |
+| [`examples/constops/`](./examples/constops/) | [`poke.c`](./examples/constops/poke.c) | [第十節第 4 章](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#4-操作表的-const-加在哪放在哪加在變數上載入後才變唯讀)〈課後討論〉 | 硬改 `const` 操作表的函式指標：PIE 下表在 `.data.rel.ro`、RELRO 後唯讀 → segfault；拿掉 `const` 就被改掉；`-fno-pie -no-pie` 時在 `.rodata` |
 
 ---
 

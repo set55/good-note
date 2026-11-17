@@ -1070,7 +1070,9 @@ int main(int argc, char *argv[])
 ```
 
 - `count_read` 裡的 `static unsigned char next;`：函式裡的 `static`，值留到下一次呼叫（[第 6 課第五節〈函式裡的 `static`：不放堆疊，值留到下一次〉](./多檔案的C程式-標頭檔、static與extern、連結錯誤與make.md#函式裡的-static不放堆疊值留到下一次)），所以第二次讀接著第一次的數。
-- `devices[]` 是 `static const`：操作表在執行時不需要改，宣告成 `const` 讓它放進唯讀的 `.rodata`。
+- `devices[]` 是 `static const`：`const` 加在**這張表（變數）**上，上面的 `struct dev_ops { … }` 是型別定義，不加。操作表在執行時不需要改，宣告成 `const` 後，執行時它在唯讀的記憶體裡——表裡存的是函式位址，PIE 要等載入時才填得進去，所以 gcc 把它放在 `.data.rel.ro`（不是 `.rodata`），由 `ld.so` 填完後改成唯讀。
+
+> 課後討論：[第十節第 4 章〈操作表的 `const` 加在哪、放在哪〉](#4-操作表的-const-加在哪放在哪加在變數上載入後才變唯讀)
 
 **① 三個裝置：同一段 `main`，行為各不相同**
 
@@ -1135,6 +1137,8 @@ struct file_operations {
 - `char __user *` 的 `__user` 是給靜態檢查工具 sparse 看的標記：「這是使用者空間的位址，不能直接讀」，編譯時是空的。
 - 驅動程式裡填表也是用 `.read = xxx_read,` 這種指定欄位名的寫法，沒填的欄位是 `NULL`，kernel 呼叫前會先檢查。
 - **操作表為什麼要 `const`**：函式指標是攻擊者最想改的東西——如果能把某張表的 `read` 改成指向自己的程式碼，下一次 `read()` 就會執行它。表放在唯讀記憶體裡，就算有記憶體越界寫入的 bug 也改不了。kernel 的操作表幾乎都宣告成 `static const struct file_operations …`。
+
+> 課後討論：[第十節第 4 章〈操作表的 `const` 加在哪、放在哪〉](#4-操作表的-const-加在哪放在哪加在變數上載入後才變唯讀)（含 kernel 標頭檔裡的實例）
 
 ### 組合語言：間接呼叫 `call *`
 
@@ -1265,6 +1269,7 @@ dev_read:
 - [第 1 章](#1-描述硬體暫存器是什麼遮罩看的是值不是位址所以不受端序影響)：「描述硬體暫存器」是什麼：遮罩看的是值、不是位址，所以不受端序影響
 - [第 2 章](#2-set_group-的組合語言逐條看讀改寫的-6-步與每一步的值)：`set_group` 的組合語言逐條看：讀—改—寫的 6 步與每一步的值
 - [第 3 章](#3-volatile-不做什麼不能合併不保證原子性不保證多核心之間的順序)：`volatile` 不做什麼：不能合併、不保證原子性、不保證多核心之間的順序
+- [第 4 章](#4-操作表的-const-加在哪放在哪加在變數上載入後才變唯讀)：操作表的 `const` 加在哪、放在哪：加在變數上，載入後才變唯讀
 
 ### 1. 「描述硬體暫存器」是什麼：遮罩看的是值、不是位址，所以不受端序影響
 
@@ -1922,6 +1927,158 @@ objdump -d --no-show-raw-insn sb_fence   # 下面只節錄 t1 裡寫 x、屏障�
 | 別的核心照順序看到我的寫入 | 沒有（3-3 的 `sb.c`） | 記憶體屏障、鎖（鎖裡面就有屏障） |
 
 這就是正文接著引的 kernel 文件 `volatile-considered-harmful` 的論點：共用的資料用鎖和屏障保護。`volatile` 真正適合的是正文說的硬體暫存器——要的只是「每一次讀寫都真的發出去、不能省、不能併」。
+
+
+### 4. 操作表的 `const` 加在哪、放在哪：加在變數上，載入後才變唯讀
+
+> 2026-11-17 課後提問：「你雖然強調操作表要 const，但我看你給出的例子沒有」
+> 正文出處：[第七節〈操作表：裝滿函式指標的 `struct`〉](#操作表裝滿函式指標的-struct)——`devread.c` 的 `struct dev_ops { … }`、kernel 的 `struct file_operations { … }` 節錄，以及最後一條〈操作表為什麼要 `const`〉。
+
+**一句話：`const` 加在「那張表」這個變數上，不加在 `struct` 的型別定義上；表裡是函式位址，PIE 要載入時才填得進去，所以 gcc 把它放在 `.data.rel.ro`，`ld.so` 填完後由 RELRO 改成唯讀——之後硬寫就是 segfault。**
+
+#### 4-1. 型別定義不加 `const`，變數才加
+
+先看平常的寫法：`int` 是型別，要一個不能改的整數時寫 `const int max = 5;`——`const` 加在變數 `max` 上，沒有人去改 `int` 的定義。`struct` 一樣：
+
+- `struct dev_ops { … };` 是**型別定義**，只描述「一張表長什麼形狀」，這時一張表都還不存在，沒有東西可以「不能改」。
+- `static const struct dev_ops devices[] = { … };` 才是**變數**——真正佔記憶體、裝著函式位址的那張表，`const` 加在這裡。
+- 拿到表的人用 `const struct dev_ops *`（`devread.c` 的 `find_dev` 回傳值、`main` 的 `dev`），透過這個指標也改不了表。
+
+正文節錄的 `struct file_operations { … }`、[〈組合語言：間接呼叫 `call *`〉](#組合語言間接呼叫-call-)的 `indirect.c` 裡的 `struct ops { … }` 都是型別定義，所以沒有 `const`（`indirect.c` 根本沒有宣告任何一張表，只有 `struct dev` 裡的 `const struct ops *ops` 指標）。
+
+kernel 的實例：本機 `/usr/src/linux-headers-7.0.0-43-generic/include/linux/fs.h` 第 3513 行，`DEFINE_SIMPLE_ATTRIBUTE_XSIGNED` 巨集展開後的那張表（`\` 是巨集的續行，`##` 把名字接起來）：
+
+```c
+static const struct file_operations __fops = {				\
+	.owner	 = THIS_MODULE,						\
+	.open	 = __fops ## _open,					\
+	.release = simple_attr_release,					\
+	.read	 = simple_attr_read,					\
+	.write	 = (__is_signed) ? simple_attr_write_signed : simple_attr_write,	\
+	.llseek	 = generic_file_llseek,					\
+}
+```
+
+- 型別 `struct file_operations` 照舊沒有 `const`，變數 `__fops` 是 `static const`。同樣的寫法在 `debugfs.h` 第 54 行、`seq_file.h` 第 198 行也有。
+
+> 也可以把 `const` 寫進型別裡的每個欄位（`size_t (*const read)(…);`），讓這個型別的每一張表都改不了；但那樣連「先建好、再填」的表都不能用，kernel 不這樣寫，照慣例把 `const` 放在變數上。
+
+#### 4-2. 宣告成 `const`，表在哪個區段？不是 `.rodata`
+
+把 `devread.c` 編成 `.o`，再做一份拿掉 `const` 的 `devread_rw.c` 對照：
+
+```text
+$ sed 's/^static const struct dev_ops devices/static struct dev_ops devices/' devread.c > devread_rw.c   # 拿掉 const 的對照組
+$ gcc -c devread.c && objdump -t devread.o | grep devices
+0000000000000000 l     O .data.rel.ro.local	0000000000000030 devices
+```
+
+```text
+$ gcc -c devread_rw.c && objdump -t devread_rw.o | grep devices
+0000000000000000 l     O .data.rel.local	0000000000000030 devices
+```
+
+- 有 `const` 在 `.data.rel.ro.local`，沒有在 `.data.rel.local`——兩個都不是 `.rodata`。大小 `0x30` = 48 byte：3 列 × 16 byte（`name` 指標 8＋`read` 指標 8）。
+- 名字裡的 `rel` 是「有重定位（relocation）要做」，`ro` 是「做完之後唯讀」。
+
+**為什麼不能放 `.rodata`？** 表裡存的是函式位址（和字串 `"zero"` 的位址）。本機 gcc 預設產生 PIE（[ELF 那篇第三節〈為什麼一般的執行檔跟函式庫同一類（DYN）？〉](./ELF是什麼-可執行與可連結格式的兩種視角.md#三一種格式四種檔案)），每次載入的基底位址都不一樣，所以這幾格的值要等 `ld.so` 載入時才算得出來、寫進去。`.rodata` 從頭到尾不會被寫，放不了「載入時要寫一次」的東西；`.data.rel.ro` 就是給這種東西用的：`ld.so` 填完位址後，把那一段改成唯讀，這叫 **RELRO**（Relocation Read-Only，重定位後唯讀）——跟 [第 7 課第九節第 6 章](./靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so.md#6-兩支程式都用-libcountso記憶體裡是同一份嗎)看到的 GOT 那頁是同一個機制。
+
+#### 4-3. 實驗：硬改 `const` 操作表裡的函式指標
+
+`poke.c`（檔案：[`poke.c`](../small-project/s1-10-struct-fnptr/examples/constops/poke.c)）模擬一個有越界寫入 bug 的程式去改操作表的 `read`，完整原始碼：
+
+```c
+/* poke.c：硬改 const 操作表裡的函式指標，看會不會被擋 */
+#include <stdio.h>
+
+static int real_read(void) { return 1; }
+static int evil_read(void) { return 666; }
+
+struct ops {
+	int (*read)(void);
+};
+
+static const struct ops table = { .read = real_read };
+
+int main(void)
+{
+	struct ops *p = (struct ops *)&table;	/* 硬拿掉 const */
+
+	printf("table at %p\n", (void *)&table);
+	p->read = evil_read;			/* 模擬越界寫入改函式指標 */
+	printf("read() = %d\n", table.read());
+	return 0;
+}
+```
+
+**① 有 `const`：寫入被擋，segfault**
+
+```text
+$ gcc -O0 poke.c -o poke && ./poke; echo "exit=$?"
+exit=139
+```
+
+- `exit=139` 是 128＋11，被 11 號訊號 SIGSEGV 殺掉：`p->read = evil_read;` 寫到唯讀的頁。
+- 第一個 `printf` 的 `table at …` 也沒印出來：這裡的輸出接到管線，stdout 是整塊緩衝，程式還沒把緩衝區送出去就被殺了。
+
+**② 它確實在 `.data.rel.ro`，而且被 `GNU_RELRO` 蓋到**
+
+```text
+$ objdump -t poke | grep ' table$'
+0000000000003dc0 l     O .data.rel.ro	0000000000000008              table
+```
+
+```text
+$ readelf -SW poke | grep -E '\.data\.rel\.ro|\.rodata '
+  [18] .rodata           PROGBITS        0000000000002000 002000 00001e 00   A  0   0  4
+  [23] .data.rel.ro      PROGBITS        0000000000003dc0 002dc0 000008 00  WA  0   0  8
+```
+
+```text
+$ readelf -lW poke | grep RELRO
+  GNU_RELRO      0x002db0 0x0000000000003db0 0x0000000000003db0 0x000250 0x000250 R   0x1
+```
+
+- 第 2 行 `.data.rel.ro` 的旗標是 `WA`（可寫、要載入）：在檔案裡它是可寫的，因為 `ld.so` 要寫它；`.rodata` 只有 `A`。
+- `table` 在 `0x3dc0`，落在 `GNU_RELRO` 的範圍 `0x3db0`～`0x4000`（`0x3db0 + 0x250`）裡：`ld.so` 填完位址就把這一段改成唯讀（`R`），所以 ① 寫進去會 segfault。
+
+**③ 拿掉 `const`：函式指標被改掉，跑的是 `evil_read`**
+
+```text
+$ sed 's/static const struct ops table/static struct ops table/' poke.c > poke_rw.c   # 拿掉 const
+$ gcc -O0 poke_rw.c -o poke_rw && ./poke_rw; echo "exit=$?"
+table at 0x5bfb8701e010
+read() = 666
+exit=0
+```
+
+```text
+$ objdump -t poke_rw | grep ' table$'
+0000000000004010 l     O .data	0000000000000008              table
+```
+
+- 表放在一般的 `.data`，寫得進去；下一次透過表呼叫 `read`，跑的就是攻擊者指定的函式——正文〈操作表為什麼要 `const`〉說「函式指標是攻擊者最想改的東西」就是這個情況。
+
+**④ 對照：不是 PIE 時，同一張表就在 `.rodata`**
+
+```text
+$ gcc -O0 -fno-pie -no-pie poke.c -o poke_np && ./poke_np; echo "exit=$?"   # 編譯與連結都不要 PIE
+exit=139
+```
+
+```text
+$ objdump -t poke_np | grep ' table$'
+0000000000402008 l     O .rodata	0000000000000008              table
+```
+
+- 位址固定（`0x402008`），`real_read` 的位址連結時就算得出來，表不必在載入時寫，所以直接放進 `.rodata`。這證明 4-2 的原因：放 `.data.rel.ro` 是因為 PIE 的位址要載入時才知道，不是 `const` 本身的關係。
+- 只加 `-no-pie`、不加 `-fno-pie` 時，編譯階段仍照 PIE 的方式產生 `.o`，`table` 還是在 `.data.rel.ro`（實測如此）。
+
+| 編法 | `table` 在哪 | 硬寫的結果 |
+|---|---|---|
+| 預設（PIE）、有 `const` | `.data.rel.ro`（載入後 RELRO 唯讀） | segfault（`exit=139`） |
+| 預設（PIE）、沒有 `const` | `.data` | 改成功，`read() = 666` |
+| `-fno-pie -no-pie`、有 `const` | `.rodata` | segfault（`exit=139`） |
 
 ---
 
