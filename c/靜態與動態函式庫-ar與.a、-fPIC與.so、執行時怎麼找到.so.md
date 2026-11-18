@@ -3632,7 +3632,7 @@ $ objdump -d --no-show-raw-insn fp | grep -E "3fe0"
    > **3-2**【[第四節](../html/c/靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so.html#為什麼不能直接用固定距離counter-最後不一定是這一份)〈為什麼不能直接用固定距離：`counter` 最後不一定是這一份〉】核心關鍵：
    >
    > 1. `misses` 是 `static`（`LOCAL`），別的檔案不可能用到它、也不可能用同名定義插入。
-   > 2. 所以 `.so` 裡對它的存取一定是自己那一份，不需要 GOT（換句話說：它跟程式碼在同一個 `.so`、距離固定，`%rip` 加固定距離就讀得到；講出「不會被取代 → 不用 GOT」或「距離固定」任一種說法都算答到）。
+   > 2. 所以 `.so` 裡對它的存取一定是自己那一份（它跟程式碼在同一個 `.so`、距離固定，`%rip` 加固定距離就讀得到）。講出「不會被別的定義取代」「只有自己用得到」「距離固定」任一種說法都算答到；「所以不需要 GOT」是重述題目的「沒問題」，不必另外寫（2026-11-17 改判後補明，同 11-04）。
    >
    > 詳細說明：筆記的 `count_static.c`（`static int counter`）不加 `-fPIC` 也做得成 `.so`，是同一個道理。
    >
@@ -4079,7 +4079,7 @@ $ objdump -d --no-show-raw-insn fp | grep -E "3fe0"
     > **11-4**【[第九節第 3 章](../html/c/靜態與動態函式庫-ar與.a、-fPIC與.so、執行時怎麼找到.so.html#3-主程式只寫-extern-int-counter變數放進執行檔複製重定位)〈主程式只寫 `extern int counter;`：變數放進執行檔（複製重定位）〉】核心關鍵：
     >
     > 1. 執行時 `ld.so` 印警告 `Symbol 'level' has different size in shared object, consider re-linking`，程式照樣跑。
-    > 2. 原因：執行檔 `.bss` 留給 `level` 的大小（4 byte）是**連結時**照當時的 `.so` 決定的；現在 `.so` 裡的 `level` 是 8 byte，大小對不上，要重新連結。
+    > 2. 原因：執行檔 `.bss` 有一份 `level` 的複本（`COPY`），大小（4 byte）是**連結時**照當時的 `.so` 決定的；現在 `.so` 裡的 `level` 是 8 byte，大小對不上，要重新連結。講出「執行檔那份和 `.so` 那份大小不同」就算答到，「連結時決定」是題目「不重新連結」的前提，不必另外寫（2026-11-17 改判後補明）。
     >
     > 詳細說明：本機實測（`cfg.c` 改成 `long level = 3;` 重做 `libcfg.so`，`setlevel` 不動）：先印那行警告，接著照樣印 `一開始 level = 3`、`get_level() = 7`。印對是運氣：`COPY` 只複製兩邊較小的 4 byte（2026-11-02 實測：`.so` 初值 `0x500000003` 時執行檔那格是 `03 00 00 00 00 00 00 00`、`get_level()` 回傳 `0x3`）；`get_level()` 經過 GOT 到執行檔那格讀 8 byte，多讀的 4 byte 是執行檔 `.bss` 裡 `level` 後面的空間，剛好是 0；初值超過 4 byte、或後面放了別的變數，就會讀錯、寫到別人。這是函式庫通常**不直接給外面用全域變數、而是提供函式**（`get_level()`）的原因之一：函式走 PLT，執行檔不必知道它的大小。 （2026-11-05 複習時補的實測）初值改成超過 4 byte 的 `long level = 10000000000;` 再做一次：警告照印，接著是 `一開始 level = 1410065408`、`get_level() = 7`——`1410065408` 正是 `10000000000` 的低 32 位元，`main` 讀到的是 `COPY` 只複製進來的那 4 byte；`get_level()` 這時是 `mov (%rax),%rax` 讀 8 byte，回傳時轉成 `int`（這是正常的型別轉換，不是錯誤來源）。
 12. （2026-10-26 提問延伸）`libtemp.so` 的宣告放在 `include/temp.h`（裡面還定義了巨集 `FREEZING_C`），做好的 `libtemp.so` 放在 `lib/`。(1) `gcc -Wall main.c -Llib -ltemp -o app` 會失敗在哪個階段（前處理、編譯、連結、執行）？錯誤大概長怎樣、要補什麼？(2) `gcc -Wall -Iinclude main.c -Llib -o app` 呢？(3) 同事說「`FREEZING_C` 的值存在 `libtemp.so` 裡，執行時才讀進來」，對嗎？為什麼？(4) 編好的 `app`（連結時加了 `-Wl,-rpath,'$ORIGIN/lib'`）要拿給別人執行，`include/temp.h` 要一起給嗎？`lib/libtemp.so` 呢？

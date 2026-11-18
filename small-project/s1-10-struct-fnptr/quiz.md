@@ -21,10 +21,10 @@
 
 > 題目來自 [struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html](../../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html)。
 > 每題拆成小題（`N-M`），每個小題各有一個作答框；整題共用的程式碼附在大題開頭，只給某幾個小題用的情境放在第一個用到它的小題下面。批改寫在該小題的作答框正下方。
+>
+> 2026-11-18 照新題型重出：大多數小題只問**結果**（值、那一行、反例），寫幾個值或一兩行就好，不用附理由；寫著「哪一個機制？寫一句」的小題才寫理由，而且只要一句。
 
 ### 1. 尾巴的 padding 與 `packed`
-
-下面兩個 `struct` 欄位一樣，差在第二個加了 `packed`。`sizeof(struct tail)` 是 8、`sizeof(struct tight)` 是 5。
 
 ```c
 struct tail {
@@ -38,19 +38,31 @@ struct tight {
 } __attribute__((packed));
 ```
 
-#### 1-1. `struct tail` 尾巴那 3 byte 為什麼要補？如果大小是 5，`struct tail t[2];` 的 `t[1].i` 會有什麼問題？
+#### 1-1. 預測：`struct tail t[2];` 的 `(char *)&t[1].i - (char *)&t[0]` 是多少？假設 `struct tail` 尾巴不補、大小是 5，`t[1].i` 的偏移會是多少？它是不是 4 的倍數？
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 1-2. `struct tight p[2];` 之後寫 `int *ip = &p[1].i;`，gcc 為什麼警告？為什麼在 x86 上照樣跑得出正確結果，換一個架構卻可能當掉？
+#### 1-2. `int *ip = &p[1].i;` 在 x86 上跑得對、換到某些架構會當掉——決定這個差別的是哪一個機制？寫一句。
+
+> 題目：`struct tight p[2];` 之後寫 `int *ip = &p[1].i;`，gcc 會警告。同一支程式在 x86 上跑得出正確結果，換到某些架構卻會當掉——決定這個差別的是哪一個機制？寫一句。
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 1-3. 情境題：同事想把 kernel 裡一個很常用的 `struct { char a; long b; char c; }`（24 byte）加上 `packed` 省空間。你會建議怎麼做？為什麼不用 `packed`？什麼情況才該用 `packed`？
+#### 1-3. 只能調整欄位順序，`sizeof` 最小能到多少？寫出一個順序。原本的順序加上 `packed`，`sizeof` 是多少？
+
+> 題目：下面這個 `struct` 是 24 byte。只能調整欄位順序（不准用 `packed`），`sizeof` 最小能到多少？寫出一個順序。原本的順序加上 `__attribute__((packed))`，`sizeof` 是多少？
+
+```c
+struct s {
+	char a;
+	long b;
+	char c;
+};
+```
 
 **第 1 次（YYYY-MM-DD）**
 ```
@@ -94,19 +106,23 @@ nth_score:
 	ret
 ```
 
-#### 2-1. `nth_score` 的 `movl` 讀的是哪個位址（用 `r`、`i` 表示）？為什麼要先 `leaq` 算 `3i`、再在定址模式裡乘 4，而不直接乘 12？
+#### 2-1. `nth_score` 的 `movl` 讀的是哪個位址？用 `r`、`i` 寫成一個式子。
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 2-2. 定址模式裡的 `8` 代表什麼？為什麼是 8 而不是 5（`char` 1 byte＋`int` 4 byte）？
+#### 2-2. 預測：把 `char tag;` 改成 `long tag;`，`sizeof(struct rec)` 與 `score` 的偏移各變成多少？
+
+> 題目：預測：把 `struct rec` 的 `char tag;` 改成 `long tag;`，其他不變。`sizeof(struct rec)` 變成多少？`score` 的偏移變成多少？
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 2-3. `get_y_val` 為什麼要 `shrq $32`？kernel 為什麼幾乎都傳 `struct` 的指標而不是整個 `struct`？
+#### 2-3. 預測：`get_x_val` 的 `-O2` 組合語言是哪幾行？
+
+> 題目：預測：再寫一個 `int get_x_val(struct point p) { return p.x; }`，同樣用 `-O2` 編譯，它的組合語言是哪幾行？
 
 **第 1 次（YYYY-MM-DD）**
 ```
@@ -114,9 +130,9 @@ nth_score:
 
 ### 3. `const` 與 `volatile`
 
-#### 3-1. `-O0` 時，為什麼寫 `local` 沒事、寫 `limit` 卻 segfault？
+#### 3-1. 預測：`-O0` 編譯執行，會印出哪幾行？結束狀態是多少？
 
-> 題目：`castaway.c`（檔案：[`castaway.c`](./examples/const/castaway.c)，下面省略了字串常數那兩行）用轉型拿掉 `const` 再寫。`-O0` 編譯執行印出 `local = 6, *p = 6`、`about to write limit`，然後結束狀態 139；`-O2` 印出 `local = 5, *p = 6`、`about to write limit`、`limit = 100`，結束狀態 0。`-O0` 時，為什麼寫 `local` 沒事、寫 `limit` 卻 segfault？
+> 題目：`castaway.c`（檔案：[`castaway.c`](./examples/const/castaway.c)，下面省略了字串常數那兩行）用轉型拿掉 `const` 再寫。預測：`gcc -Wall -Wextra -O0 castaway.c -o castaway` 編譯執行，會印出哪幾行？結束狀態是多少？
 
 ```c
 #include <stdio.h>
@@ -140,28 +156,26 @@ int main(void)
 }
 ```
 
-編譯：`gcc -Wall -Wextra -O0 castaway.c -o castaway`（`-O2` 版把 `-O0` 換成 `-O2`）
+**第 1 次（YYYY-MM-DD）**
+```
+```
+
+#### 3-2. （承上）`-O2` 時同一個位址印出兩個值、寫 `limit` 也沒當掉——決定這個結果的是哪一個機制？寫一句。
+
+> 題目：（承上）改用 `-O2` 編譯，印出 `local = 5, *p = 6`、`about to write limit`、`limit = 100`，結束狀態 0。同一個位址印出兩個不同的值、寫 `limit` 也沒當掉——決定這個結果的是哪一個機制？寫一句。
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 3-2. （承上）`-O2` 時，為什麼同一個位址會印出 `local = 5`、`*p = 6` 兩個不同的值？為什麼 `*q = 200` 沒有 segfault？
+#### 3-3. 抓錯：指出讓 `wait_flag` 卡住的那一行；寫兩種 C 的改法（改宣告、kernel 的寫法）。
 
-**第 1 次（YYYY-MM-DD）**
-```
-```
-
-#### 3-3. `flag` 是 0 時，`wait_flag` 為什麼會永遠卡住，即使別的執行緒後來把 `flag` 設成 1？`volatile` 讓編譯器做了什麼不一樣的事？
-
-> 題目：`volatile.c`（檔案：[`volatile.c`](./examples/volatile/volatile.c)）的兩個函式在 `-O2` 編成下面的組合語言。`flag` 是 0 時，`wait_flag` 為什麼會永遠卡住，即使別的執行緒後來把 `flag` 設成 1？`volatile` 讓編譯器做了什麼不一樣的事？
+> 題目：`volatile.c`（檔案：[`volatile.c`](./examples/volatile/volatile.c)）的 `wait_flag` 在 `-O2` 編成下面的組合語言。`flag` 是 0 時，`wait_flag` 永遠卡住，即使別的執行緒後來把 `flag` 設成 1。指出組合語言裡讓它卡住的那一行；再寫兩種 C 的改法：一種改宣告、一種是 kernel 的寫法，只改迴圈裡那一次讀。
 
 ```c
 int flag;
-volatile int vflag;
 
-void wait_flag(void)  { while (!flag) ; }
-void wait_vflag(void) { while (!vflag) ; }
+void wait_flag(void) { while (!flag) ; }
 ```
 
 ```asm
@@ -173,19 +187,15 @@ wait_flag:
 	jmp	.L3                   # 跳回自己
 .L1:
 	ret
-wait_vflag:
-.L6:
-	movl	vflag(%rip), %eax     # 讀 vflag
-	testl	%eax, %eax
-	je	.L6                   # 是 0 就跳回 .L6
-	ret
 ```
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 3-4. kernel 為什麼不鼓勵把共用的變數宣告成 `volatile`？真的要確保某一次讀一定去讀記憶體時，kernel 用什麼？
+#### 3-4. 對或錯？「`volatile int` 計數器，兩條執行緒各 `count++` 100 萬次，結果一定是 200 萬。」錯的話寫出結果會怎樣、是哪一步出事。
+
+> 題目：對或錯？「把共用的計數器宣告成 `volatile int`，兩條執行緒各做 `count++` 100 萬次，結果一定是 200 萬。」錯的話，用一句話寫出結果會怎樣、是哪一步出事。
 
 **第 1 次（YYYY-MM-DD）**
 ```
@@ -193,9 +203,9 @@ wait_vflag:
 
 ### 4. `union` 與 `enum`
 
-#### 4-1. 為什麼 `b` 的順序跟 `u` 的十六進位看起來是反的？為什麼 `sizeof(union word)` 是 4 而不是 4＋4＋4？
+#### 4-1. 預測：`w.b[0]`～`w.b[3]` 依序是哪四個 byte？`sizeof(union word)` 是多少？
 
-> 題目：寫 `w.f = 9.0f;` 之後，用 `w.u` 讀是 `0x41100000`，用 `w.b[0]`～`w.b[3]` 讀是 `00 00 10 41`。為什麼 `b` 的順序跟 `u` 的十六進位看起來是反的？為什麼 `sizeof(union word)` 是 4 而不是 4＋4＋4？
+> 題目：寫 `w.f = 9.0f;` 之後，用 `w.u` 讀是 `0x41100000`。在 x86 上用 `w.b[0]`～`w.b[3]` 讀，依序是哪四個 byte？`sizeof(union word)` 是多少？
 
 ```c
 union word {
@@ -209,9 +219,13 @@ union word {
 ```
 ```
 
-#### 4-2. 下面的 `struct value` 為什麼需要 `kind` 這個欄位？拿掉它，`print_value` 會遇到什麼問題？
+#### 4-2. 抓錯：想印 `float 1.5`、實際印出 `int 1069547520`。指出錯的那一行，寫出改好的那一行。
+
+> 題目：下面的程式想印出 `float 1.5`，實際印出 `int 1069547520`。指出錯的那一行，寫出改好的那一行。
 
 ```c
+#include <stdio.h>
+
 enum kind { K_INT, K_FLOAT };
 
 struct value {
@@ -233,13 +247,50 @@ static void print_value(const struct value *v)
 		break;
 	}
 }
+
+int main(void)
+{
+	struct value v;
+
+	v.kind = K_INT;
+	v.f = 1.5f;
+	print_value(&v);
+	return 0;
+}
 ```
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 4-3. `enum color { RED, GREEN, BLUE };`，寫 `enum color c = 42;` 沒有任何警告。既然 C 不檢查範圍，`enum` 比 `#define` 好在哪裡？kernel 對 `enum` 做 `switch` 時為什麼不寫 `default`？
+#### 4-3. 預測：加了 `PURPLE`、`switch` 沒改，編譯有沒有警告、指出什麼？原本就有 `default` 的話呢？
+
+> 題目：下面的 `name` 原本只有 `RED`、`GREEN`、`BLUE` 三個值，後來有人在 `enum` 加了 `PURPLE`，`switch` 沒有改。`gcc -Wall -Wextra sw.c -o sw` 編譯會不會有警告？有的話，警告指出什麼？如果 `switch` 裡原本就有 `default: return "?";`，編譯會不會有警告？
+
+```c
+#include <stdio.h>
+
+enum color { RED, GREEN, BLUE, PURPLE };
+
+static const char *name(enum color c)
+{
+	switch (c) {
+	case RED:
+		return "red";
+	case GREEN:
+		return "green";
+	case BLUE:
+		return "blue";
+	}
+	return "?";
+}
+
+int main(void)
+{
+	puts(name(PURPLE));
+	return 0;
+}
+```
 
 **第 1 次（YYYY-MM-DD）**
 ```
@@ -247,15 +298,15 @@ static void print_value(const struct value *v)
 
 ### 5. 函式指標與操作表
 
-#### 5-1. `int (*op)(int, int);` 和 `int *op(int, int);` 各宣告了什麼？括號為什麼不能省？
+#### 5-1. `int (*op)(int, int);` 和 `int *op(int, int);` 各宣告了什麼？各用一句話寫。
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 5-2. 下面的排序為什麼把 −2147483648 排到最後？比較函式要怎麼寫才不會出錯？
+#### 5-2. 抓錯：`cmp_sub` 把 −2147483648 排到最後。指出錯的那一行，寫出改好的那一行。
 
-> 題目：下面的程式（檔案：[`badcmp.c`](./examples/fnptr/badcmp.c)，編譯：`gcc -Wall -Wextra badcmp.c -o badcmp`）執行結果是 `-7 0 5 42 2147483647 -2147483648`。排序為什麼把 −2147483648 排到最後？比較函式要怎麼寫才不會出錯？
+> 題目：下面的程式（檔案：[`badcmp.c`](./examples/fnptr/badcmp.c)，編譯：`gcc -Wall -Wextra badcmp.c -o badcmp`）執行結果是 `-7 0 5 42 2147483647 -2147483648`，把 −2147483648 排到最後。指出錯的那一行，寫出改好的那一行。
 
 ```c
 #include <stdio.h>
@@ -282,9 +333,9 @@ int main(void)
 ```
 ```
 
-#### 5-3. 情境題：要加一個新裝置 `random`，要改哪些地方？為什麼 `main` 不用改？這張表為什麼要宣告成 `const`？
+#### 5-3. 加一個新裝置 `random`，要改哪幾個地方？列出來就好。
 
-> 題目：筆記第七節的 `devread.c`（檔案：[`devread.c`](./examples/devops/devread.c)）有一張 `static const struct dev_ops devices[]`（`zero`、`count`、`null` 三列，每列是名字和一個 `read` 函式指標），`main` 用 `find_dev` 找到那一列再呼叫 `dev->read(buf, sizeof(buf))`。要加一個新裝置 `random`，要改哪些地方？為什麼 `main` 不用改？這張表為什麼要宣告成 `const`？
+> 題目：筆記第七節的 `devread.c`（檔案：[`devread.c`](./examples/devops/devread.c)）有一張操作表，`main` 用 `find_dev` 在 `devices[]` 裡用 `strcmp` 找名字，找到那一列再呼叫 `dev->read(buf, sizeof(buf))`；`main` 和 `find_dev` 裡沒有任何裝置的名字。要加一個新裝置 `random`，要改哪幾個地方？列出來就好（不用寫程式碼）。
 
 ```c
 struct dev_ops {
@@ -297,50 +348,21 @@ static const struct dev_ops devices[] = {
 	{ .name = "count", .read = count_read },
 	{ .name = "null",  .read = null_read },
 };
-
-static const struct dev_ops *find_dev(const char *name)
-{
-	for (size_t i = 0; i < sizeof(devices) / sizeof(devices[0]); i++)
-		if (strcmp(devices[i].name, name) == 0)
-			return &devices[i];
-	return NULL;
-}
-
-int main(int argc, char *argv[])
-{
-	const struct dev_ops *dev;
-	unsigned char buf[8];
-
-	if (argc != 2) {
-		fprintf(stderr, "usage: devread DEVICE\n");
-		return 2;
-	}
-	dev = find_dev(argv[1]);
-	if (!dev) {
-		fprintf(stderr, "devread: no such device '%s'\n", argv[1]);
-		return 1;
-	}
-	for (int round = 0; round < 2; round++) {
-		size_t got = dev->read(buf, sizeof(buf));
-
-		printf("%s: read %zu:", dev->name, got);
-		for (size_t i = 0; i < got; i++)
-			printf(" %02x", buf[i]);
-		putchar('\n');
-	}
-	return 0;
-}
 ```
-
-（`zero_read`、`count_read`、`null_read` 三個函式的完整內容見檔案連結；這題用不到它們的內容。）
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 5-4. 透過函式指標呼叫是 `call *%rcx`，一般呼叫是 `call add`，兩者差在哪？`dev_read` 的 `-O2` 版是 `movq 8(%rax), %rax` 接 `jmp *8(%rax)`，這兩個 `8` 各是什麼？
+#### 5-4. （承上）`devices[]` 宣告成 `const`，決定性的好處是什麼？寫一句。
 
-> 題目：`indirect.c`（檔案：[`indirect.c`](./examples/fnptr/indirect.c)）的 `dev_read`，`-O2` 編成下面的組合語言。透過函式指標呼叫是 `call *%rcx`，一般呼叫是 `call add`，兩者差在哪？這兩個 `8` 各是什麼？
+**第 1 次（YYYY-MM-DD）**
+```
+```
+
+#### 5-5. 預測：`dev_read` 的兩個 `8` 各是哪個欄位的偏移？在 `open` 前面加 `close` 後，`jmp` 那一行變成什麼？
+
+> 題目：`indirect.c`（檔案：[`indirect.c`](./examples/fnptr/indirect.c)）的 `dev_read`，`-O2` 編成下面的組合語言。兩個 `8` 各是哪個欄位的偏移？如果在 `struct ops` 的 `open` **前面**再加一個 `int (*close)(void);`，`jmp` 那一行會變成什麼？
 
 ```c
 struct ops {
@@ -380,19 +402,21 @@ unsigned int a = x & 0xff;
 unsigned int b = *(unsigned char *)&x;
 ```
 
-#### 6-1. 在 x86（小端序）上，`a`、`b` 各是多少？
+#### 6-1. 預測：在 x86（小端序）上，`a`、`b` 各是多少？
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 6-2. 換到大端序的機器，`a`、`b` 哪一個會變？為什麼另一個不會變？
+#### 6-2. 預測：換到大端序的機器，`a`、`b` 各是多少？
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-#### 6-3. 驅動程式要描述裝置暫存器（例如「第 4～7 位是鮑率除數」）時，為什麼用遮罩而不用位元欄位？
+#### 6-3. 驅動程式描述裝置暫存器用遮罩、不用位元欄位——決定這件事的是哪一個機制？寫一句。
+
+> 題目：驅動程式要描述裝置暫存器（例如「第 4～7 位是鮑率除數」）時用遮罩、不用位元欄位。決定這件事的是哪一個機制？寫一句。
 
 **第 1 次（YYYY-MM-DD）**
 ```

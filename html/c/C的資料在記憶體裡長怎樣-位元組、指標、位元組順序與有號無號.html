@@ -1840,13 +1840,14 @@ kernel 用哪個選項避免這種情況，代價是什麼？<details class="ans
 <p>詳細說明：連 <code>-O0</code> 也不保證照字面算：第四節的 <code>overflow.c</code> 把同一件事寫成一行 <code>return x + 1 &gt; x;</code>，<code>-O0</code> 也回傳 1，因為 gcc 在最佳化之前的化簡階段就把它改掉了（筆記第八節用 <code>-fdump-tree-original</code> 看到）。所以本題的 <code>bigger</code> 才故意拆成兩行。</p>
 </details>
 </li>
-<li>情境題：你從網路封包裡讀到 4 個 byte，依序是 <code>00 00 01 00</code>。協定規定數字用大端序，所以它代表 256。如果直接用 <code>int *</code> 把這 4 個 byte 讀進本機（x86-64），會得到多少？為什麼？<details class="answer"><summary>參考答案</summary>
+<li>情境題：你從網路封包裡讀到 4 個 byte，依序是 <code>00 00 01 00</code>。協定規定數字用大端序，所以它代表 256。如果直接用 <code>int *</code> 把這 4 個 byte 讀進本機（x86-64），會得到多少？如果 4 個 byte 依序是 <code>01 00 00 00</code>，又會得到多少？（2026-11-18 依新題型改寫：原題是「會得到多少？為什麼？」）<details class="answer"><summary>參考答案</summary>
 <p>【<a href="#%E4%B8%89%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8Fendianness">第三節</a>】（2026-10-10 改寫成核心關鍵格式）</p>
 <p>核心關鍵：</p>
 <ol>
-<li>會得到 65536（<code>0x00010000</code>），不是協定要的 256。</li>
-<li>x86-64 是小端序：位址最低的 byte 當最低位，記憶體從低到高的 <code>00 00 01 00</code> 拼回來是 <code>0x00010000</code>。</li>
+<li><code>00 00 01 00</code> 得到 65536（<code>0x00010000</code>），不是協定要的 256。</li>
+<li><code>01 00 00 00</code> 得到 1。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：會得到 65536（<code>0x00010000</code>），不是協定要的 256；x86-64 是小端序：位址最低的 byte 當最低位，記憶體從低到高的 <code>00 00 01 00</code> 拼回來是 <code>0x00010000</code>。）</p>
 <p>詳細說明：反過來排的單位是<strong>整個 byte</strong>（兩個十六進位數字一組），byte 裡面的 <code>01</code> 不會變成 <code>10</code>（2026-10-25 批改 10-24 複習後補上）。網路上的位元組順序（network byte order）是大端序，所以讀網路資料要用 <code>ntohl</code>（network to host long）之類的函式轉換。在大端序的機器上這個函式什麼都不做，在 x86-64 上會把 4 個 byte 反過來。</p>
 </details>
 </li>

@@ -2165,10 +2165,11 @@ exit=139
 <h2 id="自我測驗">自我測驗</h2>
 <blockquote>
 <p>參考答案寫在每題下面，HTML 版預設收起；作答時先不要打開，寫完再對答案。作答寫在 <a href="../small-project/s1-10-struct-fnptr/quiz.html"><code>small-project/s1-10-struct-fnptr/quiz</code></a>。</p>
+<p>2026-11-18 照新題型重出（<code>CLAUDE.md</code> 筆記撰寫規範第 10 點〈題型〉）：大多數小題只問<strong>結果</strong>（值、那一行、反例），寫幾個值或一兩行就好；每個大題最多一個小題問「決定它的是哪一個機制」，寫一句就好。</p>
 </blockquote>
 <ol>
 <li>
-<p>下面兩個 <code>struct</code> 欄位一樣，差在第二個加了 <code>packed</code>。<code>sizeof(struct tail)</code> 是 8、<code>sizeof(struct tight)</code> 是 5。</p>
+<p>尾巴的 padding 與 <code>packed</code>。</p>
 <pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">tail</span><span class="w"> </span><span class="p">{</span>
 <span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="p">;</span>
 <span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="p">;</span>
@@ -2179,35 +2180,39 @@ exit=139
 <span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="p">;</span>
 <span class="p">}</span><span class="w"> </span><span class="n">__attribute__</span><span class="p">((</span><span class="n">packed</span><span class="p">));</span>
 </code></pre>
-<p>(1) <code>struct tail</code> 尾巴那 3 byte 為什麼要補？如果大小是 5，<code>struct tail t[2];</code> 的 <code>t[1].i</code> 會有什麼問題？(2) <code>struct tight p[2];</code> 之後寫 <code>int *ip = &amp;p[1].i;</code>，gcc 為什麼警告？為什麼在 x86 上照樣跑得出正確結果，換一個架構卻可能當掉？(3) 情境題：同事想把 kernel 裡一個很常用的 <code>struct { char a; long b; char c; }</code>（24 byte）加上 <code>packed</code> 省空間。你會建議怎麼做？為什麼不用 <code>packed</code>？什麼情況才該用 <code>packed</code>？</p>
+<p>(1) 預測：<code>struct tail t[2];</code> 的 <code>(char *)&amp;t[1].i - (char *)&amp;t[0]</code> 是多少？假設 <code>struct tail</code> 尾巴不補、大小是 5，<code>t[1].i</code> 的偏移會是多少？它是不是 4 的倍數？(2) <code>struct tight p[2];</code> 之後寫 <code>int *ip = &amp;p[1].i;</code>，gcc 會警告。同一支程式在 x86 上跑得出正確結果，換到某些架構卻會當掉——決定這個差別的是哪一個機制？寫一句。(3) 下面這個 <code>struct</code> 是 24 byte。只能調整欄位順序（不准用 <code>packed</code>），<code>sizeof</code> 最小能到多少？寫出一個順序。原本的順序加上 <code>__attribute__((packed))</code>，<code>sizeof</code> 是多少？</p>
+<pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">s</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">a</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">b</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">c</span><span class="p">;</span>
+<span class="p">};</span>
+</code></pre>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>1-1</strong>【<a href="#%E5%B0%BE%E5%B7%B4%E7%9A%84-padding-%E6%98%AF%E7%82%BA%E4%BA%86%E9%99%A3%E5%88%97packed-%E6%8B%BF%E6%8E%89-padding-%E7%9A%84%E4%BB%A3%E5%83%B9">第二節〈尾巴的 padding 是為了陣列〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>陣列元素緊緊相鄰，<code>t[1]</code> 從 <code>t[0]</code> 加 <code>sizeof</code> 的地方開始。</li>
-<li>大小補到 <code>struct</code> 對齊（4）的倍數，才能讓<strong>每一個</strong>元素的 <code>i</code> 都落在 4 的倍數上；大小是 5 的話 <code>t[1].i</code> 在偏移 5，沒對齊。</li>
+<li>8。</li>
+<li>5，不是 4 的倍數（沒對齊）。</li>
 </ol>
-<p><strong>詳細說明</strong>：本機實測 <code>&amp;t[0].i = …d0</code>、<code>&amp;t[1].i = …d8</code>。單一個 <code>struct tail</code> 不補也不會沒對齊，尾巴的 padding 完全是為了陣列。</p>
+<p><strong>詳細說明</strong>：陣列元素緊緊相鄰，<code>t[1]</code> 從 <code>t[0]</code> 加 <code>sizeof</code> 的地方開始，所以差的就是 <code>sizeof(struct tail)</code> ＝ 8（本機實測 8）。大小補到 <code>struct</code> 對齊（4）的倍數，<strong>每一個</strong>元素的 <code>i</code> 才會落在 4 的倍數上；單一個 <code>struct tail</code> 不補也不會沒對齊，尾巴的 padding 完全是為了陣列。</p>
 <p><strong>1-2</strong>【<a href="#%E5%B0%BE%E5%B7%B4%E7%9A%84-padding-%E6%98%AF%E7%82%BA%E4%BA%86%E9%99%A3%E5%88%97packed-%E6%8B%BF%E6%8E%89-padding-%E7%9A%84%E4%BB%A3%E5%83%B9">第二節〈尾巴的 padding 是為了陣列〉</a>、〈對齊規則〉後面的「為什麼要對齊」】</p>
-<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<p><strong>核心關鍵</strong>（答到這點就算對）：</p>
 <ol>
-<li><code>packed</code> 讓對齊變 1，<code>p[1].i</code> 的位址（本機 <code>…cb</code>）不是 4 的倍數；存進一般的 <code>int *</code> 後，透過它存取的程式碼會假設它對齊。</li>
-<li>x86 允許沒對齊的存取（只是可能變慢，要跨兩個區塊搬），所以結果正確；有些架構（舊 ARM、SPARC）沒對齊的存取會觸發例外，程式當掉。</li>
+<li>硬體對「沒對齊的存取」的規定不同：x86 允許（只是可能變慢），有些架構（舊 ARM、SPARC）不允許、會觸發例外。</li>
 </ol>
-<p><strong>詳細說明</strong>：警告名稱是 <code>-Waddress-of-packed-member</code>。直接寫 <code>p[1].i = 7</code> 不會警告，因為編譯器知道它是 packed 欄位，會在需要的架構上產生逐 byte 的存取；拿出位址後這個資訊就丟了。</p>
+<p><strong>詳細說明</strong>：<code>packed</code> 讓對齊變 1，<code>p[1].i</code> 的位址（本機 <code>…cb</code>）不是 4 的倍數；存進一般的 <code>int *</code> 後，透過它存取的程式碼會假設它對齊，所以 gcc 用 <code>-Waddress-of-packed-member</code> 警告。直接寫 <code>p[1].i = 7</code> 不會警告，因為編譯器知道它是 packed 欄位，會在需要的架構上產生逐 byte 的存取；拿出位址後這個資訊就丟了。</p>
 <p><strong>1-3</strong>【<a href="#%E5%AF%A6%E9%A9%97%E5%90%8C%E6%A8%A3%E5%9B%9B%E5%80%8B%E6%AC%84%E4%BD%8D%E6%8F%9B%E5%80%8B%E9%A0%86%E5%BA%8F%E5%B0%B1%E5%B7%AE-8-byte">第二節〈實驗：同樣四個欄位，換個順序就差 8 byte〉</a>、〈尾巴的 padding 是為了陣列〉】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>重排欄位、由大排到小：<code>long b; char a; char c;</code> 變成 16 byte。</li>
-<li>不用 <code>packed</code> 的理由：<code>packed</code> 會讓 <code>b</code> 沒對齊，每次存取都可能變慢（或在某些架構上當掉、要用逐 byte 的存取），而重排一樣省空間、沒有這個代價。</li>
-<li><code>packed</code> 只用在版面是外面規定的時候：網路封包標頭、檔案格式、硬體暫存器。</li>
+<li>最小 16，順序要讓兩個 <code>char</code> 相鄰，例如 <code>long b; char a; char c;</code>（<code>char a; char c; long b;</code> 也是 16）。</li>
+<li><code>packed</code> 是 10。</li>
 </ol>
-<p><strong>詳細說明</strong>：原本 <code>a</code> 在 0、<code>b</code> 在 8（補 7）、<code>c</code> 在 16、尾巴補 7，共 24；重排後 <code>b</code> 0、<code>a</code> 8、<code>c</code> 9、尾巴補 6，共 16。加 <code>packed</code> 是 10，比 16 小，但換來的是每次讀 <code>b</code> 都沒對齊。可以用 <code>-Wpadded</code> 或 <code>pahole</code> 找洞。</p>
+<p><strong>詳細說明</strong>：原本 <code>a</code> 在 0、<code>b</code> 在 8（補 7）、<code>c</code> 在 16、尾巴補 7，共 24；重排後 <code>b</code> 0、<code>a</code> 8、<code>c</code> 9、尾巴補 6，共 16（本機實測 24、10）。<code>packed</code> 比 16 小，但換來的是每次讀 <code>b</code> 都沒對齊，所以 kernel 選重排；<code>packed</code> 只用在版面是外面規定的時候（網路封包標頭、檔案格式、硬體暫存器）。可以用 <code>-Wpadded</code> 或 <code>pahole</code> 找洞。</p>
 </details>
 </li>
 <li>
-<p>下面是 <code>access.c</code> 的兩個函式與它們的 <code>-O2</code> 組合語言（<code>gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none access.c</code>）。</p>
+<p>從組合語言看欄位存取。下面是 <code>access.c</code> 的兩個函式與它們的 <code>-O2</code> 組合語言（<code>gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none access.c</code>）。</p>
 <pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">point</span><span class="w"> </span><span class="p">{</span>
 <span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">;</span>
 <span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">y</span><span class="p">;</span>
@@ -2238,30 +2243,28 @@ exit=139
 <span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="mi">8</span><span class="p">(</span><span class="nv">%rdi</span><span class="p">,</span><span class="nv">%rax</span><span class="p">,</span><span class="mi">4</span><span class="p">),</span><span class="w"> </span><span class="nv">%eax</span><span class="w">  </span><span class="c1"># %eax = 位址 %rdi + %rax*4 + 8 的 4 byte</span>
 <span class="w">	</span><span class="nf">ret</span>
 </code></pre>
-<p>(1) <code>nth_score</code> 的 <code>movl</code> 讀的是哪個位址（用 <code>r</code>、<code>i</code> 表示）？為什麼要先 <code>leaq</code> 算 <code>3i</code>、再在定址模式裡乘 4，而不直接乘 12？(2) 定址模式裡的 <code>8</code> 代表什麼？為什麼是 8 而不是 5（<code>char</code> 1 byte＋<code>int</code> 4 byte）？(3) <code>get_y_val</code> 為什麼要 <code>shrq $32</code>？kernel 為什麼幾乎都傳 <code>struct</code> 的指標而不是整個 <code>struct</code>？</p>
+<p>(1) <code>nth_score</code> 的 <code>movl</code> 讀的是哪個位址？用 <code>r</code>、<code>i</code> 寫成一個式子。(2) 預測：把 <code>struct rec</code> 的 <code>char tag;</code> 改成 <code>long tag;</code>，其他不變。<code>sizeof(struct rec)</code> 變成多少？<code>score</code> 的偏移變成多少？(3) 預測：再寫一個 <code>int get_x_val(struct point p) { return p.x; }</code>，同樣用 <code>-O2</code> 編譯，它的組合語言是哪幾行？</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>2-1</strong>【<a href="#%E4%B8%89%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%80%8E%E9%BA%BC%E5%AD%98%E5%8F%96-struct-%E7%9A%84%E6%AC%84%E4%BD%8D">第三節〈<code>nth_score</code>：<code>struct</code> 的陣列〉</a>】</p>
-<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<p><strong>核心關鍵</strong>（答到這點就算對）：</p>
 <ol>
-<li>位址是 <code>r + i × 12 + 8</code>：<code>r[i]</code> 在 <code>r + i × sizeof(struct rec)</code>，<code>sizeof</code> 是 12。</li>
-<li>定址模式的比例只能是 1、2、4、8，不能是 12，所以拆成 <code>3i × 4</code>。</li>
+<li><code>r + 12i + 8</code>（寫成 <code>r + 3i × 4 + 8</code> 也對）。</li>
 </ol>
-<p><strong>詳細說明</strong>：<code>leaq (%rsi,%rsi,2)</code> 是用 <code>lea</code> 做算術（第 4 課），算出 <code>i + 2i = 3i</code>；<code>movl 8(%rdi,%rax,4)</code> 再算 <code>r + 3i × 4 + 8</code>。</p>
+<p><strong>詳細說明</strong>：<code>r[i]</code> 在 <code>r + i × sizeof(struct rec)</code>，<code>sizeof</code> 是 12（<code>tag</code> 1＋padding 3＋<code>id</code> 4＋<code>score</code> 4）；<code>8</code> 是 <code>score</code> 的偏移。定址模式的比例只能是 1、2、4、8，不能是 12，所以先用 <code>leaq (%rsi,%rsi,2)</code> 算 <code>3i</code>（用 <code>lea</code> 做算術，第 4 課），再在定址模式裡乘 4。</p>
 <p><strong>2-2</strong>【<a href="#%E5%B0%8D%E9%BD%8A%E8%A6%8F%E5%89%87%E6%AF%8F%E5%80%8B%E6%AC%84%E4%BD%8D%E6%94%BE%E5%9C%A8%E8%87%AA%E5%B7%B1%E5%A4%A7%E5%B0%8F%E7%9A%84%E5%80%8D%E6%95%B8%E4%B8%8A">第二節〈對齊規則〉</a>、第三節】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>8</code> 是 <code>score</code> 欄位的偏移（<code>offsetof(struct rec, score)</code>），在編譯時就固定。</li>
-<li><code>id</code> 是 <code>int</code>，要放在 4 的倍數上，<code>tag</code> 後面補 3 byte，<code>id</code> 在 4、<code>score</code> 在 8；所以不是 5。</li>
+<li><code>sizeof</code> 是 16。</li>
+<li><code>score</code> 的偏移是 12。</li>
 </ol>
-<p><strong>詳細說明</strong>：<code>struct rec</code> 是 1＋3（padding）＋4＋4 ＝ 12，對齊 4，剛好是 4 的倍數，尾巴不用補。</p>
+<p><strong>詳細說明</strong>：<code>tag</code> 0～7、<code>id</code> 8～11、<code>score</code> 12～15，<code>struct</code> 對齊 8，16 剛好是 8 的倍數、尾巴不用補。本機實測 <code>-O2</code> 的 <code>nth_score</code> 變成 <code>salq $4, %rsi</code>（<code>i × 16</code>，16 是 2 的次方，直接左移）接 <code>movl 12(%rsi,%rdi), %eax</code>，連 <code>leaq</code> 都不用了。</p>
 <p><strong>2-3</strong>【<a href="#%E4%B8%89%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%80%8E%E9%BA%BC%E5%AD%98%E5%8F%96-struct-%E7%9A%84%E6%AC%84%E4%BD%8D">第三節〈<code>get_y_val</code>：<code>struct</code> 整個傳值〉</a>】</p>
-<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<p><strong>核心關鍵</strong>（答到這點就算對）：</p>
 <ol>
-<li>8 byte 的 <code>struct point</code> 傳值時整個放在一個暫存器 <code>%rdi</code>：<code>x</code>（偏移 0）在低 32 位、<code>y</code>（偏移 4）在高 32 位，右移 32 才把 <code>y</code> 移到低位。</li>
-<li>傳值要複製整個 <code>struct</code>（大的會複製到堆疊上），kernel 的 <code>struct</code> 動輒幾百 byte 到幾 KB；傳指標只複製 8 byte 的位址，而且被呼叫的函式可以改到原本那一份。</li>
+<li><code>movl %edi, %eax</code> 接 <code>ret</code>，沒有 <code>shrq</code>。</li>
 </ol>
-<p><strong>詳細說明</strong>：x86-64 System V ABI 規定 16 byte 以內的小 <code>struct</code> 用暫存器傳，超過就放記憶體。小端序讓偏移較大的欄位落在暫存器的高位。</p>
+<p><strong>詳細說明</strong>：8 byte 的 <code>struct point</code> 傳值時整個放在 <code>%rdi</code>：<code>x</code>（偏移 0）在低 32 位、<code>y</code>（偏移 4）在高 32 位（小端序讓偏移大的欄位落在高位）。<code>y</code> 要右移 32 才到低位，<code>x</code> 本來就在低 32 位，<code>movl</code> 取低 4 byte 就是它（本機實測）。kernel 幾乎都傳 <code>struct</code> 的指標：傳值要複製整個 <code>struct</code>，kernel 的 <code>struct</code> 動輒幾百 byte。</p>
 </details>
 </li>
 <li>
@@ -2286,12 +2289,10 @@ exit=139
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
-<p><code>-O0</code> 編譯執行印出 <code>local = 6, *p = 6</code>、<code>about to write limit</code>，然後結束狀態 139；<code>-O2</code> 印出 <code>local = 5, *p = 6</code>、<code>about to write limit</code>、<code>limit = 100</code>，結束狀態 0。另外，<code>volatile.c</code> 的兩個函式在 <code>-O2</code> 編成：</p>
+<p>另外，<code>volatile.c</code> 的 <code>wait_flag</code> 在 <code>-O2</code> 編成：</p>
 <pre><code class="language-c"><span class="kt">int</span><span class="w"> </span><span class="n">flag</span><span class="p">;</span>
-<span class="k">volatile</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">vflag</span><span class="p">;</span>
 
-<span class="kt">void</span><span class="w"> </span><span class="nf">wait_flag</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">flag</span><span class="p">)</span><span class="w"> </span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
-<span class="kt">void</span><span class="w"> </span><span class="nf">wait_vflag</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">vflag</span><span class="p">)</span><span class="w"> </span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">wait_flag</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">flag</span><span class="p">)</span><span class="w"> </span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 </code></pre>
 <pre><code class="language-asm"><span class="nl">wait_flag:</span>
 <span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">flag</span><span class="p">(</span><span class="nv">%rip</span><span class="p">),</span><span class="w"> </span><span class="nv">%eax</span><span class="w">      </span><span class="c1"># 讀 flag</span>
@@ -2301,44 +2302,38 @@ exit=139
 <span class="w">	</span><span class="nf">jmp</span><span class="w">	</span><span class="no">.L3</span><span class="w">                   </span><span class="c1"># 跳回自己</span>
 <span class="nl">.L1:</span>
 <span class="w">	</span><span class="nf">ret</span>
-<span class="nl">wait_vflag:</span>
-<span class="nl">.L6:</span>
-<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">vflag</span><span class="p">(</span><span class="nv">%rip</span><span class="p">),</span><span class="w"> </span><span class="nv">%eax</span><span class="w">     </span><span class="c1"># 讀 vflag</span>
-<span class="w">	</span><span class="nf">testl</span><span class="w">	</span><span class="nv">%eax</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span>
-<span class="w">	</span><span class="nf">je</span><span class="w">	</span><span class="no">.L6</span><span class="w">                   </span><span class="c1"># 是 0 就跳回 .L6</span>
-<span class="w">	</span><span class="nf">ret</span>
 </code></pre>
-<p>(1) <code>-O0</code> 時，為什麼寫 <code>local</code> 沒事、寫 <code>limit</code> 卻 segfault？(2) <code>-O2</code> 時，為什麼同一個位址會印出 <code>local = 5</code>、<code>*p = 6</code> 兩個不同的值？為什麼 <code>*q = 200</code> 沒有 segfault？(3) <code>flag</code> 是 0 時，<code>wait_flag</code> 為什麼會永遠卡住，即使別的執行緒後來把 <code>flag</code> 設成 1？<code>volatile</code> 讓編譯器做了什麼不一樣的事？(4) kernel 為什麼不鼓勵把共用的變數宣告成 <code>volatile</code>？真的要確保某一次讀一定去讀記憶體時，kernel 用什麼？</p>
+<p>(1) 預測：<code>gcc -Wall -Wextra -O0 castaway.c -o castaway</code> 編譯執行，會印出哪幾行？結束狀態是多少？(2) 改用 <code>-O2</code> 編譯，印出 <code>local = 5, *p = 6</code>、<code>about to write limit</code>、<code>limit = 100</code>，結束狀態 0。同一個位址印出兩個不同的值、寫 <code>limit</code> 也沒當掉——決定這個結果的是哪一個機制？寫一句。(3) 抓錯：<code>flag</code> 是 0 時，<code>wait_flag</code> 永遠卡住，即使別的執行緒後來把 <code>flag</code> 設成 1。指出組合語言裡讓它卡住的那一行；再寫兩種 C 的改法：一種改宣告、一種是 kernel 的寫法，只改迴圈裡那一次讀。(4) 對或錯？「把共用的計數器宣告成 <code>volatile int</code>，兩條執行緒各做 <code>count++</code> 100 萬次，結果一定是 200 萬。」錯的話，用一句話寫出結果會怎樣、是哪一步出事。</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>3-1</strong>【<a href="#const-%E6%98%AF%E7%B7%A8%E8%AD%AF%E6%99%82%E7%9A%84%E6%AA%A2%E6%9F%A5%E7%A1%AC%E6%8B%BF%E6%8E%89%E6%9C%83%E6%80%8E%E6%A8%A3">第六節〈<code>const</code> 是編譯時的檢查：硬拿掉會怎樣〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>local</code> 是區域變數，放在堆疊，堆疊的分頁可寫，所以寫得進去。</li>
-<li><code>limit</code> 是全域的 const，放在 <code>.rodata</code>，載入時對映成唯讀分頁，寫它被 CPU 擋下（SIGSEGV，139 ＝ 128＋11）。</li>
+<li>印出 <code>local = 6, *p = 6</code> 與 <code>about to write limit</code>，沒有 <code>limit = …</code> 那行。</li>
+<li>寫 <code>limit</code> 時 segfault，結束狀態 139。</li>
 </ol>
-<p><strong>詳細說明</strong>：<code>const</code> 本身只是編譯時的檢查，轉型騙過檢查後，有沒有真的被擋，取決於那塊記憶體的分頁權限。兩者都是未定義行為。</p>
+<p><strong>詳細說明</strong>：<code>local</code> 在堆疊，堆疊的分頁可寫，所以寫得進去；<code>limit</code> 是全域的 const，放在 <code>.rodata</code>，載入時對映成唯讀分頁，寫它被 CPU 擋下（SIGSEGV，139 ＝ 128＋11）。<code>const</code> 本身只是編譯時的檢查，轉型騙過檢查後，有沒有真的被擋取決於那塊記憶體的分頁權限。兩者都是未定義行為。<code>fflush</code> 讓 <code>about to write limit</code> 在當掉前就寫出去。</p>
 <p><strong>3-2</strong>【<a href="#const-%E6%98%AF%E7%B7%A8%E8%AD%AF%E6%99%82%E7%9A%84%E6%AA%A2%E6%9F%A5%E7%A1%AC%E6%8B%BF%E6%8E%89%E6%9C%83%E6%80%8E%E6%A8%A3">第六節〈<code>const</code> 是編譯時的檢查：硬拿掉會怎樣〉②</a>】</p>
-<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<p><strong>核心關鍵</strong>（答到這點就算對）：</p>
 <ol>
-<li>修改定義成 const 的物件是未定義行為，編譯器可以假設它不會被改。</li>
-<li>所以 gcc 把 <code>local</code> 直接當常數 5 用（不去讀記憶體），<code>*p</code> 則是剛寫進去的 6；<code>limit</code> 也被當常數 100，<code>*q = 200</code> 這個寫入整個被刪掉，所以沒有 segfault。</li>
+<li>修改定義成 const 的物件是未定義行為，編譯器假設它不會被改，所以 <code>local</code> 直接當常數 5 用、對 <code>limit</code> 的寫入整個刪掉。</li>
 </ol>
 <p><strong>詳細說明</strong>：<code>-O2</code> 的組合語言裡是 <code>movl $5, %edx</code>、<code>movl $6, %ecx</code>、<code>movl $100, %edx</code>，沒有任何對 <code>limit</code> 的寫入，連 <code>limit</code> 符號都沒有。跟第 2 課的有號溢位一樣：UB 的結果隨最佳化等級變。</p>
 <p><strong>3-3</strong>【<a href="#volatile%E6%AF%8F%E4%B8%80%E6%AC%A1%E8%AE%80%E5%AF%AB%E9%83%BD%E8%A6%81%E7%9C%9F%E7%9A%84%E5%8E%BB%E7%A2%B0%E8%A8%98%E6%86%B6%E9%AB%94">第六節〈<code>volatile</code>：每一次讀寫都要真的去碰記憶體〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>迴圈裡沒有東西會改 <code>flag</code>，編譯器推論讀一次就夠，<code>flag</code> 是 0 就進入 <code>jmp .L3</code> 的無窮迴圈，再也不讀記憶體，所以別人改了也看不到。</li>
-<li><code>volatile</code> 要求每一次讀寫都照原樣產生記憶體存取，所以 <code>wait_vflag</code> 每一圈都重新 <code>movl vflag(%rip)</code>。</li>
+<li>卡住的是 <code>.L3: jmp .L3</code>：跳回自己，再也不讀 <code>flag</code>。</li>
+<li>改宣告：<code>volatile int flag;</code>。</li>
+<li>kernel 的寫法：<code>while (!READ_ONCE(flag)) ;</code>。</li>
 </ol>
-<p><strong>詳細說明</strong>：編譯器只保證「這支程式自己」看起來結果一樣，不知道有程式以外的東西（別的執行緒、硬體、訊號處理函式）會改這個變數。</p>
-<p><strong>3-4</strong>【<a href="#volatile%E6%AF%8F%E4%B8%80%E6%AC%A1%E8%AE%80%E5%AF%AB%E9%83%BD%E8%A6%81%E7%9C%9F%E7%9A%84%E5%8E%BB%E7%A2%B0%E8%A8%98%E6%86%B6%E9%AB%94">第六節〈<code>volatile</code>〉的 kernel 段落</a>】</p>
+<p><strong>詳細說明</strong>：迴圈裡沒有東西會改 <code>flag</code>，編譯器推論讀一次就夠（它只保證「這支程式自己」看起來結果一樣，不知道別的執行緒、硬體、訊號處理函式會改它）。<code>volatile</code> 要求每一次讀寫都照原樣產生記憶體存取，<code>wait_vflag</code> 就變成每一圈都重新 <code>movl vflag(%rip)</code>。kernel 不鼓勵把變數整個宣告成 <code>volatile</code>（<code>volatile-considered-harmful.rst</code>），而是用 <code>READ_ONCE()</code>／<code>WRITE_ONCE()</code> 標在需要的那一次存取上（它們內部就是轉型成 <code>volatile</code> 指標）；共用的資料該用鎖保護，鎖本身就會阻止編譯器亂搬存取。</p>
+<p><strong>3-4</strong>【<a href="#3-volatile-%E4%B8%8D%E5%81%9A%E4%BB%80%E9%BA%BC%E4%B8%8D%E8%83%BD%E5%90%88%E4%BD%B5%E4%B8%8D%E4%BF%9D%E8%AD%89%E5%8E%9F%E5%AD%90%E6%80%A7%E4%B8%8D%E4%BF%9D%E8%AD%89%E5%A4%9A%E6%A0%B8%E5%BF%83%E4%B9%8B%E9%96%93%E7%9A%84%E9%A0%86%E5%BA%8F">第十節第 3 章〈3-2〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>volatile</code> 不保證原子性、也不保證多核心之間的順序，拿來同步是錯的；kernel 共用的資料該用鎖保護，鎖本身就會阻止編譯器亂搬存取，再加 <code>volatile</code> 只會變慢。</li>
-<li>要確保某一次讀寫真的去碰記憶體，用 <code>READ_ONCE()</code>／<code>WRITE_ONCE()</code> 標在那一次存取上（它們內部就是轉型成 <code>volatile</code> 指標）。</li>
+<li>錯。</li>
+<li>結果會少於 200 萬：<code>count++</code> 是「讀、加 1、寫回」三步，兩條執行緒交錯時，一邊的寫回蓋掉另一邊的，加 1 就遺失了；<code>volatile</code> 只保證每次都真的讀寫記憶體，不保證這三步不被打斷（不是原子操作）。</li>
 </ol>
-<p><strong>詳細說明</strong>：文件 <code>volatile-considered-harmful.rst</code> 的例外只有 4 種：I/O 存取函式內部、inline 組合語言、<code>jiffies</code>、指向被裝置直接改寫的記憶體的指標。</p>
+<p><strong>詳細說明</strong>：筆記的 <code>lostinc.c</code> 實測結果不到 200 萬，而且每次跑都不一樣。要正確就要用原子操作（kernel 的 <code>atomic_t</code>／<code>atomic_inc()</code>）或鎖。</p>
 </details>
 </li>
 <li>
@@ -2349,9 +2344,10 @@ exit=139
 <span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">b</span><span class="p">[</span><span class="mi">4</span><span class="p">];</span>
 <span class="p">};</span>
 </code></pre>
-<p>寫 <code>w.f = 9.0f;</code> 之後，用 <code>w.u</code> 讀是 <code>0x41100000</code>，用 <code>w.b[0]</code>～<code>w.b[3]</code> 讀是 <code>00 00 10 41</code>。
-(1) 為什麼 <code>b</code> 的順序跟 <code>u</code> 的十六進位看起來是反的？為什麼 <code>sizeof(union word)</code> 是 4 而不是 4＋4＋4？(2) 下面的 <code>struct value</code> 為什麼需要 <code>kind</code> 這個欄位？拿掉它，<code>print_value</code> 會遇到什麼問題？</p>
-<pre><code class="language-c"><span class="k">enum</span><span class="w"> </span><span class="n">kind</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">K_INT</span><span class="p">,</span><span class="w"> </span><span class="n">K_FLOAT</span><span class="w"> </span><span class="p">};</span>
+<p>(1) 預測：寫 <code>w.f = 9.0f;</code> 之後，用 <code>w.u</code> 讀是 <code>0x41100000</code>。在 x86 上用 <code>w.b[0]</code>～<code>w.b[3]</code> 讀，依序是哪四個 byte？<code>sizeof(union word)</code> 是多少？(2) 抓錯：下面的程式想印出 <code>float 1.5</code>，實際印出 <code>int 1069547520</code>。指出錯的那一行，寫出改好的那一行。</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">enum</span><span class="w"> </span><span class="n">kind</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">K_INT</span><span class="p">,</span><span class="w"> </span><span class="n">K_FLOAT</span><span class="w"> </span><span class="p">};</span>
 
 <span class="k">struct</span><span class="w"> </span><span class="nc">value</span><span class="w"> </span><span class="p">{</span>
 <span class="w">	</span><span class="k">enum</span><span class="w"> </span><span class="n">kind</span><span class="w"> </span><span class="n">kind</span><span class="p">;</span>
@@ -2360,31 +2356,76 @@ exit=139
 <span class="w">		</span><span class="kt">float</span><span class="w"> </span><span class="n">f</span><span class="p">;</span>
 <span class="w">	</span><span class="p">};</span>
 <span class="p">};</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">print_value</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">value</span><span class="w"> </span><span class="o">*</span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">switch</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="o">-&gt;</span><span class="n">kind</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">K_INT</span><span class="p">:</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;int %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="o">-&gt;</span><span class="n">i</span><span class="p">);</span>
+<span class="w">		</span><span class="k">break</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">K_FLOAT</span><span class="p">:</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;float %g</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="o">-&gt;</span><span class="n">f</span><span class="p">);</span>
+<span class="w">		</span><span class="k">break</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">value</span><span class="w"> </span><span class="n">v</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">v</span><span class="p">.</span><span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">K_INT</span><span class="p">;</span>
+<span class="w">	</span><span class="n">v</span><span class="p">.</span><span class="n">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.5f</span><span class="p">;</span>
+<span class="w">	</span><span class="n">print_value</span><span class="p">(</span><span class="o">&amp;</span><span class="n">v</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
 </code></pre>
-<p>(3) <code>enum color { RED, GREEN, BLUE };</code>，寫 <code>enum color c = 42;</code> 沒有任何警告。既然 C 不檢查範圍，<code>enum</code> 比 <code>#define</code> 好在哪裡？kernel 對 <code>enum</code> 做 <code>switch</code> 時為什麼不寫 <code>default</code>？</p>
+<p>(3) 預測：下面的 <code>name</code> 原本只有 <code>RED</code>、<code>GREEN</code>、<code>BLUE</code> 三個值，後來有人在 <code>enum</code> 加了 <code>PURPLE</code>，<code>switch</code> 沒有改。<code>gcc -Wall -Wextra sw.c -o sw</code> 編譯會不會有警告？有的話，警告指出什麼？如果 <code>switch</code> 裡原本就有 <code>default: return &quot;?&quot;;</code>，編譯會不會有警告？</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">enum</span><span class="w"> </span><span class="n">color</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">RED</span><span class="p">,</span><span class="w"> </span><span class="n">GREEN</span><span class="p">,</span><span class="w"> </span><span class="n">BLUE</span><span class="p">,</span><span class="w"> </span><span class="n">PURPLE</span><span class="w"> </span><span class="p">};</span>
+
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="nf">name</span><span class="p">(</span><span class="k">enum</span><span class="w"> </span><span class="n">color</span><span class="w"> </span><span class="n">c</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">switch</span><span class="w"> </span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">RED</span><span class="p">:</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="s">&quot;red&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">GREEN</span><span class="p">:</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="s">&quot;green&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="k">case</span><span class="w"> </span><span class="no">BLUE</span><span class="p">:</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="s">&quot;blue&quot;</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="s">&quot;?&quot;</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">puts</span><span class="p">(</span><span class="n">name</span><span class="p">(</span><span class="n">PURPLE</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>4-1</strong>【<a href="#%E5%9B%9Bunion%E5%90%8C%E4%B8%80%E6%AE%B5-byte%E5%B9%BE%E7%A8%AE%E8%AE%80%E6%B3%95">第四節</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>union</code> 的所有成員都從偏移 0 開始、重疊在同一段 byte，所以大小是最大的成員（4）。</li>
-<li>x86 是小端序：<code>u</code> 的最低位 byte <code>00</code> 放在最低位址（<code>b[0]</code>），最高位 byte <code>41</code> 放在 <code>b[3]</code>，所以逐 byte 讀起來是反的。</li>
+<li><code>00 00 10 41</code>。</li>
+<li><code>sizeof</code> 是 4。</li>
 </ol>
-<p><strong>詳細說明</strong>：<code>0x41100000</code> 是 9.0 的 IEEE 754 位元（第 9 課）。在 C 裡寫一個成員、讀另一個成員是合法的重新解讀（C11 6.5.2.3 註腳 95），C++ 不行。</p>
+<p><strong>詳細說明</strong>：<code>union</code> 的所有成員都從偏移 0 開始、重疊在同一段 byte，大小是最大的成員（4），不是 4＋4＋4。x86 是小端序：<code>u</code> 的最低位 byte <code>00</code> 放在最低位址（<code>b[0]</code>），最高位 byte <code>41</code> 放在 <code>b[3]</code>。<code>0x41100000</code> 是 9.0 的 IEEE 754 位元（第 9 課）。在 C 裡寫一個成員、讀另一個成員是合法的重新解讀（C11 6.5.2.3 註腳 95），C++ 不行。</p>
 <p><strong>4-2</strong>【<a href="#%E5%9B%9Bunion%E5%90%8C%E4%B8%80%E6%AE%B5-byte%E5%B9%BE%E7%A8%AE%E8%AE%80%E6%B3%95">第四節〈tagged union〉段落</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>union</code> 自己不記得最後寫的是哪個成員，同一段 byte 當 <code>int</code> 讀和當 <code>float</code> 讀會得到完全不同的值。</li>
-<li>拿掉 <code>kind</code>，<code>print_value</code> 沒辦法知道該讀 <code>i</code> 還是 <code>f</code>，猜錯就印出亂七八糟的數字；<code>kind</code> 記錄目前有效的是哪一個。</li>
+<li>錯在 <code>v.kind = K_INT;</code>：最後寫的是 <code>f</code>，<code>kind</code> 卻說是 <code>int</code>。</li>
+<li>改成 <code>v.kind = K_FLOAT;</code>。</li>
 </ol>
-<p><strong>詳細說明</strong>：kernel 的 <code>struct page</code> 也是同一個道理：大段 <code>union</code> 的哪一組欄位有效，由別的旗標決定。</p>
+<p><strong>詳細說明</strong>：<code>union</code> 自己不記得最後寫的是哪個成員，<code>kind</code> 就是用來記這件事的；<code>kind</code> 跟最後寫的成員對不上，<code>print_value</code> 就拿 <code>1.5f</code> 的位元 <code>0x3fc00000</code> 當 <code>int</code> 讀，得到 1069547520（本機實測）。kernel 的 <code>struct page</code> 也是同一個道理：大段 <code>union</code> 的哪一組欄位有效，由別的旗標決定。</p>
 <p><strong>4-3</strong>【<a href="#enum%E4%B8%80%E7%B5%84%E6%9C%89%E5%90%8D%E5%AD%97%E7%9A%84-int-%E5%B8%B8%E6%95%B8">第五節〈<code>enum</code>：一組有名字的 <code>int</code> 常數〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>enum</code> 的好處：編譯器知道有哪些值，<code>switch</code> 漏掉某個值時 <code>-Wswitch</code> 會警告；gdb 印得出名字；有作用範圍。</li>
-<li>不寫 <code>default</code>，以後有人在 <code>enum</code> 加新值時，所有沒處理到它的 <code>switch</code> 都會被編譯器警告點名；寫了 <code>default</code>，新值會安靜地掉進 <code>default</code>，警告就消失了。</li>
+<li>沒有 <code>default</code>：有警告，指出 <code>PURPLE</code> 沒有在 <code>switch</code> 裡處理（<code>-Wswitch</code>）。</li>
+<li>有 <code>default</code>：沒有警告，<code>PURPLE</code> 安靜地掉進 <code>default</code>。</li>
 </ol>
-<p><strong>詳細說明</strong>：<code>-Wswitch</code> 只在 <code>switch</code> 的對象是 <code>enum</code> 型別、而且沒有 <code>default</code> 時檢查。列舉常數本身的型別是 <code>int</code>。</p>
+<p><strong>詳細說明</strong>：本機實測：<code>warning: enumeration value ‘PURPLE’ not handled in switch [-Wswitch]</code>。<code>-Wswitch</code> 只在 <code>switch</code> 的對象是 <code>enum</code> 型別、而且沒有 <code>default</code> 時檢查，所以 kernel 對 <code>enum</code> 做 <code>switch</code> 時不寫 <code>default</code>：以後加新值，所有沒處理到它的 <code>switch</code> 都會被點名。這也是 <code>enum</code> 比 <code>#define</code> 好的地方之一（另外還有 gdb 印得出名字、有作用範圍）；C 本身不檢查範圍，<code>enum color c = 42;</code> 不會警告。</p>
 </details>
 </li>
 <li>
@@ -2408,8 +2449,19 @@ exit=139
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
-<p>執行結果是 <code>-7 0 5 42 2147483647 -2147483648</code>。
-(1) <code>int (*op)(int, int);</code> 和 <code>int *op(int, int);</code> 各宣告了什麼？括號為什麼不能省？(2) 上面的排序為什麼把 −2147483648 排到最後？比較函式要怎麼寫才不會出錯？(3) 情境題：第七節的 <code>devread.c</code> 有一張 <code>static const struct dev_ops devices[]</code>（<code>zero</code>、<code>count</code>、<code>null</code> 三列，每列是名字和一個 <code>read</code> 函式指標），<code>main</code> 用 <code>find_dev</code> 找到那一列再呼叫 <code>dev-&gt;read(buf, sizeof(buf))</code>。要加一個新裝置 <code>random</code>，要改哪些地方？為什麼 <code>main</code> 不用改？這張表為什麼要宣告成 <code>const</code>？(4) 透過函式指標呼叫，組合語言是 <code>call *%rcx</code>；一般呼叫是 <code>call add</code>。兩者差在哪？<code>dev_read</code> 的 <code>-O2</code> 版是 <code>movq 8(%rax), %rax</code> 接 <code>jmp *8(%rax)</code>，這兩個 <code>8</code> 各是什麼？</p>
+<p>執行結果是 <code>-7 0 5 42 2147483647 -2147483648</code>。</p>
+<pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">dev_ops</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">size_t</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">read</span><span class="p">)(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="kt">size_t</span><span class="w"> </span><span class="n">n</span><span class="p">);</span>
+<span class="p">};</span>
+
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">dev_ops</span><span class="w"> </span><span class="n">devices</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="p">{</span><span class="w"> </span><span class="p">.</span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;zero&quot;</span><span class="p">,</span><span class="w">  </span><span class="p">.</span><span class="n">read</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zero_read</span><span class="w"> </span><span class="p">},</span>
+<span class="w">	</span><span class="p">{</span><span class="w"> </span><span class="p">.</span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;count&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">.</span><span class="n">read</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">count_read</span><span class="w"> </span><span class="p">},</span>
+<span class="w">	</span><span class="p">{</span><span class="w"> </span><span class="p">.</span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;null&quot;</span><span class="p">,</span><span class="w">  </span><span class="p">.</span><span class="n">read</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">null_read</span><span class="w"> </span><span class="p">},</span>
+<span class="p">};</span>
+</code></pre>
+<p>（第七節的 <code>devread.c</code>：<code>main</code> 用 <code>find_dev</code> 在 <code>devices[]</code> 裡用 <code>strcmp</code> 找名字，找到那一列再呼叫 <code>dev-&gt;read(buf, sizeof(buf))</code>；<code>main</code> 和 <code>find_dev</code> 裡沒有任何裝置的名字。）</p>
 <pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">ops</span><span class="w"> </span><span class="p">{</span>
 <span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">open</span><span class="p">)(</span><span class="kt">void</span><span class="p">);</span>
 <span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">read</span><span class="p">)(</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">);</span>
@@ -2425,6 +2477,14 @@ exit=139
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">d</span><span class="o">-&gt;</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">read</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">);</span>
 <span class="p">}</span>
 </code></pre>
+<pre><code class="language-asm"><span class="nl">dev_read:</span>
+<span class="w">	</span><span class="nf">movq</span><span class="w">	</span><span class="nv">%rdi</span><span class="p">,</span><span class="w"> </span><span class="nv">%rax</span><span class="w">            </span><span class="c1"># %rax = d</span>
+<span class="w">	</span><span class="nf">movq</span><span class="w">	</span><span class="nv">%rsi</span><span class="p">,</span><span class="w"> </span><span class="nv">%rdi</span><span class="w">            </span><span class="c1"># buf 變成第 1 個參數</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="nv">%edx</span><span class="p">,</span><span class="w"> </span><span class="nv">%esi</span><span class="w">            </span><span class="c1"># n 變成第 2 個參數</span>
+<span class="w">	</span><span class="nf">movq</span><span class="w">	</span><span class="mi">8</span><span class="p">(</span><span class="nv">%rax</span><span class="p">),</span><span class="w"> </span><span class="nv">%rax</span>
+<span class="w">	</span><span class="nf">jmp</span><span class="w">	</span><span class="p">*</span><span class="mi">8</span><span class="p">(</span><span class="nv">%rax</span><span class="p">)</span>
+</code></pre>
+<p>(1) <code>int (*op)(int, int);</code> 和 <code>int *op(int, int);</code> 各宣告了什麼？各用一句話寫。(2) 抓錯：<code>cmp_sub</code> 把 −2147483648 排到最後。指出錯的那一行，寫出改好的那一行。(3) 要在 <code>devread.c</code> 加一個新裝置 <code>random</code>，要改哪幾個地方？列出來就好（不用寫程式碼）。(4) <code>devices[]</code> 宣告成 <code>const</code>，決定性的好處是什麼？寫一句。(5) 預測：<code>dev_read</code> 的組合語言裡兩個 <code>8</code> 各是哪個欄位的偏移？如果在 <code>struct ops</code> 的 <code>open</code> <strong>前面</strong>再加一個 <code>int (*close)(void);</code>，<code>jmp</code> 那一行會變成什麼？</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>5-1</strong>【<a href="#%E5%87%BD%E5%BC%8F%E4%B9%9F%E6%9C%89%E4%BD%8D%E5%9D%80">第七節〈函式也有位址〉</a>】</p>
@@ -2432,30 +2492,35 @@ exit=139
 <ol>
 <li><code>int (*op)(int, int);</code>：<code>op</code> 是指標，指向「收兩個 <code>int</code>、回傳 <code>int</code>」的函式。</li>
 <li><code>int *op(int, int);</code>：<code>op</code> 是函式（的宣告），回傳 <code>int *</code>。</li>
-<li>函式呼叫的 <code>()</code> 比 <code>*</code> 優先，沒括號時 <code>op</code> 先跟 <code>(int, int)</code> 結合成函式，<code>*</code> 就變成回傳型別的一部分。</li>
 </ol>
+<p><strong>詳細說明</strong>：函式呼叫的 <code>()</code> 比 <code>*</code> 優先，沒括號時 <code>op</code> 先跟 <code>(int, int)</code> 結合成函式，<code>*</code> 就變成回傳型別的一部分；括號讓 <code>*</code> 先跟 <code>op</code> 結合。</p>
 <p><strong>5-2</strong>【<a href="#callbackqsort-%E4%B8%8D%E7%9F%A5%E9%81%93%E6%80%8E%E9%BA%BC%E6%AF%94%E8%AE%93%E4%BD%A0%E5%91%8A%E8%A8%B4%E5%AE%83">第七節〈callback：<code>qsort</code> 不知道怎麼比，讓你告訴它〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>a - b</code> 遇到極端值會有號溢位（例如 2147483647 − (−2147483648) 超出 <code>int</code>），本機得到負數，<code>qsort</code> 就以為大的比較小，排序錯。</li>
-<li>改成只比較不相減：<code>return (x &gt; y) - (x &lt; y);</code>（只會是 1、0、−1），或用 <code>if</code> 分別回傳。</li>
+<li>錯在 <code>return *(const int *)a - *(const int *)b;</code>：相減遇到極端值會有號溢位。</li>
+<li>改成只比較不相減，例如 <code>return (x &gt; y) - (x &lt; y);</code>（先把兩個值取到 <code>int x</code>、<code>int y</code>），或用 <code>if</code> 分別回傳 1、0、−1。</li>
 </ol>
-<p><strong>詳細說明</strong>：有號溢位是未定義行為（第 2 課第八節）；本機實際算出 −1。<code>qsort</code> 只看回傳值的正負。</p>
+<p><strong>詳細說明</strong>：例如 2147483647 − (−2147483648) 超出 <code>int</code>，本機實際算出 −1，<code>qsort</code> 只看回傳值的正負，就以為大的比較小。有號溢位是未定義行為（第 2 課第八節）。</p>
 <p><strong>5-3</strong>【<a href="#%E6%93%8D%E4%BD%9C%E8%A1%A8%E8%A3%9D%E6%BB%BF%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E7%9A%84-struct">第七節〈操作表：裝滿函式指標的 <code>struct</code>〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>只要寫一個 <code>random_read</code> 函式、在 <code>devices[]</code> 加一列 <code>{ .name = &quot;random&quot;, .read = random_read }</code>。</li>
-<li><code>main</code> 只透過表格的形狀（<code>find_dev</code> 查表、<code>dev-&gt;read</code> 呼叫）工作，不認得任何一個具體的裝置，所以不用改。</li>
-<li><code>const</code> 讓表放進唯讀記憶體：函式指標被改掉就等於讓人執行任意程式碼，放在唯讀頁上，就算有越界寫入的 bug 也改不了它。</li>
+<li>寫一個 <code>random_read</code> 函式。</li>
+<li>在 <code>devices[]</code> 加一列 <code>{ .name = &quot;random&quot;, .read = random_read }</code>；<code>main</code>、<code>find_dev</code> 都不用改。</li>
 </ol>
-<p><strong>詳細說明</strong>：這是 good taste 的「資料結構優先」：把選擇放進資料，程式碼只剩一條路徑。kernel 的 <code>file_operations</code> 是同一個形狀，也幾乎都宣告成 <code>static const</code>。</p>
-<p><strong>5-4</strong>【<a href="#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E9%96%93%E6%8E%A5%E5%91%BC%E5%8F%AB-call-">第七節〈組合語言：間接呼叫 <code>call *</code>〉</a>】</p>
+<p><strong>詳細說明</strong>：<code>main</code> 只透過表格的形狀（查表、<code>dev-&gt;read</code> 呼叫）工作，不認得任何一個具體的裝置。這是 good taste 的「資料結構優先」：把選擇放進資料，程式碼只剩一條路徑。kernel 的 <code>file_operations</code> 是同一個形狀。</p>
+<p><strong>5-4</strong>【<a href="#%E6%93%8D%E4%BD%9C%E8%A1%A8%E8%A3%9D%E6%BB%BF%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E7%9A%84-struct">第七節〈操作表：裝滿函式指標的 <code>struct</code>〉</a>、<a href="#4-%E6%93%8D%E4%BD%9C%E8%A1%A8%E7%9A%84-const-%E5%8A%A0%E5%9C%A8%E5%93%AA%E6%94%BE%E5%9C%A8%E5%93%AA%E5%8A%A0%E5%9C%A8%E8%AE%8A%E6%95%B8%E4%B8%8A%E8%BC%89%E5%85%A5%E5%BE%8C%E6%89%8D%E8%AE%8A%E5%94%AF%E8%AE%80">第十節第 4 章</a>】</p>
+<p><strong>核心關鍵</strong>（答到這點就算對）：</p>
+<ol>
+<li>表放進唯讀記憶體，裡面的函式指標在執行時改不掉（就算有越界寫入的 bug 或攻擊，也不能把它換成別的位址去執行）。</li>
+</ol>
+<p><strong>詳細說明</strong>：PIE 下這張表放在 <code>.data.rel.ro</code>：載入時 <code>ld.so</code> 先填好函式位址，再由 RELRO 把那頁改成唯讀；筆記的 <code>poke.c</code> 硬改它會 segfault，拿掉 <code>const</code> 就被改掉。kernel 的 <code>file_operations</code> 也幾乎都宣告成 <code>static const</code>。</p>
+<p><strong>5-5</strong>【<a href="#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E9%96%93%E6%8E%A5%E5%91%BC%E5%8F%AB-call-">第七節〈組合語言：間接呼叫 <code>call *</code>〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>call add</code> 的目的位址是固定寫在指令裡的；<code>call *%rcx</code> 是跳到 <code>%rcx</code> <strong>裡面存的</strong>位址，執行時才決定（間接呼叫）。</li>
-<li>第一個 <code>8</code> 是 <code>ops</code> 在 <code>struct dev</code> 的偏移（<code>name</code> 佔 0～7），讀出 <code>d-&gt;ops</code>；第二個 <code>8</code> 是 <code>read</code> 在 <code>struct ops</code> 的偏移（<code>open</code> 佔 0～7），從表裡讀出函式位址再跳過去。</li>
+<li>第一個 <code>8</code> 是 <code>ops</code> 在 <code>struct dev</code> 的偏移；第二個 <code>8</code> 是 <code>read</code> 在 <code>struct ops</code> 的偏移。</li>
+<li>加了 <code>close</code> 之後變成 <code>jmp *16(%rax)</code>。</li>
 </ol>
-<p><strong>詳細說明</strong>：<code>-O2</code> 用 <code>jmp</code> 不用 <code>call</code> 是尾呼叫：<code>return f(...)</code> 是最後一件事，直接跳過去，<code>f</code> 的 <code>ret</code> 會回到呼叫 <code>dev_read</code> 的人那裡。每多一層 <code>-&gt;</code> 就多一次記憶體讀取。</p>
+<p><strong>詳細說明</strong>：<code>name</code> 佔 0～7，所以 <code>ops</code> 在 8；<code>open</code> 佔 0～7，所以 <code>read</code> 在 8；<code>close</code> 加在最前面後，<code>open</code> 在 8、<code>read</code> 在 16（本機實測）。<code>jmp *</code> 是間接跳躍：跳到記憶體裡<strong>存的</strong>位址，執行時才決定；<code>call add</code> 的目的位址固定寫在指令裡。<code>-O2</code> 用 <code>jmp</code> 不用 <code>call</code> 是尾呼叫：<code>return f(...)</code> 是最後一件事，直接跳過去，<code>f</code> 的 <code>ret</code> 會回到呼叫 <code>dev_read</code> 的人那裡。</p>
 </details>
 </li>
 <li>
@@ -2464,26 +2529,25 @@ exit=139
 <span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mh">0xff</span><span class="p">;</span>
 <span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">*</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">&amp;</span><span class="n">x</span><span class="p">;</span>
 </code></pre>
-<p>(1) 在 x86（小端序）上，<code>a</code>、<code>b</code> 各是多少？(2) 換到大端序的機器，<code>a</code>、<code>b</code> 哪一個會變？為什麼另一個不會變？(3) 驅動程式要描述裝置暫存器（例如「第 4～7 位是鮑率除數」）時，為什麼用遮罩而不用位元欄位？</p>
+<p>(1) 預測：在 x86（小端序）上，<code>a</code>、<code>b</code> 各是多少？(2) 預測：換到大端序的機器，<code>a</code>、<code>b</code> 各是多少？(3) 驅動程式要描述裝置暫存器（例如「第 4～7 位是鮑率除數」）時用遮罩、不用位元欄位。決定這件事的是哪一個機制？寫一句。</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>6-1</strong>【<a href="#1-2-%E7%AC%AC%E5%B9%BE%E4%BD%8D%E6%98%AF%E5%80%BC%E7%9A%84%E6%A6%82%E5%BF%B5%E4%BD%8E%E4%BD%8D%E5%9D%80%E6%98%AF%E8%A8%98%E6%86%B6%E9%AB%94%E7%9A%84%E6%A6%82%E5%BF%B5">第十節第 1 章〈1-2〉</a>】</p>
-<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<p><strong>核心關鍵</strong>（答到這點就算對）：</p>
 <ol>
 <li><code>a</code> = <code>0x78</code>，<code>b</code> = <code>0x78</code>。</li>
 </ol>
 <p><strong>詳細說明</strong>：<code>a</code> 是取值的最低 8 位；<code>b</code> 是讀 <code>x</code> 最低位址的那個 byte，x86 是小端序，最低位址放的剛好是最低位 byte，所以兩者在 x86 上碰巧一樣。</p>
 <p><strong>6-2</strong>【<a href="#1-2-%E7%AC%AC%E5%B9%BE%E4%BD%8D%E6%98%AF%E5%80%BC%E7%9A%84%E6%A6%82%E5%BF%B5%E4%BD%8E%E4%BD%8D%E5%9D%80%E6%98%AF%E8%A8%98%E6%86%B6%E9%AB%94%E7%9A%84%E6%A6%82%E5%BF%B5">第十節第 1 章〈1-2〉</a>〈1-3〉】</p>
-<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<p><strong>核心關鍵</strong>（答到這點就算對）：</p>
 <ol>
-<li><code>b</code> 會變成 <code>0x12</code>：它是拿 <code>&amp;x</code> 去讀<strong>最低位址</strong>的那個 byte，大端序的最低位址放的是最高位 byte。</li>
-<li><code>a</code> 不變，還是 <code>0x78</code>：<code>&amp;</code> 是對載入後的<strong>值</strong>運算，值沒有位址；端序在載入時就處理掉了，<code>0xff</code> 是值的 bit 0～7，不是位址。</li>
+<li><code>a</code> 還是 <code>0x78</code>，<code>b</code> 變成 <code>0x12</code>。</li>
 </ol>
-<p><strong>詳細說明</strong>：組合語言上，<code>x &amp; 0xff</code> 是先 <code>movl</code> 讀 4 byte 拼成值、再在暫存器裡取低 8 位；<code>*(unsigned char *)&amp;x</code> 是 <code>movzbl (位址)</code> 直接讀 1 byte。只有後者跟位址、跟端序有關。</p>
+<p><strong>詳細說明</strong>：<code>b</code> 是拿 <code>&amp;x</code> 去讀<strong>最低位址</strong>的那個 byte，大端序的最低位址放的是最高位 byte。<code>a</code> 不變：<code>&amp;</code> 是對載入後的<strong>值</strong>運算，值沒有位址；端序在載入時就處理掉了，<code>0xff</code> 是值的 bit 0～7，不是位址。組合語言上，<code>x &amp; 0xff</code> 是先 <code>movl</code> 讀 4 byte 拼成值、再在暫存器裡取低 8 位；<code>*(unsigned char *)&amp;x</code> 是 <code>movzbl (位址)</code> 直接讀 1 byte。</p>
 <p><strong>6-3</strong>【<a href="#%E4%BD%8D%E5%85%83%E6%AC%84%E4%BD%8D%E8%AE%93%E7%B7%A8%E8%AD%AF%E5%99%A8%E6%9B%BF%E4%BD%A0%E5%81%9A%E4%BD%8D%E7%A7%BB%E8%88%87%E9%81%AE%E7%BD%A9">第二節〈位元欄位〉</a>最後一點、<a href="#1-1-%E5%85%A9%E7%A8%AE%E6%9A%AB%E5%AD%98%E5%99%A8cpu-%E7%9A%84%E8%88%87%E8%A3%9D%E7%BD%AE%E7%9A%84">第十節第 1 章〈1-1〉</a>】</p>
-<p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
+<p><strong>核心關鍵</strong>（答到這點就算對）：</p>
 <ol>
-<li>裝置暫存器每一位的意義是硬體寫死的；位元欄位放在第幾位由編譯器決定（implementation-defined，例如 gcc 會隨端序改），換架構就可能對不上；遮罩把第幾位寫死在程式碼裡，在哪個架構上都一樣。</li>
+<li>位元欄位放在第幾位由編譯器決定（implementation-defined，gcc 會隨端序改），硬體暫存器每一位的意義卻是寫死的；遮罩把第幾位寫死在程式碼裡，在哪個架構上都一樣。</li>
 </ol>
 <p><strong>詳細說明</strong>：另一個理由是存取寬度與次數：位元欄位的寫入會變成編譯器決定的「讀－改－寫」，遮罩讓你明確控制（K 站）。只在 kernel 內部用的旗標不受這個限制，位元欄位很常見。</p>
 </details>

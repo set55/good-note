@@ -1622,7 +1622,7 @@ gcc 的選項有上千個，完整見 `man gcc`；`gcc --help=common`、`--help=
    > 本機實測：把題目 `main.c` 的 `square(100000)` 改成 `square(50000)`，其餘不變、照題目的指令編譯執行，印出 `-1794967296`。50000² ＝ 2500000000 ＝ `0x9502f900`，還沒超過 32 位元，但最高位元是 1（`0x9` ＝ `1001`），`cltq` 補成全 1 → 2500000000 − 2³² ＝ −1794967296。
    >
    > （2026-10-24 使用者追問「印出來是負數好像不對」，重新實測確認）負數只出現在這一題的寫法（沒有宣告、有 `cltq`）。同樣是 `square(50000)`，換成多檔 2-2 的寫法（`main.c` 引入 `long square(long)` 的標頭檔、`mathx.c` 定義成 `int square(int)`）印的是 **2500000000**：`imul %eax,%eax` 留下 `0x9502f900`，寫 `%eax` 時高 32 位元被清成 0，`main` 照 `long` 讀整個 `%rax`，沒有 `cltq` 去補 1。兩個寫法的 `100000` 都印 1410065408，因為 `0x540be400` 的第 31 位是 0（`0x5` ＝ `0101`），補 0 補 1 結果一樣。差別只有第 31 位是 1 時才看得出來。
-2. 為什麼「定義函式的那個 `.c` 也要 `#include` 自己的標頭檔」？如果 `mathx.c` 沒有 `#include "mathx.h"`，有人把 `mathx.c` 的定義改成 `int square(int x)` 卻忘了改 `mathx.h`，會發生什麼事、在哪個階段（編譯、連結、執行）才發現？為什麼前面的階段都沒擋下來？
+2. 為什麼「定義函式的那個 `.c` 也要 `#include` 自己的標頭檔」？如果 `mathx.c` 沒有 `#include "mathx.h"`，有人把 `mathx.c` 的定義改成 `int square(int x)` 卻忘了改 `mathx.h`，預測：`gcc -Wall -Wextra main.c mathx.c -o app` 編譯連結，會不會有錯誤或警告？執行 `./app` 印出的是不是 10000000000？不是的話，寫出它大概是什麼樣的值。（2026-11-18 依新題型改寫第二問：原題是「會發生什麼事、在哪個階段（編譯、連結、執行）才發現？為什麼前面的階段都沒擋下來？」）
    ```c
    /* mathx.h */
    #ifndef MATHX_H
@@ -1631,6 +1631,13 @@ gcc 的選項有上千個，完整見 `man gcc`；`gcc --help=common`、`--help=
    long square(long x);
 
    #endif
+   ```
+   改過的 `mathx.c`（沒有 `#include "mathx.h"`；檔案：[`quiz-noinclude/mathx.c`](../small-project/s1-06-multi-file/examples/quiz-noinclude/mathx.c)）：
+   ```c
+   int square(int x)
+   {
+       return x * x;
+   }
    ```
    呼叫端 `main.c` 有引入 `mathx.h`（2026-10-22 補上，原題沒寫清楚）：
    ```c
@@ -1663,9 +1670,10 @@ gcc 的選項有上千個，完整見 `man gcc`；`gcc --help=common`、`--help=
    >
    > **2-2**【[第三節](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#定義的那個-c-為什麼也要-include-自己的標頭檔)〈定義的那個 `.c` 為什麼也要 `#include` 自己的標頭檔〉最後一段】核心關鍵：
    >
-   > 1. 編譯不報錯：`mathx.c` 沒引入 `mathx.h`，編譯器看不到舊宣告、沒東西可比；`main.c` 照標頭檔的 `long square(long)` 編，也沒錯。
-   > 2. 連結不報錯：連結器只比名字 `square`。
-   > 3. **執行時**才出錯（結果錯誤，而且可能沒人發現）：呼叫端照 `long` 傳參數、讀 `%rax`，定義端照 `int` 只用 `%edi`、只算 32 位元——又回到第 1 題「連結成功、結果錯誤」。
+   > 1. 編譯、連結都沒有錯誤，也沒有警告。
+   > 2. 執行印出的不是 10000000000，而是 `int` 運算溢位後的錯誤值（本機 `-O0`、`-O2` 都印 `1410065408`）。
+   >
+   > （2026-11-18 依新題型改題，原本的核心關鍵改成說明：編譯不報錯：`mathx.c` 沒引入 `mathx.h`，編譯器看不到舊宣告、沒東西可比；`main.c` 照標頭檔的 `long square(long)` 編，也沒錯；連結不報錯：連結器只比名字 `square`；**執行時**才出錯（結果錯誤，而且可能沒人發現）：呼叫端照 `long` 傳參數、讀 `%rax`，定義端照 `int` 只用 `%edi`、只算 32 位元——又回到第 1 題「連結成功、結果錯誤」。）
    >
    > 詳細說明：實驗 `../small-project/s1-06-multi-file/examples/quiz-noinclude/`：`mathx.h`（檔案：[`mathx.h`](../small-project/s1-06-multi-file/examples/quiz-noinclude/mathx.h)）就是題目給的標頭檔；`mathx.c`（檔案：[`mathx.c`](../small-project/s1-06-multi-file/examples/quiz-noinclude/mathx.c)）改成 `int`、而且**沒有**引入標頭檔：
    >
@@ -1976,7 +1984,7 @@ gcc 的選項有上千個，完整見 `man gcc`；`gcc --help=common`、`--help=
    > ```
    >
    > `server.d` 第 1 行就是原本漏掉的相依，第 2 行 `config.h:` 是 `-MP` 加的空規則。（只改這一次的話，手動把 `config.h` 加進兩條規則的先決條件也行，但之後每加一個 `#include` 都要記得改，所以讓 gcc 產生。）
-6. （2026-10-20 提問「符號代表什麼」追加，出處：[第一節](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#一本課在做什麼編譯器一次只看一個-c)〈上面說的「符號」到底是什麼〉）下面的 `t.c` 用 `gcc -c t.c` 編成 `t.o`。哪些名字會出現在 `t.o` 的符號表裡？其中哪些是「這個檔案提供」、哪些是「需要別人提供」？`n`、`sum`、`i` 為什麼不在符號表裡？對連結器來說，符號表裡的一個符號代表什麼、拿來做什麼用？
+6. （2026-10-20 提問「符號代表什麼」追加，出處：[第一節](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#一本課在做什麼編譯器一次只看一個-c)〈上面說的「符號」到底是什麼〉）下面的 `t.c` 用 `gcc -c t.c` 編成 `t.o`。(1) 哪些名字會出現在 `t.o` 的符號表裡？其中哪些是「這個檔案提供」、哪些是「需要別人提供」？(2) 對或錯：「`n`、`sum`、`i` 不在符號表裡，是因為它們是函式裡的變數；函式裡宣告的變數都不會進符號表。」錯的話，寫一個反例（一行宣告）。(3) 預測：下面 6 行是 `objdump -dr --no-show-raw-insn t.o` 的節錄（重定位那幾行拿掉了）。哪幾行底下會有重定位項目？各標著哪個符號名字？（承上）連結器替每個洞找到那個名字的定義之後，還要做哪一件事？寫一句。（2026-11-18 依新題型改寫 (2)、(3)：原題是「`n`、`sum`、`i` 為什麼不在符號表裡？」「對連結器來說，符號表裡的一個符號代表什麼、拿來做什麼用？」）
    ```c
    #include <stdio.h>
 
@@ -1999,6 +2007,16 @@ gcc 的選項有上千個，完整見 `man gcc`；`gcc --help=common`、`--help=
    }
    ```
    編譯：`gcc -c t.c`（只編不連結；`limit` 沒有定義，連結會失敗，這題不用連結）
+
+   (3) 用的 6 行（本機 `gcc -c t.c` 後 `objdump -dr --no-show-raw-insn t.o` 的節錄，重定位那幾行拿掉了；`0x0(%rip)` 的 `0x0` 是組譯時先填的 0）：
+   ```asm
+      8:	mov    %rdi,-0x18(%rbp)      # add：把參數 n 存進堆疊
+      c:	mov    0x0(%rip),%rdx        # add：讀 total
+     1a:	mov    %rax,-0x8(%rbp)       # add：把 sum 存進堆疊
+     4e:	addl   $0x1,-0x4(%rbp)       # main：i++
+     5f:	mov    0x0(%rip),%rax        # main：讀 limit
+     75:	call   7a <main+0x4e>        # main：呼叫 puts
+   ```
    > **參考答案**（核心關鍵＋詳細說明）
    >
    > **6-1**【[第一節](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#一本課在做什麼編譯器一次只看一個-c)〈上面說的「符號」到底是什麼〉】核心關鍵：
@@ -2009,30 +2027,60 @@ gcc 的選項有上千個，完整見 `man gcc`；`gcc --help=common`、`--help=
    >
    > 詳細說明：`nm t.o` 是同一份的精簡版：`T add`、`T main`、`B total`（`.bss`，初值 0）、`U limit`、`U puts`。`extern` 宣告的變數跟呼叫了但沒定義的函式，在符號表裡是同一種東西：`UND`、`NOTYPE`（這個檔案只知道名字）。
    >
-   > **6-2**【[第一節](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#一本課在做什麼編譯器一次只看一個-c)〈上面說的「符號」到底是什麼〉「區域變數不是符號」那段】核心關鍵：
+   > **6-2**【[第一節](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#一本課在做什麼編譯器一次只看一個-c)〈上面說的「符號」到底是什麼〉「區域變數不是符號」那段、[第五節〈函式裡的 `static`〉](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#函式裡的-static不放堆疊值留到下一次)】核心關鍵：
    >
-   > 1. `n`（參數）、`sum`、`i` 是函式裡的變數，放在堆疊框（或暫存器），位址是執行時 `%rbp` 的偏移。
-   > 2. 這個偏移編譯器自己就寫得出來，不需要連結器決定位址，所以不需要名字、不進符號表。
+   > 1. 錯；反例：函式裡的 `static` 變數，例如 `static int n = 0;`（`nm` 看得到 `b n.0`）。
    >
-   > 詳細說明：`objdump -dr t.o` 的 `add` 裡，`mov %rdi,-0x18(%rbp)`（存 `n`）、`mov %rax,-0x8(%rbp)`（存 `sum`）下面都沒有重定位項目；讀寫 `total` 的 `mov 0x0(%rip),%rdx` 下面才有 `R_X86_64_PC32 total-0x4`。有洞的地方才需要名字。
+   > （2026-11-18 依新題型改題，原本的核心關鍵改成說明：`n`、`sum`、`i` 放在堆疊框（或暫存器），位址是執行時 `%rbp` 的偏移；這個偏移編譯器自己就寫得出來，不需要連結器決定位址，所以不需要名字、不進符號表。）
+   >
+   > **詳細說明**：決定要不要進符號表的不是「是不是函式裡的變數」，而是**位址要不要連結器來填**。函式裡的 `static` 變數放在 `.bss`／`.data`，位址要連結時才定，所以有 `LOCAL` 符號（gcc 加 `.0` 避免撞名）。本機實測第五節的 `nextid.c`（檔案：[`nextid.c`](../small-project/s1-06-multi-file/examples/staticlocal/nextid.c)）：
+   >
+   > ```c
+   > #include <stdio.h>
+   >
+   > int next_id(void)
+   > {
+   >     static int n = 0;   /* 只初始化一次，值留到下一次呼叫 */
+   >     n = n + 1;
+   >     return n;
+   > }
+   >
+   > int plain_id(void)
+   > {
+   >     int n = 0;          /* 每次呼叫都重新放在堆疊上、重新設成 0 */
+   >     n = n + 1;
+   >     return n;
+   > }
+   >
+   > int main(void)
+   > {
+   >     for (int i = 0; i < 3; i++)
+   >         printf("next_id() = %d, plain_id() = %d\n", next_id(), plain_id());
+   >     return 0;
+   > }
+   > ```
+   >
+   > `gcc -c nextid.c && nm nextid.o` 印出 `T main`、`b n.0`、`T next_id`、`T plain_id`、`U printf`：兩個都叫 `n`，只有 `static` 那個（`n.0`）進了符號表，`plain_id` 的 `n`、`main` 的 `i` 都沒有。
    >
    > **6-3**【[第一節](../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#一本課在做什麼編譯器一次只看一個-c)〈上面說的「符號」到底是什麼〉】核心關鍵：
    >
-   > 1. 一個符號 ＝ 名字＋它在哪裡（區段、偏移、大小）；有定義的代表「這個檔案提供」，`UND` 代表「這個檔案需要」。
-   > 2. 連結器用它做**符號解析**：把每個 `UND` 跟別的 `.o`／函式庫的 `GLOBAL` 定義配對（只比名字）。
-   > 3. 再做**重定位**：算出每個符號的最終位址，填進機器碼裡標著那個符號名字的洞。
+   > 1. 有重定位項目的是 `c`（`total`）、`5f`（`limit`）、`75`（`puts`）三行；`8`、`1a`、`4e`（`n`、`sum`、`i`）沒有。
+   > 2. 重定位：算出那個符號的最終位址，填進機器碼裡的洞。
    >
-   > 詳細說明：`objdump -dr --no-show-raw-insn t.o` 裡有洞的指令（只截有重定位項目的幾行）：
+   > （2026-11-18 依新題型改題，原本的核心關鍵改成說明：一個符號 ＝ 名字＋它在哪裡（區段、偏移、大小）；有定義的代表「這個檔案提供」，`UND` 代表「這個檔案需要」；連結器用它做**符號解析**（把每個 `UND` 跟別的 `.o`／函式庫的 `GLOBAL` 定義配對，只比名字），再做**重定位**。）
+   >
+   > **詳細說明**：本機 `objdump -dr --no-show-raw-insn t.o` 實際的輸出（只截這 6 行與它們底下的重定位項目）：
    >
    > ```text
-   >    c:	mov    0x0(%rip),%rdx        # add 讀 total
+   >    8:	mov    %rdi,-0x18(%rbp)
+   >    c:	mov    0x0(%rip),%rdx        # 13 <add+0x13>
    > 			f: R_X86_64_PC32	total-0x4
-   >   49:	call   4e <main+0x22>        # main 呼叫 add
-   > 			4a: R_X86_64_PLT32	add-0x4
-   >   5f:	mov    0x0(%rip),%rax        # main 讀 limit
+   >   1a:	mov    %rax,-0x8(%rbp)
+   >   4e:	addl   $0x1,-0x4(%rbp)
+   >   5f:	mov    0x0(%rip),%rax        # 66 <main+0x3a>
    > 			62: R_X86_64_PC32	limit-0x4
-   >   75:	call   7a <main+0x4e>        # main 呼叫 puts
+   >   75:	call   7a <main+0x4e>
    > 			76: R_X86_64_PLT32	puts-0x4
    > ```
    >
-   > 每個洞都標著一個符號名字，連結器的工作就是「找到這個名字的定義（解析）→ 算出位址填進去（重定位）」。`limit` 找不到任何定義，所以這題連結會 `undefined reference to 'limit'`。
+   > 每個洞都標著一個符號名字，連結器的工作就是「找到這個名字的定義（解析）→ 算出位址填進去（重定位）」。`limit` 找不到任何定義，所以這題連結會 `undefined reference to 'limit'`。堆疊上的變數用 `-0x18(%rbp)` 這種偏移，組譯時就寫死了，沒有洞。

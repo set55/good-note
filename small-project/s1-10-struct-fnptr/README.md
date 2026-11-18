@@ -11,11 +11,13 @@
 - **寫程式的題目，驗證由 Claude 執行**：題目列出要跑的指令，你只要寫好程式、說一聲；Claude 編譯、執行，把實際輸出貼在批改裡。先過規格，再評 good taste（`CLAUDE.md`「批改」的四個階段）。
 - 寫程式的題目排在最後（第 4 題）；第 1～3 題不用寫程式。
 
-每題「解釋原因」的地方都標了答案的來源：
+**題型**（2026-11-18 照新題型重出）：大多數小題只問**結果**（值、那一行、偏移、輸出），寫幾個值或一兩行就好，**不用附理由**；寫著「哪一個機制？寫一句」的小題才寫理由，而且只要一句。預測錯了，原因由 Claude 在批改裡補。
+
+每題都標了答案的來源：
 - 【筆記第 X 節】：本課教過，回筆記那一節找。
 - 【新觀念，先猜】：還沒教過，寫下你的猜測就好，猜錯不算錯。
 
-**「先預測」的題目，一定要先把預測寫進作答框，再執行。** 預測錯了沒關係，把錯在哪裡寫下來，這才是練習的重點。
+**「先預測」的題目，一定要先把預測寫進作答框，再執行。** 預測錯了沒關係，批改時會講原因。
 
 **怎麼作答**：每個小題下面有作答框，直接寫在裡面（把 `YYYY-MM-DD` 換成作答日期）。程式碼寫在 `hw4/` 的 `.c` 檔裡。批改與參考答案寫在作答框正下方，不重答。
 
@@ -59,19 +61,19 @@ struct pkt {
 };
 ```
 
-### 1-1. 先預測：每個欄位的偏移（`offsetof`）是多少？`sizeof(struct pkt)` 是多少？哪裡補了 padding、各補幾 byte？為什麼補在那裡？【筆記第二節〈對齊規則〉、〈實驗：同樣四個欄位，換個順序就差 8 byte〉】
+### 1-1. 先預測：每個欄位的偏移（`offsetof`）是多少？`sizeof(struct pkt)` 是多少？哪裡補了 padding、各補幾 byte？【筆記第二節〈對齊規則〉、〈實驗：同樣四個欄位，換個順序就差 8 byte〉】
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-### 1-2. 重排欄位讓 `sizeof` 最小：寫出你的順序、新的偏移與 `sizeof`，以及為什麼這樣排最小。`struct pkt arr[3]` 重排前後各佔幾 byte？【筆記第二節】
+### 1-2. 重排欄位讓 `sizeof` 最小：寫出你的順序、新的偏移與 `sizeof`。`struct pkt arr[3]` 重排前後各佔幾 byte？【筆記第二節】
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-### 1-3. 原本的順序加上 `__attribute__((packed))`，`sizeof` 是多少？跟 1-2 重排的結果比，為什麼 kernel 選擇重排而不是 `packed`？【筆記第二節〈尾巴的 padding 是為了陣列；`packed` 拿掉 padding 的代價〉】
+### 1-3. 原本的順序加上 `__attribute__((packed))`，`sizeof` 是多少？跟 1-2 重排的結果比，讓 kernel 選擇重排而不是 `packed` 的是哪一個代價？寫一句。【筆記第二節〈尾巴的 padding 是為了陣列；`packed` 拿掉 padding 的代價〉】
 
 寫完 1-1～1-3 跟 Claude 說，Claude 會用 `offsetof`／`sizeof` 實際印出來對答案。
 
@@ -103,7 +105,42 @@ void (*x7[4])(int);
 ```
 ```
 
-### 2-2. `strlen` 的宣告是 `size_t strlen(const char *s);`。為什麼參數要寫 `const`？如果它寫成 `size_t strlen(char *s);`，呼叫 `strlen(name)`（`name` 是 `const char *`）時會發生什麼事？反過來把 `char *` 交給 `const char *` 參數為什麼沒事？【筆記第六節〈函式參數的 `const`：給呼叫者的承諾〉】
+### 2-2. 先預測：下面用 `gcc -Wall -Wextra len.c -o len` 編譯，A～D 哪幾行會有警告？警告說的是什麼（一句話）？再寫一句：決定「把 `char *` 交給 `const char *` 參數沒事」的是哪一條規則？【筆記第六節〈函式參數的 `const`：給呼叫者的承諾〉】
+
+```c
+#include <stddef.h>
+
+size_t my_len(char *s)
+{
+	size_t n = 0;
+
+	while (s[n])
+		n++;
+	return n;
+}
+
+size_t c_len(const char *s)
+{
+	size_t n = 0;
+
+	while (s[n])
+		n++;
+	return n;
+}
+
+int main(void)
+{
+	const char *name = "abc";
+	char buf[] = "xyz";
+	size_t t = 0;
+
+	t += my_len(name);	/* A */
+	t += my_len(buf);	/* B */
+	t += c_len(name);	/* C */
+	t += c_len(buf);	/* D */
+	return (int)t;
+}
+```
 
 **第 1 次（YYYY-MM-DD）**
 ```
@@ -113,7 +150,7 @@ void (*x7[4])(int);
 
 ## 3. 從組合語言反推版面；預測 `union` 的輸出
 
-### 3-1. 下面的函式用 `gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none item.c` 編譯。說明每一行在做什麼，並從組合語言推出：`qty`、`price` 的偏移各是多少？`sizeof(struct item)` 是多少？為什麼？【筆記第三節〈`nth_score`：`struct` 的陣列〉；`salq` 是左移，見第 9 課第二節】
+### 3-1. 下面的函式用 `gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none item.c` 編譯。從組合語言讀出：`qty`、`price` 的偏移各是多少？`sizeof(struct item)` 是多少？`salq $4, %rsi` 算的是 C 裡的什麼（寫成式子）？【筆記第三節〈`nth_score`：`struct` 的陣列〉；`salq` 是左移，見第 9 課第二節】
 
 ```c
 struct item {
@@ -142,13 +179,13 @@ line_total:
 ```
 ```
 
-### 3-2. 為什麼讀 `qty` 用的是 `movslq`（4 byte 符號擴展成 8 byte），而不是 `movl`？【第 4 課第二節〈寫低位的名字時，高位會怎樣？〉的 `movslq`；`int` 與 `long` 運算時的轉換見第 9 課第十節第 10 章〈整數提升的範圍〉】
+### 3-2. 讀 `qty` 用的是 `movslq`（4 byte 符號擴展成 8 byte），不是 `movl`——決定這件事的是哪一個 C 的規則？寫一句。【第 4 課第二節〈寫低位的名字時，高位會怎樣？〉的 `movslq`；`int` 與 `long` 運算時的轉換見第 9 課第十節第 10 章〈整數提升的範圍〉】
 
 **第 1 次（YYYY-MM-DD）**
 ```
 ```
 
-### 3-3. 先預測：下面的程式印出 A～E 各是什麼？為什麼？【筆記第四節；位元組順序見第 2 課第三節】
+### 3-3. 先預測：下面的程式印出 A～E 各是什麼？只寫值。【筆記第四節；位元組順序見第 2 課第三節】
 
 ```c
 #include <stdio.h>
@@ -249,7 +286,7 @@ cd hw4
 ```
 ```
 
-### 4-2. 如果要再加一個 `xml` 格式，你的程式要改哪幾個地方？處理數字的那段程式碼要不要改？為什麼？`json` 的逗號（最後一個不加）你是怎麼處理的、為什麼這樣設計？【筆記第七節〈操作表〉；逗號的處理是你自己的設計，說明理由即可】
+### 4-2. 如果要再加一個 `xml` 格式，你的程式要改哪幾個地方（列出來）？處理數字的那段程式碼要不要改（要／不要）？`json` 的逗號（最後一個不加）你是怎麼處理的（一句話說做法）？【筆記第七節〈操作表〉；逗號的處理是你自己的設計】
 
 **第 1 次（YYYY-MM-DD）**
 ```

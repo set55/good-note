@@ -2085,8 +2085,10 @@ $ objdump -t poke_np | grep ' table$'
 ## 自我測驗
 
 > 參考答案寫在每題下面，HTML 版預設收起；作答時先不要打開，寫完再對答案。作答寫在 [`small-project/s1-10-struct-fnptr/quiz.md`](../small-project/s1-10-struct-fnptr/quiz.md)。
+>
+> 2026-11-18 照新題型重出（`CLAUDE.md` 筆記撰寫規範第 10 點〈題型〉）：大多數小題只問**結果**（值、那一行、反例），寫幾個值或一兩行就好；每個大題最多一個小題問「決定它的是哪一個機制」，寫一句就好。
 
-1. 下面兩個 `struct` 欄位一樣，差在第二個加了 `packed`。`sizeof(struct tail)` 是 8、`sizeof(struct tight)` 是 5。
+1. 尾巴的 padding 與 `packed`。
    ```c
    struct tail {
    	int i;
@@ -2098,7 +2100,14 @@ $ objdump -t poke_np | grep ' table$'
    	char c;
    } __attribute__((packed));
    ```
-   (1) `struct tail` 尾巴那 3 byte 為什麼要補？如果大小是 5，`struct tail t[2];` 的 `t[1].i` 會有什麼問題？(2) `struct tight p[2];` 之後寫 `int *ip = &p[1].i;`，gcc 為什麼警告？為什麼在 x86 上照樣跑得出正確結果，換一個架構卻可能當掉？(3) 情境題：同事想把 kernel 裡一個很常用的 `struct { char a; long b; char c; }`（24 byte）加上 `packed` 省空間。你會建議怎麼做？為什麼不用 `packed`？什麼情況才該用 `packed`？
+   (1) 預測：`struct tail t[2];` 的 `(char *)&t[1].i - (char *)&t[0]` 是多少？假設 `struct tail` 尾巴不補、大小是 5，`t[1].i` 的偏移會是多少？它是不是 4 的倍數？(2) `struct tight p[2];` 之後寫 `int *ip = &p[1].i;`，gcc 會警告。同一支程式在 x86 上跑得出正確結果，換到某些架構卻會當掉——決定這個差別的是哪一個機制？寫一句。(3) 下面這個 `struct` 是 24 byte。只能調整欄位順序（不准用 `packed`），`sizeof` 最小能到多少？寫出一個順序。原本的順序加上 `__attribute__((packed))`，`sizeof` 是多少？
+   ```c
+   struct s {
+   	char a;
+   	long b;
+   	char c;
+   };
+   ```
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
@@ -2106,31 +2115,29 @@ $ objdump -t poke_np | grep ' table$'
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. 陣列元素緊緊相鄰，`t[1]` 從 `t[0]` 加 `sizeof` 的地方開始。
-   > 2. 大小補到 `struct` 對齊（4）的倍數，才能讓**每一個**元素的 `i` 都落在 4 的倍數上；大小是 5 的話 `t[1].i` 在偏移 5，沒對齊。
+   > 1. 8。
+   > 2. 5，不是 4 的倍數（沒對齊）。
    >
-   > **詳細說明**：本機實測 `&t[0].i = …d0`、`&t[1].i = …d8`。單一個 `struct tail` 不補也不會沒對齊，尾巴的 padding 完全是為了陣列。
+   > **詳細說明**：陣列元素緊緊相鄰，`t[1]` 從 `t[0]` 加 `sizeof` 的地方開始，所以差的就是 `sizeof(struct tail)` ＝ 8（本機實測 8）。大小補到 `struct` 對齊（4）的倍數，**每一個**元素的 `i` 才會落在 4 的倍數上；單一個 `struct tail` 不補也不會沒對齊，尾巴的 padding 完全是為了陣列。
    >
    > **1-2**【[第二節〈尾巴的 padding 是為了陣列〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#尾巴的-padding-是為了陣列packed-拿掉-padding-的代價)、〈對齊規則〉後面的「為什麼要對齊」】
    >
-   > **核心關鍵**（答到這幾點就算對）：
+   > **核心關鍵**（答到這點就算對）：
    >
-   > 1. `packed` 讓對齊變 1，`p[1].i` 的位址（本機 `…cb`）不是 4 的倍數；存進一般的 `int *` 後，透過它存取的程式碼會假設它對齊。
-   > 2. x86 允許沒對齊的存取（只是可能變慢，要跨兩個區塊搬），所以結果正確；有些架構（舊 ARM、SPARC）沒對齊的存取會觸發例外，程式當掉。
+   > 1. 硬體對「沒對齊的存取」的規定不同：x86 允許（只是可能變慢），有些架構（舊 ARM、SPARC）不允許、會觸發例外。
    >
-   > **詳細說明**：警告名稱是 `-Waddress-of-packed-member`。直接寫 `p[1].i = 7` 不會警告，因為編譯器知道它是 packed 欄位，會在需要的架構上產生逐 byte 的存取；拿出位址後這個資訊就丟了。
+   > **詳細說明**：`packed` 讓對齊變 1，`p[1].i` 的位址（本機 `…cb`）不是 4 的倍數；存進一般的 `int *` 後，透過它存取的程式碼會假設它對齊，所以 gcc 用 `-Waddress-of-packed-member` 警告。直接寫 `p[1].i = 7` 不會警告，因為編譯器知道它是 packed 欄位，會在需要的架構上產生逐 byte 的存取；拿出位址後這個資訊就丟了。
    >
    > **1-3**【[第二節〈實驗：同樣四個欄位，換個順序就差 8 byte〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#實驗同樣四個欄位換個順序就差-8-byte)、〈尾巴的 padding 是為了陣列〉】
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. 重排欄位、由大排到小：`long b; char a; char c;` 變成 16 byte。
-   > 2. 不用 `packed` 的理由：`packed` 會讓 `b` 沒對齊，每次存取都可能變慢（或在某些架構上當掉、要用逐 byte 的存取），而重排一樣省空間、沒有這個代價。
-   > 3. `packed` 只用在版面是外面規定的時候：網路封包標頭、檔案格式、硬體暫存器。
+   > 1. 最小 16，順序要讓兩個 `char` 相鄰，例如 `long b; char a; char c;`（`char a; char c; long b;` 也是 16）。
+   > 2. `packed` 是 10。
    >
-   > **詳細說明**：原本 `a` 在 0、`b` 在 8（補 7）、`c` 在 16、尾巴補 7，共 24；重排後 `b` 0、`a` 8、`c` 9、尾巴補 6，共 16。加 `packed` 是 10，比 16 小，但換來的是每次讀 `b` 都沒對齊。可以用 `-Wpadded` 或 `pahole` 找洞。
+   > **詳細說明**：原本 `a` 在 0、`b` 在 8（補 7）、`c` 在 16、尾巴補 7，共 24；重排後 `b` 0、`a` 8、`c` 9、尾巴補 6，共 16（本機實測 24、10）。`packed` 比 16 小，但換來的是每次讀 `b` 都沒對齊，所以 kernel 選重排；`packed` 只用在版面是外面規定的時候（網路封包標頭、檔案格式、硬體暫存器）。可以用 `-Wpadded` 或 `pahole` 找洞。
 
-2. 下面是 `access.c` 的兩個函式與它們的 `-O2` 組合語言（`gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none access.c`）。
+2. 從組合語言看欄位存取。下面是 `access.c` 的兩個函式與它們的 `-O2` 組合語言（`gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none access.c`）。
    ```c
    struct point {
    	int x;
@@ -2163,36 +2170,34 @@ $ objdump -t poke_np | grep ' table$'
    	movl	8(%rdi,%rax,4), %eax  # %eax = 位址 %rdi + %rax*4 + 8 的 4 byte
    	ret
    ```
-   (1) `nth_score` 的 `movl` 讀的是哪個位址（用 `r`、`i` 表示）？為什麼要先 `leaq` 算 `3i`、再在定址模式裡乘 4，而不直接乘 12？(2) 定址模式裡的 `8` 代表什麼？為什麼是 8 而不是 5（`char` 1 byte＋`int` 4 byte）？(3) `get_y_val` 為什麼要 `shrq $32`？kernel 為什麼幾乎都傳 `struct` 的指標而不是整個 `struct`？
+   (1) `nth_score` 的 `movl` 讀的是哪個位址？用 `r`、`i` 寫成一個式子。(2) 預測：把 `struct rec` 的 `char tag;` 改成 `long tag;`，其他不變。`sizeof(struct rec)` 變成多少？`score` 的偏移變成多少？(3) 預測：再寫一個 `int get_x_val(struct point p) { return p.x; }`，同樣用 `-O2` 編譯，它的組合語言是哪幾行？
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
    > **2-1**【[第三節〈`nth_score`：`struct` 的陣列〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#三組合語言怎麼存取-struct-的欄位)】
    >
-   > **核心關鍵**（答到這幾點就算對）：
+   > **核心關鍵**（答到這點就算對）：
    >
-   > 1. 位址是 `r + i × 12 + 8`：`r[i]` 在 `r + i × sizeof(struct rec)`，`sizeof` 是 12。
-   > 2. 定址模式的比例只能是 1、2、4、8，不能是 12，所以拆成 `3i × 4`。
+   > 1. `r + 12i + 8`（寫成 `r + 3i × 4 + 8` 也對）。
    >
-   > **詳細說明**：`leaq (%rsi,%rsi,2)` 是用 `lea` 做算術（第 4 課），算出 `i + 2i = 3i`；`movl 8(%rdi,%rax,4)` 再算 `r + 3i × 4 + 8`。
+   > **詳細說明**：`r[i]` 在 `r + i × sizeof(struct rec)`，`sizeof` 是 12（`tag` 1＋padding 3＋`id` 4＋`score` 4）；`8` 是 `score` 的偏移。定址模式的比例只能是 1、2、4、8，不能是 12，所以先用 `leaq (%rsi,%rsi,2)` 算 `3i`（用 `lea` 做算術，第 4 課），再在定址模式裡乘 4。
    >
    > **2-2**【[第二節〈對齊規則〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#對齊規則每個欄位放在自己大小的倍數上)、第三節】
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `8` 是 `score` 欄位的偏移（`offsetof(struct rec, score)`），在編譯時就固定。
-   > 2. `id` 是 `int`，要放在 4 的倍數上，`tag` 後面補 3 byte，`id` 在 4、`score` 在 8；所以不是 5。
+   > 1. `sizeof` 是 16。
+   > 2. `score` 的偏移是 12。
    >
-   > **詳細說明**：`struct rec` 是 1＋3（padding）＋4＋4 ＝ 12，對齊 4，剛好是 4 的倍數，尾巴不用補。
+   > **詳細說明**：`tag` 0～7、`id` 8～11、`score` 12～15，`struct` 對齊 8，16 剛好是 8 的倍數、尾巴不用補。本機實測 `-O2` 的 `nth_score` 變成 `salq $4, %rsi`（`i × 16`，16 是 2 的次方，直接左移）接 `movl 12(%rsi,%rdi), %eax`，連 `leaq` 都不用了。
    >
    > **2-3**【[第三節〈`get_y_val`：`struct` 整個傳值〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#三組合語言怎麼存取-struct-的欄位)】
    >
-   > **核心關鍵**（答到這幾點就算對）：
+   > **核心關鍵**（答到這點就算對）：
    >
-   > 1. 8 byte 的 `struct point` 傳值時整個放在一個暫存器 `%rdi`：`x`（偏移 0）在低 32 位、`y`（偏移 4）在高 32 位，右移 32 才把 `y` 移到低位。
-   > 2. 傳值要複製整個 `struct`（大的會複製到堆疊上），kernel 的 `struct` 動輒幾百 byte 到幾 KB；傳指標只複製 8 byte 的位址，而且被呼叫的函式可以改到原本那一份。
+   > 1. `movl %edi, %eax` 接 `ret`，沒有 `shrq`。
    >
-   > **詳細說明**：x86-64 System V ABI 規定 16 byte 以內的小 `struct` 用暫存器傳，超過就放記憶體。小端序讓偏移較大的欄位落在暫存器的高位。
+   > **詳細說明**：8 byte 的 `struct point` 傳值時整個放在 `%rdi`：`x`（偏移 0）在低 32 位、`y`（偏移 4）在高 32 位（小端序讓偏移大的欄位落在高位）。`y` 要右移 32 才到低位，`x` 本來就在低 32 位，`movl` 取低 4 byte 就是它（本機實測）。kernel 幾乎都傳 `struct` 的指標：傳值要複製整個 `struct`，kernel 的 `struct` 動輒幾百 byte。
 
 3. `const` 與 `volatile`。`castaway.c` 用轉型拿掉 `const` 再寫：
    ```c
@@ -2216,14 +2221,11 @@ $ objdump -t poke_np | grep ' table$'
    	return 0;
    }
    ```
-   `-O0` 編譯執行印出 `local = 6, *p = 6`、`about to write limit`，然後結束狀態 139；`-O2` 印出 `local = 5, *p = 6`、`about to write limit`、`limit = 100`，結束狀態 0。
-   另外，`volatile.c` 的兩個函式在 `-O2` 編成：
+   另外，`volatile.c` 的 `wait_flag` 在 `-O2` 編成：
    ```c
    int flag;
-   volatile int vflag;
 
-   void wait_flag(void)  { while (!flag) ; }
-   void wait_vflag(void) { while (!vflag) ; }
+   void wait_flag(void) { while (!flag) ; }
    ```
    ```asm
    wait_flag:
@@ -2234,14 +2236,8 @@ $ objdump -t poke_np | grep ' table$'
    	jmp	.L3                   # 跳回自己
    .L1:
    	ret
-   wait_vflag:
-   .L6:
-   	movl	vflag(%rip), %eax     # 讀 vflag
-   	testl	%eax, %eax
-   	je	.L6                   # 是 0 就跳回 .L6
-   	ret
    ```
-   (1) `-O0` 時，為什麼寫 `local` 沒事、寫 `limit` 卻 segfault？(2) `-O2` 時，為什麼同一個位址會印出 `local = 5`、`*p = 6` 兩個不同的值？為什麼 `*q = 200` 沒有 segfault？(3) `flag` 是 0 時，`wait_flag` 為什麼會永遠卡住，即使別的執行緒後來把 `flag` 設成 1？`volatile` 讓編譯器做了什麼不一樣的事？(4) kernel 為什麼不鼓勵把共用的變數宣告成 `volatile`？真的要確保某一次讀一定去讀記憶體時，kernel 用什麼？
+   (1) 預測：`gcc -Wall -Wextra -O0 castaway.c -o castaway` 編譯執行，會印出哪幾行？結束狀態是多少？(2) 改用 `-O2` 編譯，印出 `local = 5, *p = 6`、`about to write limit`、`limit = 100`，結束狀態 0。同一個位址印出兩個不同的值、寫 `limit` 也沒當掉——決定這個結果的是哪一個機制？寫一句。(3) 抓錯：`flag` 是 0 時，`wait_flag` 永遠卡住，即使別的執行緒後來把 `flag` 設成 1。指出組合語言裡讓它卡住的那一行；再寫兩種 C 的改法：一種改宣告、一種是 kernel 的寫法，只改迴圈裡那一次讀。(4) 對或錯？「把共用的計數器宣告成 `volatile int`，兩條執行緒各做 `count++` 100 萬次，結果一定是 200 萬。」錯的話，用一句話寫出結果會怎樣、是哪一步出事。
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
@@ -2249,17 +2245,16 @@ $ objdump -t poke_np | grep ' table$'
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `local` 是區域變數，放在堆疊，堆疊的分頁可寫，所以寫得進去。
-   > 2. `limit` 是全域的 const，放在 `.rodata`，載入時對映成唯讀分頁，寫它被 CPU 擋下（SIGSEGV，139 ＝ 128＋11）。
+   > 1. 印出 `local = 6, *p = 6` 與 `about to write limit`，沒有 `limit = …` 那行。
+   > 2. 寫 `limit` 時 segfault，結束狀態 139。
    >
-   > **詳細說明**：`const` 本身只是編譯時的檢查，轉型騙過檢查後，有沒有真的被擋，取決於那塊記憶體的分頁權限。兩者都是未定義行為。
+   > **詳細說明**：`local` 在堆疊，堆疊的分頁可寫，所以寫得進去；`limit` 是全域的 const，放在 `.rodata`，載入時對映成唯讀分頁，寫它被 CPU 擋下（SIGSEGV，139 ＝ 128＋11）。`const` 本身只是編譯時的檢查，轉型騙過檢查後，有沒有真的被擋取決於那塊記憶體的分頁權限。兩者都是未定義行為。`fflush` 讓 `about to write limit` 在當掉前就寫出去。
    >
    > **3-2**【[第六節〈`const` 是編譯時的檢查：硬拿掉會怎樣〉②](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#const-是編譯時的檢查硬拿掉會怎樣)】
    >
-   > **核心關鍵**（答到這幾點就算對）：
+   > **核心關鍵**（答到這點就算對）：
    >
-   > 1. 修改定義成 const 的物件是未定義行為，編譯器可以假設它不會被改。
-   > 2. 所以 gcc 把 `local` 直接當常數 5 用（不去讀記憶體），`*p` 則是剛寫進去的 6；`limit` 也被當常數 100，`*q = 200` 這個寫入整個被刪掉，所以沒有 segfault。
+   > 1. 修改定義成 const 的物件是未定義行為，編譯器假設它不會被改，所以 `local` 直接當常數 5 用、對 `limit` 的寫入整個刪掉。
    >
    > **詳細說明**：`-O2` 的組合語言裡是 `movl $5, %edx`、`movl $6, %ecx`、`movl $100, %edx`，沒有任何對 `limit` 的寫入，連 `limit` 符號都沒有。跟第 2 課的有號溢位一樣：UB 的結果隨最佳化等級變。
    >
@@ -2267,19 +2262,20 @@ $ objdump -t poke_np | grep ' table$'
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. 迴圈裡沒有東西會改 `flag`，編譯器推論讀一次就夠，`flag` 是 0 就進入 `jmp .L3` 的無窮迴圈，再也不讀記憶體，所以別人改了也看不到。
-   > 2. `volatile` 要求每一次讀寫都照原樣產生記憶體存取，所以 `wait_vflag` 每一圈都重新 `movl vflag(%rip)`。
+   > 1. 卡住的是 `.L3: jmp .L3`：跳回自己，再也不讀 `flag`。
+   > 2. 改宣告：`volatile int flag;`。
+   > 3. kernel 的寫法：`while (!READ_ONCE(flag)) ;`。
    >
-   > **詳細說明**：編譯器只保證「這支程式自己」看起來結果一樣，不知道有程式以外的東西（別的執行緒、硬體、訊號處理函式）會改這個變數。
+   > **詳細說明**：迴圈裡沒有東西會改 `flag`，編譯器推論讀一次就夠（它只保證「這支程式自己」看起來結果一樣，不知道別的執行緒、硬體、訊號處理函式會改它）。`volatile` 要求每一次讀寫都照原樣產生記憶體存取，`wait_vflag` 就變成每一圈都重新 `movl vflag(%rip)`。kernel 不鼓勵把變數整個宣告成 `volatile`（`volatile-considered-harmful.rst`），而是用 `READ_ONCE()`／`WRITE_ONCE()` 標在需要的那一次存取上（它們內部就是轉型成 `volatile` 指標）；共用的資料該用鎖保護，鎖本身就會阻止編譯器亂搬存取。
    >
-   > **3-4**【[第六節〈`volatile`〉的 kernel 段落](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#volatile每一次讀寫都要真的去碰記憶體)】
+   > **3-4**【[第十節第 3 章〈3-2〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#3-volatile-不做什麼不能合併不保證原子性不保證多核心之間的順序)】
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `volatile` 不保證原子性、也不保證多核心之間的順序，拿來同步是錯的；kernel 共用的資料該用鎖保護，鎖本身就會阻止編譯器亂搬存取，再加 `volatile` 只會變慢。
-   > 2. 要確保某一次讀寫真的去碰記憶體，用 `READ_ONCE()`／`WRITE_ONCE()` 標在那一次存取上（它們內部就是轉型成 `volatile` 指標）。
+   > 1. 錯。
+   > 2. 結果會少於 200 萬：`count++` 是「讀、加 1、寫回」三步，兩條執行緒交錯時，一邊的寫回蓋掉另一邊的，加 1 就遺失了；`volatile` 只保證每次都真的讀寫記憶體，不保證這三步不被打斷（不是原子操作）。
    >
-   > **詳細說明**：文件 `volatile-considered-harmful.rst` 的例外只有 4 種：I/O 存取函式內部、inline 組合語言、`jiffies`、指向被裝置直接改寫的記憶體的指標。
+   > **詳細說明**：筆記的 `lostinc.c` 實測結果不到 200 萬，而且每次跑都不一樣。要正確就要用原子操作（kernel 的 `atomic_t`／`atomic_inc()`）或鎖。
 
 4. `union` 與 `enum`。
    ```c
@@ -2289,9 +2285,10 @@ $ objdump -t poke_np | grep ' table$'
    	unsigned char b[4];
    };
    ```
-   寫 `w.f = 9.0f;` 之後，用 `w.u` 讀是 `0x41100000`，用 `w.b[0]`～`w.b[3]` 讀是 `00 00 10 41`。
-   (1) 為什麼 `b` 的順序跟 `u` 的十六進位看起來是反的？為什麼 `sizeof(union word)` 是 4 而不是 4＋4＋4？(2) 下面的 `struct value` 為什麼需要 `kind` 這個欄位？拿掉它，`print_value` 會遇到什麼問題？
+   (1) 預測：寫 `w.f = 9.0f;` 之後，用 `w.u` 讀是 `0x41100000`。在 x86 上用 `w.b[0]`～`w.b[3]` 讀，依序是哪四個 byte？`sizeof(union word)` 是多少？(2) 抓錯：下面的程式想印出 `float 1.5`，實際印出 `int 1069547520`。指出錯的那一行，寫出改好的那一行。
    ```c
+   #include <stdio.h>
+
    enum kind { K_INT, K_FLOAT };
 
    struct value {
@@ -2301,8 +2298,54 @@ $ objdump -t poke_np | grep ' table$'
    		float f;
    	};
    };
+
+   static void print_value(const struct value *v)
+   {
+   	switch (v->kind) {
+   	case K_INT:
+   		printf("int %d\n", v->i);
+   		break;
+   	case K_FLOAT:
+   		printf("float %g\n", v->f);
+   		break;
+   	}
+   }
+
+   int main(void)
+   {
+   	struct value v;
+
+   	v.kind = K_INT;
+   	v.f = 1.5f;
+   	print_value(&v);
+   	return 0;
+   }
    ```
-   (3) `enum color { RED, GREEN, BLUE };`，寫 `enum color c = 42;` 沒有任何警告。既然 C 不檢查範圍，`enum` 比 `#define` 好在哪裡？kernel 對 `enum` 做 `switch` 時為什麼不寫 `default`？
+   (3) 預測：下面的 `name` 原本只有 `RED`、`GREEN`、`BLUE` 三個值，後來有人在 `enum` 加了 `PURPLE`，`switch` 沒有改。`gcc -Wall -Wextra sw.c -o sw` 編譯會不會有警告？有的話，警告指出什麼？如果 `switch` 裡原本就有 `default: return "?";`，編譯會不會有警告？
+   ```c
+   #include <stdio.h>
+
+   enum color { RED, GREEN, BLUE, PURPLE };
+
+   static const char *name(enum color c)
+   {
+   	switch (c) {
+   	case RED:
+   		return "red";
+   	case GREEN:
+   		return "green";
+   	case BLUE:
+   		return "blue";
+   	}
+   	return "?";
+   }
+
+   int main(void)
+   {
+   	puts(name(PURPLE));
+   	return 0;
+   }
+   ```
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
@@ -2310,28 +2353,28 @@ $ objdump -t poke_np | grep ' table$'
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `union` 的所有成員都從偏移 0 開始、重疊在同一段 byte，所以大小是最大的成員（4）。
-   > 2. x86 是小端序：`u` 的最低位 byte `00` 放在最低位址（`b[0]`），最高位 byte `41` 放在 `b[3]`，所以逐 byte 讀起來是反的。
+   > 1. `00 00 10 41`。
+   > 2. `sizeof` 是 4。
    >
-   > **詳細說明**：`0x41100000` 是 9.0 的 IEEE 754 位元（第 9 課）。在 C 裡寫一個成員、讀另一個成員是合法的重新解讀（C11 6.5.2.3 註腳 95），C++ 不行。
+   > **詳細說明**：`union` 的所有成員都從偏移 0 開始、重疊在同一段 byte，大小是最大的成員（4），不是 4＋4＋4。x86 是小端序：`u` 的最低位 byte `00` 放在最低位址（`b[0]`），最高位 byte `41` 放在 `b[3]`。`0x41100000` 是 9.0 的 IEEE 754 位元（第 9 課）。在 C 裡寫一個成員、讀另一個成員是合法的重新解讀（C11 6.5.2.3 註腳 95），C++ 不行。
    >
    > **4-2**【[第四節〈tagged union〉段落](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#四union同一段-byte幾種讀法)】
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `union` 自己不記得最後寫的是哪個成員，同一段 byte 當 `int` 讀和當 `float` 讀會得到完全不同的值。
-   > 2. 拿掉 `kind`，`print_value` 沒辦法知道該讀 `i` 還是 `f`，猜錯就印出亂七八糟的數字；`kind` 記錄目前有效的是哪一個。
+   > 1. 錯在 `v.kind = K_INT;`：最後寫的是 `f`，`kind` 卻說是 `int`。
+   > 2. 改成 `v.kind = K_FLOAT;`。
    >
-   > **詳細說明**：kernel 的 `struct page` 也是同一個道理：大段 `union` 的哪一組欄位有效，由別的旗標決定。
+   > **詳細說明**：`union` 自己不記得最後寫的是哪個成員，`kind` 就是用來記這件事的；`kind` 跟最後寫的成員對不上，`print_value` 就拿 `1.5f` 的位元 `0x3fc00000` 當 `int` 讀，得到 1069547520（本機實測）。kernel 的 `struct page` 也是同一個道理：大段 `union` 的哪一組欄位有效，由別的旗標決定。
    >
    > **4-3**【[第五節〈`enum`：一組有名字的 `int` 常數〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#enum一組有名字的-int-常數)】
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `enum` 的好處：編譯器知道有哪些值，`switch` 漏掉某個值時 `-Wswitch` 會警告；gdb 印得出名字；有作用範圍。
-   > 2. 不寫 `default`，以後有人在 `enum` 加新值時，所有沒處理到它的 `switch` 都會被編譯器警告點名；寫了 `default`，新值會安靜地掉進 `default`，警告就消失了。
+   > 1. 沒有 `default`：有警告，指出 `PURPLE` 沒有在 `switch` 裡處理（`-Wswitch`）。
+   > 2. 有 `default`：沒有警告，`PURPLE` 安靜地掉進 `default`。
    >
-   > **詳細說明**：`-Wswitch` 只在 `switch` 的對象是 `enum` 型別、而且沒有 `default` 時檢查。列舉常數本身的型別是 `int`。
+   > **詳細說明**：本機實測：`warning: enumeration value ‘PURPLE’ not handled in switch [-Wswitch]`。`-Wswitch` 只在 `switch` 的對象是 `enum` 型別、而且沒有 `default` 時檢查，所以 kernel 對 `enum` 做 `switch` 時不寫 `default`：以後加新值，所有沒處理到它的 `switch` 都會被點名。這也是 `enum` 比 `#define` 好的地方之一（另外還有 gdb 印得出名字、有作用範圍）；C 本身不檢查範圍，`enum color c = 42;` 不會警告。
 
 5. 函式指標與操作表。
    ```c
@@ -2355,7 +2398,19 @@ $ objdump -t poke_np | grep ' table$'
    }
    ```
    執行結果是 `-7 0 5 42 2147483647 -2147483648`。
-   (1) `int (*op)(int, int);` 和 `int *op(int, int);` 各宣告了什麼？括號為什麼不能省？(2) 上面的排序為什麼把 −2147483648 排到最後？比較函式要怎麼寫才不會出錯？(3) 情境題：第七節的 `devread.c` 有一張 `static const struct dev_ops devices[]`（`zero`、`count`、`null` 三列，每列是名字和一個 `read` 函式指標），`main` 用 `find_dev` 找到那一列再呼叫 `dev->read(buf, sizeof(buf))`。要加一個新裝置 `random`，要改哪些地方？為什麼 `main` 不用改？這張表為什麼要宣告成 `const`？(4) 透過函式指標呼叫，組合語言是 `call *%rcx`；一般呼叫是 `call add`。兩者差在哪？`dev_read` 的 `-O2` 版是 `movq 8(%rax), %rax` 接 `jmp *8(%rax)`，這兩個 `8` 各是什麼？
+   ```c
+   struct dev_ops {
+   	const char *name;
+   	size_t (*read)(unsigned char *buf, size_t n);
+   };
+
+   static const struct dev_ops devices[] = {
+   	{ .name = "zero",  .read = zero_read },
+   	{ .name = "count", .read = count_read },
+   	{ .name = "null",  .read = null_read },
+   };
+   ```
+   （第七節的 `devread.c`：`main` 用 `find_dev` 在 `devices[]` 裡用 `strcmp` 找名字，找到那一列再呼叫 `dev->read(buf, sizeof(buf))`；`main` 和 `find_dev` 裡沒有任何裝置的名字。）
    ```c
    struct ops {
    	int (*open)(void);
@@ -2372,6 +2427,15 @@ $ objdump -t poke_np | grep ' table$'
    	return d->ops->read(buf, n);
    }
    ```
+   ```asm
+   dev_read:
+   	movq	%rdi, %rax            # %rax = d
+   	movq	%rsi, %rdi            # buf 變成第 1 個參數
+   	movl	%edx, %esi            # n 變成第 2 個參數
+   	movq	8(%rax), %rax
+   	jmp	*8(%rax)
+   ```
+   (1) `int (*op)(int, int);` 和 `int *op(int, int);` 各宣告了什麼？各用一句話寫。(2) 抓錯：`cmp_sub` 把 −2147483648 排到最後。指出錯的那一行，寫出改好的那一行。(3) 要在 `devread.c` 加一個新裝置 `random`，要改哪幾個地方？列出來就好（不用寫程式碼）。(4) `devices[]` 宣告成 `const`，決定性的好處是什麼？寫一句。(5) 預測：`dev_read` 的組合語言裡兩個 `8` 各是哪個欄位的偏移？如果在 `struct ops` 的 `open` **前面**再加一個 `int (*close)(void);`，`jmp` 那一行會變成什麼？
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
@@ -2381,35 +2445,43 @@ $ objdump -t poke_np | grep ' table$'
    >
    > 1. `int (*op)(int, int);`：`op` 是指標，指向「收兩個 `int`、回傳 `int`」的函式。
    > 2. `int *op(int, int);`：`op` 是函式（的宣告），回傳 `int *`。
-   > 3. 函式呼叫的 `()` 比 `*` 優先，沒括號時 `op` 先跟 `(int, int)` 結合成函式，`*` 就變成回傳型別的一部分。
+   >
+   > **詳細說明**：函式呼叫的 `()` 比 `*` 優先，沒括號時 `op` 先跟 `(int, int)` 結合成函式，`*` 就變成回傳型別的一部分；括號讓 `*` 先跟 `op` 結合。
    >
    > **5-2**【[第七節〈callback：`qsort` 不知道怎麼比，讓你告訴它〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#callbackqsort-不知道怎麼比讓你告訴它)】
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `a - b` 遇到極端值會有號溢位（例如 2147483647 − (−2147483648) 超出 `int`），本機得到負數，`qsort` 就以為大的比較小，排序錯。
-   > 2. 改成只比較不相減：`return (x > y) - (x < y);`（只會是 1、0、−1），或用 `if` 分別回傳。
+   > 1. 錯在 `return *(const int *)a - *(const int *)b;`：相減遇到極端值會有號溢位。
+   > 2. 改成只比較不相減，例如 `return (x > y) - (x < y);`（先把兩個值取到 `int x`、`int y`），或用 `if` 分別回傳 1、0、−1。
    >
-   > **詳細說明**：有號溢位是未定義行為（第 2 課第八節）；本機實際算出 −1。`qsort` 只看回傳值的正負。
+   > **詳細說明**：例如 2147483647 − (−2147483648) 超出 `int`，本機實際算出 −1，`qsort` 只看回傳值的正負，就以為大的比較小。有號溢位是未定義行為（第 2 課第八節）。
    >
    > **5-3**【[第七節〈操作表：裝滿函式指標的 `struct`〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#操作表裝滿函式指標的-struct)】
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. 只要寫一個 `random_read` 函式、在 `devices[]` 加一列 `{ .name = "random", .read = random_read }`。
-   > 2. `main` 只透過表格的形狀（`find_dev` 查表、`dev->read` 呼叫）工作，不認得任何一個具體的裝置，所以不用改。
-   > 3. `const` 讓表放進唯讀記憶體：函式指標被改掉就等於讓人執行任意程式碼，放在唯讀頁上，就算有越界寫入的 bug 也改不了它。
+   > 1. 寫一個 `random_read` 函式。
+   > 2. 在 `devices[]` 加一列 `{ .name = "random", .read = random_read }`；`main`、`find_dev` 都不用改。
    >
-   > **詳細說明**：這是 good taste 的「資料結構優先」：把選擇放進資料，程式碼只剩一條路徑。kernel 的 `file_operations` 是同一個形狀，也幾乎都宣告成 `static const`。
+   > **詳細說明**：`main` 只透過表格的形狀（查表、`dev->read` 呼叫）工作，不認得任何一個具體的裝置。這是 good taste 的「資料結構優先」：把選擇放進資料，程式碼只剩一條路徑。kernel 的 `file_operations` 是同一個形狀。
    >
-   > **5-4**【[第七節〈組合語言：間接呼叫 `call *`〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#組合語言間接呼叫-call-)】
+   > **5-4**【[第七節〈操作表：裝滿函式指標的 `struct`〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#操作表裝滿函式指標的-struct)、[第十節第 4 章](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#4-操作表的-const-加在哪放在哪加在變數上載入後才變唯讀)】
+   >
+   > **核心關鍵**（答到這點就算對）：
+   >
+   > 1. 表放進唯讀記憶體，裡面的函式指標在執行時改不掉（就算有越界寫入的 bug 或攻擊，也不能把它換成別的位址去執行）。
+   >
+   > **詳細說明**：PIE 下這張表放在 `.data.rel.ro`：載入時 `ld.so` 先填好函式位址，再由 RELRO 把那頁改成唯讀；筆記的 `poke.c` 硬改它會 segfault，拿掉 `const` 就被改掉。kernel 的 `file_operations` 也幾乎都宣告成 `static const`。
+   >
+   > **5-5**【[第七節〈組合語言：間接呼叫 `call *`〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#組合語言間接呼叫-call-)】
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `call add` 的目的位址是固定寫在指令裡的；`call *%rcx` 是跳到 `%rcx` **裡面存的**位址，執行時才決定（間接呼叫）。
-   > 2. 第一個 `8` 是 `ops` 在 `struct dev` 的偏移（`name` 佔 0～7），讀出 `d->ops`；第二個 `8` 是 `read` 在 `struct ops` 的偏移（`open` 佔 0～7），從表裡讀出函式位址再跳過去。
+   > 1. 第一個 `8` 是 `ops` 在 `struct dev` 的偏移；第二個 `8` 是 `read` 在 `struct ops` 的偏移。
+   > 2. 加了 `close` 之後變成 `jmp *16(%rax)`。
    >
-   > **詳細說明**：`-O2` 用 `jmp` 不用 `call` 是尾呼叫：`return f(...)` 是最後一件事，直接跳過去，`f` 的 `ret` 會回到呼叫 `dev_read` 的人那裡。每多一層 `->` 就多一次記憶體讀取。
+   > **詳細說明**：`name` 佔 0～7，所以 `ops` 在 8；`open` 佔 0～7，所以 `read` 在 8；`close` 加在最前面後，`open` 在 8、`read` 在 16（本機實測）。`jmp *` 是間接跳躍：跳到記憶體裡**存的**位址，執行時才決定；`call add` 的目的位址固定寫在指令裡。`-O2` 用 `jmp` 不用 `call` 是尾呼叫：`return f(...)` 是最後一件事，直接跳過去，`f` 的 `ret` 會回到呼叫 `dev_read` 的人那裡。
 
 6. 位元的位置與端序。
    ```c
@@ -2417,13 +2489,13 @@ $ objdump -t poke_np | grep ' table$'
    unsigned int a = x & 0xff;
    unsigned int b = *(unsigned char *)&x;
    ```
-   (1) 在 x86（小端序）上，`a`、`b` 各是多少？(2) 換到大端序的機器，`a`、`b` 哪一個會變？為什麼另一個不會變？(3) 驅動程式要描述裝置暫存器（例如「第 4～7 位是鮑率除數」）時，為什麼用遮罩而不用位元欄位？
+   (1) 預測：在 x86（小端序）上，`a`、`b` 各是多少？(2) 預測：換到大端序的機器，`a`、`b` 各是多少？(3) 驅動程式要描述裝置暫存器（例如「第 4～7 位是鮑率除數」）時用遮罩、不用位元欄位。決定這件事的是哪一個機制？寫一句。
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
    > **6-1**【[第十節第 1 章〈1-2〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#1-2-第幾位是值的概念低位址是記憶體的概念)】
    >
-   > **核心關鍵**（答到這幾點就算對）：
+   > **核心關鍵**（答到這點就算對）：
    >
    > 1. `a` = `0x78`，`b` = `0x78`。
    >
@@ -2431,17 +2503,16 @@ $ objdump -t poke_np | grep ' table$'
    >
    > **6-2**【[第十節第 1 章〈1-2〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#1-2-第幾位是值的概念低位址是記憶體的概念)〈1-3〉】
    >
-   > **核心關鍵**（答到這幾點就算對）：
+   > **核心關鍵**（答到這點就算對）：
    >
-   > 1. `b` 會變成 `0x12`：它是拿 `&x` 去讀**最低位址**的那個 byte，大端序的最低位址放的是最高位 byte。
-   > 2. `a` 不變，還是 `0x78`：`&` 是對載入後的**值**運算，值沒有位址；端序在載入時就處理掉了，`0xff` 是值的 bit 0～7，不是位址。
+   > 1. `a` 還是 `0x78`，`b` 變成 `0x12`。
    >
-   > **詳細說明**：組合語言上，`x & 0xff` 是先 `movl` 讀 4 byte 拼成值、再在暫存器裡取低 8 位；`*(unsigned char *)&x` 是 `movzbl (位址)` 直接讀 1 byte。只有後者跟位址、跟端序有關。
+   > **詳細說明**：`b` 是拿 `&x` 去讀**最低位址**的那個 byte，大端序的最低位址放的是最高位 byte。`a` 不變：`&` 是對載入後的**值**運算，值沒有位址；端序在載入時就處理掉了，`0xff` 是值的 bit 0～7，不是位址。組合語言上，`x & 0xff` 是先 `movl` 讀 4 byte 拼成值、再在暫存器裡取低 8 位；`*(unsigned char *)&x` 是 `movzbl (位址)` 直接讀 1 byte。
    >
    > **6-3**【[第二節〈位元欄位〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#位元欄位讓編譯器替你做位移與遮罩)最後一點、[第十節第 1 章〈1-1〉](../html/c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.html#1-1-兩種暫存器cpu-的與裝置的)】
    >
-   > **核心關鍵**（答到這幾點就算對）：
+   > **核心關鍵**（答到這點就算對）：
    >
-   > 1. 裝置暫存器每一位的意義是硬體寫死的；位元欄位放在第幾位由編譯器決定（implementation-defined，例如 gcc 會隨端序改），換架構就可能對不上；遮罩把第幾位寫死在程式碼裡，在哪個架構上都一樣。
+   > 1. 位元欄位放在第幾位由編譯器決定（implementation-defined，gcc 會隨端序改），硬體暫存器每一位的意義卻是寫死的；遮罩把第幾位寫死在程式碼裡，在哪個架構上都一樣。
    >
    > **詳細說明**：另一個理由是存取寬度與次數：位元欄位的寫入會變成編譯器決定的「讀－改－寫」，遮罩讓你明確控制（K 站）。只在 kernel 內部用的旗標不受這個限制，位元欄位很常見。

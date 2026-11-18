@@ -3,7 +3,7 @@
 int main(void)
 {
 	unsigned long reg = 0;
-	unsigned long m = 1u << 31;
+	unsigned long m = 1 << 31;
 
 	reg |= m;
 	printf("0x%016lx\n", reg);

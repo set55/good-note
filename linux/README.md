@@ -1,6 +1,6 @@
 # Linux 筆記索引
 
-這個目錄收錄 Linux 系統管理、排查與實戰紀錄。筆記檔案都平放在本目錄，下面的索引依主題分成十一類；一篇筆記只會出現在一類裡。
+這個目錄收錄 Linux 系統管理、排查與實戰紀錄。筆記檔案都平放在本目錄，下面的索引依主題分成十二類；一篇筆記只會出現在一類裡。
 
 ## 筆記列表
 
@@ -15,6 +15,7 @@
 - [系統組成（核心與使用者空間）](#系統組成核心與使用者空間)（2 篇）
 - [開機（GRUB）](#開機grub)（1 篇）
 - [服務管理（systemd）](#服務管理systemd)（1 篇）
+- [磁碟與檔案系統](#磁碟與檔案系統)（1 篇）
 
 ### 通用方法論
 
@@ -147,6 +148,14 @@ shell 的語法真相與 fd 0／1／2 這三條線怎麼接。
 | 筆記 | 主題 | 關鍵字 |
 |------|------|--------|
 | [自己寫systemd-service-讓程式能用systemctl-start啟動.md](./自己寫systemd-service-讓程式能用systemctl-start啟動.md) | `systemctl` 只是經 D-Bus 傳話，真正 `fork`＋`exec` 的是 PID 1 照 unit 檔做；寫 `.service` 要講清楚 `ExecStart=`（絕對路徑、不經 shell）、`Type=`（自己 fork 到背景的程式配 `simple` 會被整組殺掉，要 `forking`＋`PIDFile=` 或乾脆待在前景）、`Restart=`；`stdout` 接到 journald 的 socket 是全緩衝，沒接 `SIGTERM` 時輸出整個不見；`enable` 只是在 `<target>.wants/` 建符號連結 | `systemctl` `systemd-run` `systemd-analyze verify` `ExecStart` `Type=forking` `PIDFile` `Restart=on-failure` `StartLimitBurst` `WantedBy` `daemon-reload` `setvbuf` `SIGTERM` |
+
+### 磁碟與檔案系統
+
+硬碟、分割區、檔案系統與掛載：查硬體資訊、空間用量與健康狀態。
+
+| 筆記 | 主題 | 關鍵字 |
+|------|------|--------|
+| [查硬碟資訊與使用狀況-從硬體到檔案分五層看lsblk、df、du與SMART.md](./查硬碟資訊與使用狀況-從硬體到檔案分五層看lsblk、df、du與SMART.md) | 「硬碟的情況」是五層不同的問題：哪顆硬體（`lsblk -d`）、怎麼切（`lsblk -f`）、掛在哪（`findmnt`）、剩多少（`df` 看檔案系統、`du` 看目錄）、健不健康（SMART，要 root、未實測）；實測 345.2G 分割區 → `df` 339G → Used＋Avail 323G，差距是 ext4 管理資料與 5% 保留區；`df` 與 `lsblk` 的使用率分母不同；有空間卻 `No space left` 看 `df -i` 的 inode | `lsblk` `findmnt` `df -hT` `df -i` `du -d1` `stat -f` `lsof +L1` `/proc/diskstats` `smartctl` `nvme smart-log` `ROTA` `reserved blocks` `inode` `NVMe` |
 
 ## 常用診斷命令速查（跨筆記通用）
 

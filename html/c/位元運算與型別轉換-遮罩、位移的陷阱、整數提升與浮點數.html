@@ -2687,7 +2687,7 @@ add_uc:
 </details>
 </li>
 <li>
-<p>下面三個函式的 <code>-O2</code> 組合語言如下。<code>sar1(-7)</code> 和 <code>div2(-7)</code> 各回傳多少？為什麼不一樣？為什麼 <code>div2</code> 比 <code>sar1</code> 多了 <code>shrl $31</code> 和 <code>addl</code> 兩行？為什麼 <code>shr1</code> 用的是 <code>shrl</code> 而不是 <code>sarl</code>？</p>
+<p>下面三個函式的 <code>-O2</code> 組合語言如下。(1) <code>sar1(-7)</code> 和 <code>div2(-7)</code> 各回傳多少？(2) 預測：<code>div2(-7)</code> 執行時，<code>shrl $31</code>、<code>addl</code>、<code>sarl</code> 三行各執行完，<code>%eax</code> 依序是多少（寫十進位）？(3) 為什麼 <code>shr1</code> 用的是 <code>shrl</code> 而不是 <code>sarl</code>？寫一句。（2026-11-18 依新題型改寫）</p>
 <pre><code class="language-c"><span class="kt">int</span><span class="w"> </span><span class="nf">sar1</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 <span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">shr1</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 <span class="kt">int</span><span class="w"> </span><span class="nf">div2</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
@@ -2714,15 +2714,15 @@ add_uc:
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
 <li><code>sar1(-7)</code> ＝ −4，<code>div2(-7)</code> ＝ −3。</li>
-<li>算術右移往<strong>負無窮</strong>捨入（−3.5 → −4）；C 的整數除法往 <strong>0</strong> 捨入（−3.5 → −3）。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：<code>sar1(-7)</code> ＝ −4，<code>div2(-7)</code> ＝ −3；算術右移往<strong>負無窮</strong>捨入（−3.5 → −4）；C 的整數除法往 <strong>0</strong> 捨入（−3.5 → −3）。）</p>
 <p><strong>詳細說明</strong>：「右移一位就是除以 2」只對正數、或除得盡的負數（例如 −8）成立。<code>-1 &gt;&gt; 1</code> 還是 −1，<code>-1 / 2</code> 是 0。</p>
 <p><strong>2-2</strong>【<a href="#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80sarshr%E4%BB%A5%E5%8F%8A-x--2-%E7%82%BA%E4%BB%80%E9%BA%BC%E5%A4%9A%E4%BA%86%E5%85%A9%E8%A1%8C">第四節〈組合語言：<code>sar</code>、<code>shr</code>，以及 <code>x / 2</code> 為什麼多了兩行〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>為了讓結果<strong>往 0 捨入</strong>：負數要先加 1 再算術右移。</li>
-<li><code>shrl $31</code> 把符號位移到最低位（負數得 1、其他得 0），<code>addl</code> 把它加回 <code>x</code>，再 <code>sarl</code>。</li>
+<li><code>%eax</code> 依序是 1、−6、−3。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：為了讓結果<strong>往 0 捨入</strong>：負數要先加 1 再算術右移；<code>shrl $31</code> 把符號位移到最低位（負數得 1、其他得 0），<code>addl</code> 把它加回 <code>x</code>，再 <code>sarl</code>。）</p>
 <p><strong>詳細說明</strong>：例：−7 ＋ 1 ＝ −6，<code>-6 &gt;&gt; 1</code> ＝ −3。gcc 不用除法指令，因為除法比位移和加法慢很多。</p>
 <p><strong>2-3</strong>【<a href="#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80sarshr%E4%BB%A5%E5%8F%8A-x--2-%E7%82%BA%E4%BB%80%E9%BA%BC%E5%A4%9A%E4%BA%86%E5%85%A9%E8%A1%8C">第四節〈組合語言：<code>sar</code>、<code>shr</code>，以及 <code>x / 2</code> 為什麼多了兩行〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
@@ -2733,7 +2733,7 @@ add_uc:
 </details>
 </li>
 <li>
-<p>情境題：你在讀一段驅動程式，看到下面的判斷，作者想在「裝置沒有忙碌」時才送下一個命令。這段程式在 <code>status</code> 是 0（不忙）和 <code>0x10</code>（忙）時各會怎麼走？為什麼？要怎麼改？如果要把「忙不忙」存成 0 或 1 的整數，為什麼要寫 <code>!!(status &amp; DEV_BUSY)</code> 而不是 <code>status &amp; DEV_BUSY</code>？</p>
+<p>情境題：你在讀一段驅動程式，看到下面的判斷，作者想在「裝置沒有忙碌」時才送下一個命令。(1) 這段程式在 <code>status</code> 是 0（不忙）和 <code>0x10</code>（忙）時，<code>send_next_command()</code> 各會不會執行？編譯器實際把條件讀成什麼（寫成加了括號的式子）？（2026-11-18 依新題型改寫）(2) 要怎麼改？(3) 如果要把「忙不忙」存成 0 或 1 的整數，為什麼要寫 <code>!!(status &amp; DEV_BUSY)</code> 而不是 <code>status &amp; DEV_BUSY</code>？</p>
 <pre><code class="language-c"><span class="cp">#define DEV_BUSY	(1u &lt;&lt; 4)</span>
 
 <span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">status</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">DEV_BUSY</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
@@ -2744,9 +2744,10 @@ add_uc:
 <p><strong>3-1</strong>【<a href="#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">第三節〈優先順序：<code>&amp;</code> 比 <code>==</code> 低〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>&amp;</code> 比 <code>==</code> 優先順序低，所以被讀成 <code>status &amp; (DEV_BUSY == 0)</code>。</li>
-<li><code>DEV_BUSY == 0</code> 是假（0），<code>status &amp; 0</code> 永遠是 0，<code>if</code> 永遠不成立：<code>status</code> 是 0（不忙）時<strong>也不送命令</strong>，0x10（忙）時也不送。</li>
+<li>兩種情況 <code>send_next_command()</code> 都不會執行。</li>
+<li>條件被讀成 <code>status &amp; (DEV_BUSY == 0)</code>。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：<code>&amp;</code> 比 <code>==</code> 優先順序低，所以被讀成 <code>status &amp; (DEV_BUSY == 0)</code>；<code>DEV_BUSY == 0</code> 是假（0），<code>status &amp; 0</code> 永遠是 0，<code>if</code> 永遠不成立：<code>status</code> 是 0（不忙）時<strong>也不送命令</strong>，0x10（忙）時也不送。）</p>
 <p><strong>詳細說明</strong>：本意是不忙時送，結果是永遠不送。<code>-Wall</code> 的 <code>-Wparentheses</code> 會警告 <code>suggest parentheses around comparison in operand of ‘&amp;’</code>。</p>
 <p><strong>3-2</strong>【<a href="#%E5%84%AA%E5%85%88%E9%A0%86%E5%BA%8F-%E6%AF%94--%E4%BD%8E">第三節〈優先順序：<code>&amp;</code> 比 <code>==</code> 低〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
@@ -2764,7 +2765,7 @@ add_uc:
 </details>
 </li>
 <li>
-<p>下面的程式在本機沒有參數執行，<code>ushl(1, n)</code> 印出 <code>0x1</code>；但把同一個運算寫成常數 <code>1 &lt;&lt; 32</code>，編譯時有警告、印出 <code>0</code>。為什麼兩個結果不一樣？為什麼編譯器對 <code>ushl(1, n)</code> 沒有警告？要怎麼在測試時抓到它？寫位元運算為什麼建議用無號型別（例如 kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>）？</p>
+<p>下面的程式在本機沒有參數執行，<code>ushl(1, n)</code> 印出 <code>0x1</code>；但把同一個運算寫成常數 <code>1 &lt;&lt; 32</code>，編譯時有警告、印出 <code>0</code>。為什麼兩個結果不一樣？為什麼編譯器對 <code>ushl(1, n)</code> 沒有警告？要怎麼在測試時抓到它？下面五個運算，哪幾個是未定義行為（<code>int</code>、<code>unsigned int</code> 是 32 位元，<code>unsigned long</code> 是 64 位元）：<code>1 &lt;&lt; 31</code>、<code>1U &lt;&lt; 31</code>、<code>-1 &lt;&lt; 1</code>、<code>1U &lt;&lt; 40</code>、<code>1UL &lt;&lt; 40</code>？（2026-11-18 依新題型改寫：原題是「寫位元運算為什麼建議用無號型別（例如 kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>）？」）</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
 <span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">ushl</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
@@ -2801,22 +2802,22 @@ add_uc:
 <p><strong>4-3</strong>【<a href="#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第五節〈位移的未定義行為〉的「怎麼避免」</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>有號數左移有兩種 UB 無號數沒有：<strong>結果放不進型別</strong>（<code>1 &lt;&lt; 31</code>，就是有號溢位）和<strong>負數左移</strong>（<code>-1 &lt;&lt; 1</code>）；用無號型別這兩種就不會發生。</li>
-<li><code>UL(1)</code>（＝ <code>1UL</code>）的 <strong>U</strong>（無號）就是第 1 點；多出來的是 <strong>L</strong>（64 位元）：寬度是 64，移 32～63 位都沒超過寬度（<code>1U &lt;&lt; 40</code> 是 UB，<code>1UL &lt;&lt; 40</code> 合法）。兩個合起來，<code>BIT(0)</code>～<code>BIT(63)</code> 每一個都合法（<code>1L &lt;&lt; 63</code> 有號、<code>1U &lt;&lt; 40</code> 太窄，都是 UB）；64 以上（<code>1UL &lt;&lt; 79</code>）照樣是 UB。</li>
+<li>未定義行為的是 <code>1 &lt;&lt; 31</code>、<code>-1 &lt;&lt; 1</code>、<code>1U &lt;&lt; 40</code>；<code>1U &lt;&lt; 31</code>、<code>1UL &lt;&lt; 40</code> 合法。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：有號數左移有兩種 UB 無號數沒有：<strong>結果放不進型別</strong>（<code>1 &lt;&lt; 31</code>，就是有號溢位）和<strong>負數左移</strong>（<code>-1 &lt;&lt; 1</code>）；用無號型別這兩種就不會發生；<code>UL(1)</code>（＝ <code>1UL</code>）的 <strong>U</strong>（無號）就是第 1 點；多出來的是 <strong>L</strong>（64 位元）：寬度是 64，移 32～63 位都沒超過寬度（<code>1U &lt;&lt; 40</code> 是 UB，<code>1UL &lt;&lt; 40</code> 合法）。兩個合起來，<code>BIT(0)</code>～<code>BIT(63)</code> 每一個都合法（<code>1L &lt;&lt; 63</code> 有號、<code>1U &lt;&lt; 40</code> 太窄，都是 UB）；64 以上（<code>1UL &lt;&lt; 79</code>）照樣是 UB。）</p>
 <p><strong>詳細說明</strong>：剩下的「位移量 ≥ 寬度」無號數也一樣是 UB，要靠檢查位移量或 UBSan。本機 <code>-fsanitize=undefined</code> 實測：<code>1 &lt;&lt; 31</code>、<code>1U &lt;&lt; 40</code>、<code>1L &lt;&lt; 63</code> 三個被報錯（<code>cannot be represented in type 'int'</code>、<code>shift exponent 40 is too large for 32-bit type</code>、<code>cannot be represented in type 'long int'</code>），<code>1U &lt;&lt; 31</code>、<code>1UL &lt;&lt; 63</code>、<code>1UL &lt;&lt; 40</code> 都沒報。（11-14 依使用者意見改寫核心關鍵 2 兩次：原本只寫「位移到第 31、63 位都合法」，沒說為什麼；第二次把跟第 1 點重複的「無號」併過去，第 2 點只考 64 位元。）另外，gcc 實際上不拿有號左移的 UB 做最佳化（GCC 手冊保證），平常更容易踩到的是 <code>1 &lt;&lt; 31</code> 是<strong>負數</strong>、存進 64 位元會符號擴展，見<a href="#7-%E6%9C%89%E8%99%9F%E5%B7%A6%E7%A7%BB%E7%9A%84-ub-%E5%AF%A6%E9%9A%9B%E6%9C%83%E6%80%8E%E6%A8%A3gcc-%E4%B8%8D%E6%8B%BF%E5%AE%83%E5%81%9A%E6%9C%80%E4%BD%B3%E5%8C%96%E7%9C%9F%E6%AD%A3%E5%92%AC%E4%BA%BA%E7%9A%84%E6%98%AF%E8%B2%A0%E6%95%B8%E7%9A%84%E7%AC%A6%E8%99%9F%E6%93%B4%E5%B1%95">第十節第 7 章</a>與第 7 題。</p>
 </details>
 </li>
 <li>
-<p><code>float</code> 存 16777216.0f 和 16777217.0f 會得到同樣的 32 個位元（<code>0x4b800000</code>）。為什麼 16777217 存不進去？<code>0.1f</code> 印 20 位小數是 <code>0.10000000149011611938</code>，為什麼不是 0.1？kernel 為什麼在 x86 上用 <code>-mno-sse -mno-80387</code> 這類選項編譯，不讓 gcc 產生浮點指令？</p>
+<p>預測：16777215、16777216、16777217、16777218 四個整數各存進 <code>float</code>，再用 <code>printf(&quot;%.1f&quot;)</code> 印出來，各印出什麼？（2026-11-18 依新題型改寫）<code>0.1f</code> 印 20 位小數是 <code>0.10000000149011611938</code>，為什麼不是 0.1？kernel 為什麼在 x86 上用 <code>-mno-sse -mno-80387</code> 這類選項編譯，不讓 gcc 產生浮點指令？</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>5-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>float</code> 的有效數字只有 23 位（加上省略的 1 共 24 位精度）。</li>
-<li>16777217 ＝ 2²⁴ ＋ 1 ＝ <code>1 0000 0000 0000 0000 0000 0001</code>₂，正規化成 <code>1.000…0001</code>₂ × 2²⁴，最後那個 1 在小數點後第 <strong>24</strong> 位；<code>float</code> 的小數部分只有 23 位，放不下，只能捨入成相鄰的值（16777216）。（用間距講也對：這個範圍相鄰兩個 <code>float</code> 差 2^(24−23) ＝ 2，16777217 夾在 16777216 和 16777218 中間。）</li>
+<li>印出 <code>16777215.0</code>、<code>16777216.0</code>、<code>16777216.0</code>、<code>16777218.0</code>：只有 16777217 變了（變成 16777216）。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：<code>float</code> 的有效數字只有 23 位（加上省略的 1 共 24 位精度）；16777217 ＝ 2²⁴ ＋ 1 ＝ <code>1 0000 0000 0000 0000 0000 0001</code>₂，正規化成 <code>1.000…0001</code>₂ × 2²⁴，最後那個 1 在小數點後第 <strong>24</strong> 位；<code>float</code> 的小數部分只有 23 位，放不下，只能捨入成相鄰的值（16777216）。（用間距講也對：這個範圍相鄰兩個 <code>float</code> 差 2^(24−23) ＝ 2，16777217 夾在 16777216 和 16777218 中間。））</p>
 <p><strong>詳細說明</strong>：一般來說指數是 e 時，相鄰兩個 <code>float</code> 差 2^(e−23)：數越大，間距越大。兩種講法是同一件事：小數部分第 23 位的權重是 2^(24−23) ＝ 2，所以比 2 更細的差別（＋1）放不下。16777217 剛好在 16777216 和 16777218 正中間，IEEE 754 預設的捨入規則是「一樣近時取有效數字最後一位是 0 的那個」（round half to even），所以存成 16777216；本機實測 16777219 存成 16777220、16777218 存得進去。（11-14 依使用者意見改寫核心關鍵 2，先講「需要 24 位小數」，間距當另一種講法。）</p>
 <p><strong>5-2</strong>【<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
@@ -2835,7 +2836,7 @@ add_uc:
 </details>
 </li>
 <li>
-<p>（2026-11-11 課後討論第 2 章延伸）情境題：用 <code>lstat</code> 讀到某個檔案的 <code>st_mode</code>，存在 <code>unsigned int m</code> 裡，<code>m</code> 是 <code>0120777</code>。用到的定義如下（<a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第十節第 2 章</a>）：(1) <code>m &amp; S_IFMT</code> 是多少（用八進位寫）？這是哪一種檔案？為什麼要先 <code>&amp; S_IFMT</code> 再看？(2) 同學判斷「是不是一般檔案」寫成 <code>if (m &amp; S_IFREG)</code>，對這個 <code>m</code>，<code>if</code> 的條件會不會為真（會不會進到 <code>if</code> 裡面，把它當成一般檔案）？為什麼這樣寫是錯的、<code>S_ISREG</code> 的寫法是對的？（從「<code>S_IFMT</code> 是遮罩、<code>S_IFREG</code> 是類型欄位的一個值」說明）(3) <code>m &amp; S_IRWXU</code>、<code>m &amp; S_IRUSR</code> 各是多少？為什麼判斷「擁有者能不能讀」可以直接看 <code>m &amp; S_IRUSR</code> 是不是 0，判斷類型卻不行？</p>
+<p>（2026-11-11 課後討論第 2 章延伸）情境題：用 <code>lstat</code> 讀到某個檔案的 <code>st_mode</code>，存在 <code>unsigned int m</code> 裡，<code>m</code> 是 <code>0120777</code>。用到的定義如下（<a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第十節第 2 章</a>）：(1) <code>m &amp; S_IFMT</code> 是多少（用八進位寫）？這是哪一種檔案？為什麼要先 <code>&amp; S_IFMT</code> 再看？(2) 下面四個 <code>m</code> 分別是一般檔案 <code>0100644</code>、符號連結 <code>0120777</code>、socket <code>0140755</code>、目錄 <code>0040755</code>。同學判斷「是不是一般檔案」寫成 <code>if (m &amp; S_IFREG)</code>：哪幾個 <code>m</code> 會讓條件為真？改用 <code>S_ISREG(m)</code>，哪幾個為真？（2026-11-18 依新題型改寫）(3) <code>m</code> 是 <code>0120777</code> 時，<code>m &amp; S_IRWXU</code>、<code>m &amp; S_IRUSR</code> 各是多少？對或錯：「判斷是不是目錄，可以寫 <code>if (m &amp; S_IFDIR)</code>（<code>S_IFDIR</code> 是 <code>0040000</code>）。」錯的話，從 (2) 的四個 <code>m</code> 裡找一個反例。（2026-11-18 依新題型改寫）</p>
 <pre><code class="language-c"><span class="cm">/* 本機 /usr/include/linux/stat.h 的定義（節錄） */</span>
 <span class="cp">#define S_IFMT  00170000</span>
 <span class="cp">#define S_IFLNK	 0120000</span>
@@ -2856,22 +2857,23 @@ add_uc:
 <p><strong>6-2</strong>【<a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第十節第 2 章〈<code>S_IFMT</code>、<code>S_IFREG</code>、<code>S_ISREG</code>、<code>S_IRWXU</code>、<code>S_IRUSR</code> 逐行看〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><strong>條件為真（會進到 <code>if</code> 裡）</strong>：<code>0120000 &amp; 0100000</code> ＝ <code>0100000</code>，非 0——符號連結被誤當成一般檔案。（11-14 題目改寫：原本問「這個 <code>m</code> 會不會成立」，「成立」可以讀成「<code>if</code> 條件為真」或「它是一般檔案這件事成立」，兩種讀法答案相反。）</li>
-<li>錯在：類型欄位的 4 位合起來是一個<strong>代號</strong>（一般檔案 <code>1000</code>、符號連結 <code>1010</code>），<code>S_IFREG</code> 是其中一個值，不是一個獨立的位元；只測位元 15，凡是位元 15 是 1 的類型（符號連結、socket <code>1100</code>）都會被誤判。</li>
-<li><code>S_ISREG</code> 先用遮罩 <code>S_IFMT</code> 取出整個欄位，再用 <code>==</code> 比對整個代號，所以只有 <code>1000</code> 會成立。</li>
+<li><code>m &amp; S_IFREG</code> 為真的是 <code>0100644</code>、<code>0120777</code>、<code>0140755</code>（符號連結和 socket 被誤判成一般檔案）。</li>
+<li><code>S_ISREG(m)</code> 為真的只有 <code>0100644</code>。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：<strong>條件為真（會進到 <code>if</code> 裡）</strong>：<code>0120000 &amp; 0100000</code> ＝ <code>0100000</code>，非 0——符號連結被誤當成一般檔案。（11-14 題目改寫：原本問「這個 <code>m</code> 會不會成立」，「成立」可以讀成「<code>if</code> 條件為真」或「它是一般檔案這件事成立」，兩種讀法答案相反。）；錯在：類型欄位的 4 位合起來是一個<strong>代號</strong>（一般檔案 <code>1000</code>、符號連結 <code>1010</code>），<code>S_IFREG</code> 是其中一個值，不是一個獨立的位元；只測位元 15，凡是位元 15 是 1 的類型（符號連結、socket <code>1100</code>）都會被誤判；<code>S_ISREG</code> 先用遮罩 <code>S_IFMT</code> 取出整個欄位，再用 <code>==</code> 比對整個代號，所以只有 <code>1000</code> 會成立。）</p>
 <p><strong>詳細說明</strong>：本機實測：符號連結 <code>S_ISREG=0</code>、<code>(m&amp;S_IFREG)!=0 → 1</code>。</p>
 <p><strong>6-3</strong>【<a href="#2-s_ifmts_ifregs_isregs_irwxus_irusr-%E9%80%90%E8%A1%8C%E7%9C%8B%E6%AF%8F%E5%80%8B%E9%81%AE%E7%BD%A9%E8%93%8B%E4%BD%8F%E5%93%AA%E5%B9%BE%E4%BD%8D%E5%90%8D%E5%AD%97%E6%80%8E%E9%BA%BC%E4%BE%86">第十節第 2 章〈<code>S_IFMT</code>、<code>S_IFREG</code>、<code>S_ISREG</code>、<code>S_IRWXU</code>、<code>S_IRUSR</code> 逐行看〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>m &amp; S_IRWXU</code> ＝ <code>0700</code>（擁有者 <code>rwx</code>）；<code>m &amp; S_IRUSR</code> ＝ <code>0400</code>。</li>
-<li>權限位元<strong>每一位各自獨立</strong>代表一件事，<code>S_IRUSR</code> 只有一位，<code>&amp;</code> 的結果非 0 就是那一位有設；類型欄位是好幾位合成的代號，要整段比對，不能只看一位。</li>
+<li><code>m &amp; S_IRWXU</code> ＝ <code>0700</code>，<code>m &amp; S_IRUSR</code> ＝ <code>0400</code>。</li>
+<li>錯；反例是 socket <code>0140755</code>：<code>&amp; S_IFDIR</code> 不是 0，但它不是目錄（類型欄位 <code>1100</code> 的位元 14 也是 1）。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：<code>m &amp; S_IRWXU</code> ＝ <code>0700</code>（擁有者 <code>rwx</code>）；<code>m &amp; S_IRUSR</code> ＝ <code>0400</code>；權限位元<strong>每一位各自獨立</strong>代表一件事，<code>S_IRUSR</code> 只有一位，<code>&amp;</code> 的結果非 0 就是那一位有設；類型欄位是好幾位合成的代號，要整段比對，不能只看一位。）</p>
 <p><strong>詳細說明</strong>：跟 6-2 對照：測單一位元用 <code>&amp;</code>，比對多位元的欄位用「先 <code>&amp;</code> 遮罩、再 <code>==</code> 值」。</p>
 </details>
 </li>
 <li>
-<p>（2026-11-14 課後討論第 7 章追加）下面的程式想把 64 位元的 <code>reg</code> 的第 31 位設成 1。<code>reg</code> 印出什麼（寫成 16 位十六進位）？為什麼不是 <code>0x0000000080000000</code>？這個錯是「有號左移溢位是 UB」造成的嗎？為什麼？改成 <code>1U &lt;&lt; 31</code> 能修好嗎？為什麼？如果要設的是第 40 位，<code>1U &lt;&lt; 40</code> 為什麼不行、要怎麼寫？</p>
+<p>（2026-11-14 課後討論第 7 章追加）下面的程式想把 64 位元的 <code>reg</code> 的第 31 位設成 1。(1) <code>reg</code> 印出什麼（寫成 16 位十六進位）？<code>1 &lt;&lt; 31</code> 這個運算結果的型別是什麼、值是多少（寫十進位）？(2) （承上）這個程式沒有照本意只設第 31 位。這個錯是「有號左移溢位是 UB」造成的嗎？為什麼？（2026-11-18 補「沒有照本意只設第 31 位」：(1) 改寫後不再講本意，「這個錯」失去指涉）(3) 預測：把 <code>1 &lt;&lt; 31</code> 改成 <code>1U &lt;&lt; 31</code>，<code>reg</code> 印出什麼？如果要設的是第 40 位，寫出 <code>m</code> 的那一行。（2026-11-18 依新題型改寫 (1)、(3)）</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
 <span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
@@ -2891,9 +2893,9 @@ add_uc:
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
 <li>印出 <code>0xffffffff80000000</code>。</li>
-<li><code>1</code> 是 <code>int</code>，<code>1 &lt;&lt; 31</code> 得到 <code>0x80000000</code>，當 <code>int</code> 讀是<strong>負數</strong>（<code>INT_MIN</code>）。</li>
-<li>負的 <code>int</code> 存進 64 位元的 <code>unsigned long</code> 時做<strong>符號擴展</strong>：補什麼看原本的型別（有號、符號位是 1），所以高 32 位全部補 1。</li>
+<li><code>1 &lt;&lt; 31</code> 是 <code>int</code>，值是 −2147483648（<code>INT_MIN</code>）。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：印出 <code>0xffffffff80000000</code>；<code>1</code> 是 <code>int</code>，<code>1 &lt;&lt; 31</code> 得到 <code>0x80000000</code>，當 <code>int</code> 讀是<strong>負數</strong>（<code>INT_MIN</code>）；負的 <code>int</code> 存進 64 位元的 <code>unsigned long</code> 時做<strong>符號擴展</strong>：補什麼看原本的型別（有號、符號位是 1），所以高 32 位全部補 1。）</p>
 <p><strong>詳細說明</strong>：本機實測（<code>gcc -Wall -Wextra q7.c</code>，沒有警告）印出 <code>0xffffffff80000000</code>：第 31～63 位共 33 位都是 1，<code>reg |= m</code> 把不相干的 32 位也打開了。轉成的型別是無號也沒用，決定補什麼的是轉換<strong>之前</strong>的型別。</p>
 <p><strong>7-2</strong>【<a href="#7-%E6%9C%89%E8%99%9F%E5%B7%A6%E7%A7%BB%E7%9A%84-ub-%E5%AF%A6%E9%9A%9B%E6%9C%83%E6%80%8E%E6%A8%A3gcc-%E4%B8%8D%E6%8B%BF%E5%AE%83%E5%81%9A%E6%9C%80%E4%BD%B3%E5%8C%96%E7%9C%9F%E6%AD%A3%E5%92%AC%E4%BA%BA%E7%9A%84%E6%98%AF%E8%B2%A0%E6%95%B8%E7%9A%84%E7%AC%A6%E8%99%9F%E6%93%B4%E5%B1%95">第十節第 7 章〈有號左移的 UB 實際會怎樣〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
@@ -2904,9 +2906,10 @@ add_uc:
 <p><strong>7-3</strong>【<a href="#7-%E6%9C%89%E8%99%9F%E5%B7%A6%E7%A7%BB%E7%9A%84-ub-%E5%AF%A6%E9%9A%9B%E6%9C%83%E6%80%8E%E6%A8%A3gcc-%E4%B8%8D%E6%8B%BF%E5%AE%83%E5%81%9A%E6%9C%80%E4%BD%B3%E5%8C%96%E7%9C%9F%E6%AD%A3%E5%92%AC%E4%BA%BA%E7%9A%84%E6%98%AF%E8%B2%A0%E6%95%B8%E7%9A%84%E7%AC%A6%E8%99%9F%E6%93%B4%E5%B1%95">第十節第 7 章〈有號左移的 UB 實際會怎樣〉</a>、<a href="#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第五節〈位移的未定義行為〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>1U &lt;&lt; 31</code> 可以：<code>1U</code> 是無號的，結果是正的 2³¹，存進 <code>unsigned long</code> 時補 0（零擴展），只有第 31 位是 1。</li>
-<li><code>1U &lt;&lt; 40</code> 不行：<code>1U</code> 是 32 位元的 <code>unsigned int</code>，位移量 40 ≥ 寬度 32，是 UB（gcc 會警告 <code>left shift count &gt;= width of type</code>）；要用 64 位元的 <code>1UL &lt;&lt; 40</code>（kernel 寫 <code>BIT(40)</code>，就是 <code>UL(1) &lt;&lt; 40</code>）。</li>
+<li>印出 <code>0x0000000080000000</code>。</li>
+<li><code>unsigned long m = 1UL &lt;&lt; 40;</code>（kernel 寫 <code>BIT(40)</code>）。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：<code>1U &lt;&lt; 31</code> 可以：<code>1U</code> 是無號的，結果是正的 2³¹，存進 <code>unsigned long</code> 時補 0（零擴展），只有第 31 位是 1；<code>1U &lt;&lt; 40</code> 不行：<code>1U</code> 是 32 位元的 <code>unsigned int</code>，位移量 40 ≥ 寬度 32，是 UB（gcc 會警告 <code>left shift count &gt;= width of type</code>）；要用 64 位元的 <code>1UL &lt;&lt; 40</code>（kernel 寫 <code>BIT(40)</code>，就是 <code>UL(1) &lt;&lt; 40</code>）。）</p>
 <p><strong>詳細說明</strong>：本機實測 <code>unsigned long x = 1U &lt;&lt; 40;</code> 有 <code>-Wshift-count-overflow</code> 警告，印出 0（常數在編譯時算）；換成 <code>1UL &lt;&lt; 40</code> 得到 <code>0x0000010000000000</code>。kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>，一次避開「負數符號擴展」和「設不到第 32 位以上」兩個問題。</p>
 </details>
 </li>

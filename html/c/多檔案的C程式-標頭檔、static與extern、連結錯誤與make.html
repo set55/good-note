@@ -1731,7 +1731,9 @@ rm -f calc main.o mathx.o main.d mathx.d
 <p>參考答案寫在每題下面，第一次作答批改完才會補上。作答時先遮住答案、自己想過再對照。作答寫在 <a href="../small-project/s1-06-multi-file/quiz.html"><code>s1-06-multi-file/quiz</code></a>。</p>
 </blockquote>
 <ol>
-<li><code>main.c</code> 沒有 <code>square</code> 的宣告，<code>gcc -c main.c</code> 只有一個警告，連結也成功，但 <code>square(100000)</code> 印出 1410065408 而不是 10000000000。為什麼編譯器會產生錯的程式？為什麼連結器沒有發現兩邊型別不一樣？<code>main.o</code> 裡的 <code>cltq</code> 在這個錯誤裡扮演什麼角色？<pre><code class="language-c"><span class="cm">/* mathx.c */</span>
+<li>
+<p><code>main.c</code> 沒有 <code>square</code> 的宣告，<code>gcc -c main.c</code> 只有一個警告，連結也成功，但 <code>square(100000)</code> 印出 1410065408 而不是 10000000000。為什麼編譯器會產生錯的程式？為什麼連結器沒有發現兩邊型別不一樣？<code>main.o</code> 裡的 <code>cltq</code> 在這個錯誤裡扮演什麼角色？</p>
+<pre><code class="language-c"><span class="cm">/* mathx.c */</span>
 <span class="kt">long</span><span class="w"> </span><span class="nf">square</span><span class="p">(</span><span class="kt">long</span><span class="w"> </span><span class="n">x</span><span class="p">)</span>
 <span class="p">{</span>
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">x</span><span class="p">;</span>
@@ -1755,7 +1757,8 @@ rm -f calc main.o mathx.o main.d mathx.d
 <span class="w"> </span><span class="err">1</span><span class="nl">b:</span><span class="w">	</span><span class="nf">cltq</span><span class="w">                         </span><span class="c1"># 把 %eax 符號擴展成 %rax（= movslq %eax,%rax）</span>
 <span class="w"> </span><span class="err">1</span><span class="nl">d:</span><span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="nv">%rax</span><span class="p">,-</span><span class="mi">0x8</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">       </span><span class="c1"># 存進 r</span>
 </code></pre>
-編譯與執行：<code>gcc -c main.c &amp;&amp; gcc -c mathx.c &amp;&amp; gcc -o calc main.o mathx.o &amp;&amp; ./calc</code><details class="answer"><summary>參考答案</summary>
+<p>編譯與執行：<code>gcc -c main.c &amp;&amp; gcc -c mathx.c &amp;&amp; gcc -o calc main.o mathx.o &amp;&amp; ./calc</code></p>
+<details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>1-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E5%BF%98%E4%BA%86%E5%AE%A3%E5%91%8Asquare100000-%E5%8D%B0%E5%87%BA-1410065408">第二節</a>〈實驗：忘了宣告〉】核心關鍵：</p>
 <ol>
@@ -1780,7 +1783,9 @@ gcc 13 對隱式宣告只給 <code>-Wimplicit-function-declaration</code> 警告
 <p>（2026-10-24 使用者追問「印出來是負數好像不對」，重新實測確認）負數只出現在這一題的寫法（沒有宣告、有 <code>cltq</code>）。同樣是 <code>square(50000)</code>，換成多檔 2-2 的寫法（<code>main.c</code> 引入 <code>long square(long)</code> 的標頭檔、<code>mathx.c</code> 定義成 <code>int square(int)</code>）印的是 <strong>2500000000</strong>：<code>imul %eax,%eax</code> 留下 <code>0x9502f900</code>，寫 <code>%eax</code> 時高 32 位元被清成 0，<code>main</code> 照 <code>long</code> 讀整個 <code>%rax</code>，沒有 <code>cltq</code> 去補 1。兩個寫法的 <code>100000</code> 都印 1410065408，因為 <code>0x540be400</code> 的第 31 位是 0（<code>0x5</code> ＝ <code>0101</code>），補 0 補 1 結果一樣。差別只有第 31 位是 1 時才看得出來。</p>
 </details>
 </li>
-<li>為什麼「定義函式的那個 <code>.c</code> 也要 <code>#include</code> 自己的標頭檔」？如果 <code>mathx.c</code> 沒有 <code>#include &quot;mathx.h&quot;</code>，有人把 <code>mathx.c</code> 的定義改成 <code>int square(int x)</code> 卻忘了改 <code>mathx.h</code>，會發生什麼事、在哪個階段（編譯、連結、執行）才發現？為什麼前面的階段都沒擋下來？<pre><code class="language-c"><span class="cm">/* mathx.h */</span>
+<li>
+<p>為什麼「定義函式的那個 <code>.c</code> 也要 <code>#include</code> 自己的標頭檔」？如果 <code>mathx.c</code> 沒有 <code>#include &quot;mathx.h&quot;</code>，有人把 <code>mathx.c</code> 的定義改成 <code>int square(int x)</code> 卻忘了改 <code>mathx.h</code>，預測：<code>gcc -Wall -Wextra main.c mathx.c -o app</code> 編譯連結，會不會有錯誤或警告？執行 <code>./app</code> 印出的是不是 10000000000？不是的話，寫出它大概是什麼樣的值。（2026-11-18 依新題型改寫第二問：原題是「會發生什麼事、在哪個階段（編譯、連結、執行）才發現？為什麼前面的階段都沒擋下來？」）</p>
+<pre><code class="language-c"><span class="cm">/* mathx.h */</span>
 <span class="cp">#ifndef MATHX_H</span>
 <span class="cp">#define MATHX_H</span>
 
@@ -1788,7 +1793,14 @@ gcc 13 對隱式宣告只給 <code>-Wimplicit-function-declaration</code> 警告
 
 <span class="cp">#endif</span>
 </code></pre>
-呼叫端 <code>main.c</code> 有引入 <code>mathx.h</code>（2026-10-22 補上，原題沒寫清楚）：<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<p>改過的 <code>mathx.c</code>（沒有 <code>#include &quot;mathx.h&quot;</code>；檔案：<a href="../../small-project/s1-06-multi-file/examples/quiz-noinclude/mathx.c"><code>quiz-noinclude/mathx.c</code></a>）：</p>
+<pre><code class="language-c"><span class="kt">int</span><span class="w"> </span><span class="nf">square</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">x</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>呼叫端 <code>main.c</code> 有引入 <code>mathx.h</code>（2026-10-22 補上，原題沒寫清楚）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;mathx.h&quot;</span>
 
 <span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
@@ -1813,10 +1825,10 @@ mathx.h:4:6: note: previous declaration of ‘square’ with type ‘long int(lo
 <p>沒引入的話會怎樣，就是 2-2。</p>
 <p><strong>2-2</strong>【<a href="#%E5%AE%9A%E7%BE%A9%E7%9A%84%E9%82%A3%E5%80%8B-c-%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B9%9F%E8%A6%81-include-%E8%87%AA%E5%B7%B1%E7%9A%84%E6%A8%99%E9%A0%AD%E6%AA%94">第三節</a>〈定義的那個 <code>.c</code> 為什麼也要 <code>#include</code> 自己的標頭檔〉最後一段】核心關鍵：</p>
 <ol>
-<li>編譯不報錯：<code>mathx.c</code> 沒引入 <code>mathx.h</code>，編譯器看不到舊宣告、沒東西可比；<code>main.c</code> 照標頭檔的 <code>long square(long)</code> 編，也沒錯。</li>
-<li>連結不報錯：連結器只比名字 <code>square</code>。</li>
-<li><strong>執行時</strong>才出錯（結果錯誤，而且可能沒人發現）：呼叫端照 <code>long</code> 傳參數、讀 <code>%rax</code>，定義端照 <code>int</code> 只用 <code>%edi</code>、只算 32 位元——又回到第 1 題「連結成功、結果錯誤」。</li>
+<li>編譯、連結都沒有錯誤，也沒有警告。</li>
+<li>執行印出的不是 10000000000，而是 <code>int</code> 運算溢位後的錯誤值（本機 <code>-O0</code>、<code>-O2</code> 都印 <code>1410065408</code>）。</li>
 </ol>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：編譯不報錯：<code>mathx.c</code> 沒引入 <code>mathx.h</code>，編譯器看不到舊宣告、沒東西可比；<code>main.c</code> 照標頭檔的 <code>long square(long)</code> 編，也沒錯；連結不報錯：連結器只比名字 <code>square</code>；<strong>執行時</strong>才出錯（結果錯誤，而且可能沒人發現）：呼叫端照 <code>long</code> 傳參數、讀 <code>%rax</code>，定義端照 <code>int</code> 只用 <code>%edi</code>、只算 32 位元——又回到第 1 題「連結成功、結果錯誤」。）</p>
 <p>詳細說明：實驗 <code>../small-project/s1-06-multi-file/examples/quiz-noinclude/</code>：<code>mathx.h</code>（檔案：<a href="../../small-project/s1-06-multi-file/examples/quiz-noinclude/mathx.h"><code>mathx.h</code></a>）就是題目給的標頭檔；<code>mathx.c</code>（檔案：<a href="../../small-project/s1-06-multi-file/examples/quiz-noinclude/mathx.c"><code>mathx.c</code></a>）改成 <code>int</code>、而且<strong>沒有</strong>引入標頭檔：</p>
 <pre><code class="language-c"><span class="cm">/* 自我測驗 2-2：定義改成 int、而且沒有 #include &quot;mathx.h&quot; */</span>
 <span class="kt">int</span><span class="w"> </span><span class="nf">square</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span>
@@ -1852,7 +1864,9 @@ $ objdump -d --no-show-raw-insn mathx.o
 <p>這就是定義的 <code>.c</code> 也要引入自己標頭檔的理由：引入了，這個錯在編譯 <code>mathx.c</code> 時就是 <code>conflicting types</code>（2-1），根本到不了執行。</p>
 </details>
 </li>
-<li><code>static</code> 寫在函式外面和寫在函式裡面，各改變了什麼？用下面兩個例子說明：(a) <code>a.c</code>、<code>b.c</code> 各有一個 <code>static int helper(void)</code>，為什麼能一起連結，拿掉 <code>static</code> 為什麼就 <code>multiple definition</code>？(b) <code>next_id()</code> 呼叫三次回傳 1、2、3，<code>plain_id()</code> 每次都是 1，兩個 <code>n</code> 各放在記憶體的哪裡？<pre><code class="language-c"><span class="cm">/* a.c（b.c 一樣，只是 helper 回傳 2、函式叫 b_value） */</span>
+<li>
+<p><code>static</code> 寫在函式外面和寫在函式裡面，各改變了什麼？用下面兩個例子說明：(a) <code>a.c</code>、<code>b.c</code> 各有一個 <code>static int helper(void)</code>，為什麼能一起連結，拿掉 <code>static</code> 為什麼就 <code>multiple definition</code>？(b) <code>next_id()</code> 呼叫三次回傳 1、2、3，<code>plain_id()</code> 每次都是 1，兩個 <code>n</code> 各放在記憶體的哪裡？</p>
+<pre><code class="language-c"><span class="cm">/* a.c（b.c 一樣，只是 helper 回傳 2、函式叫 b_value） */</span>
 <span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">helper</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
 <span class="p">{</span>
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
@@ -1907,7 +1921,9 @@ b2.c:(.text+0x0): multiple definition of `helper&#39;; a2.o:a2.c:(.text+0x0): fi
 <p>詳細說明：組語看得出差別：<code>next_id</code> 用 <code>0x0(%rip)</code> 存取（固定位置，連結時填），函式裡沒有任何設成 0 的指令（初值是載入時準備好的）；<code>plain_id</code> 每次都 <code>movl $0x0,-0x4(%rbp)</code>。符號表裡有 <code>LOCAL</code> 的 <code>n.0</code>（<code>.bss</code>、4 byte），<code>plain_id</code> 的 <code>n</code> 沒有符號。</p>
 </details>
 </li>
-<li>下面的 <code>hits.h</code> 被 <code>hits.c</code> 和 <code>hits_main.c</code> 都 <code>#include</code>，兩個 <code>.c</code> 都沒有再寫 <code>hits</code> 的定義。本機 gcc 13 連結時出現 <code>multiple definition of 'hits'</code>。為什麼？已經有 include guard 了，為什麼沒擋住？該怎麼改（標頭檔寫什麼、哪裡寫什麼）？為什麼同樣的程式碼在舊版 gcc 上可以連結？<pre><code class="language-c"><span class="cm">/* hits.h */</span>
+<li>
+<p>下面的 <code>hits.h</code> 被 <code>hits.c</code> 和 <code>hits_main.c</code> 都 <code>#include</code>，兩個 <code>.c</code> 都沒有再寫 <code>hits</code> 的定義。本機 gcc 13 連結時出現 <code>multiple definition of 'hits'</code>。為什麼？已經有 include guard 了，為什麼沒擋住？該怎麼改（標頭檔寫什麼、哪裡寫什麼）？為什麼同樣的程式碼在舊版 gcc 上可以連結？</p>
+<pre><code class="language-c"><span class="cm">/* hits.h */</span>
 <span class="cp">#ifndef HITS_H</span>
 <span class="cp">#define HITS_H</span>
 
@@ -1937,7 +1953,8 @@ b2.c:(.text+0x0): multiple definition of `helper&#39;; a2.o:a2.c:(.text+0x0): fi
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
-編譯與連結：<code>gcc -c hits.c hits_main.c &amp;&amp; gcc -o hits hits_main.o hits.o</code><details class="answer"><summary>參考答案</summary>
+<p>編譯與連結：<code>gcc -c hits.c hits_main.c &amp;&amp; gcc -o hits hits_main.o hits.o</code></p>
+<details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>4-1</strong>【<a href="#%E5%BF%98%E4%BA%86-extern%E6%AF%8F%E5%80%8B-c-%E9%83%BD%E6%9C%89%E4%B8%80%E4%BB%BD%E5%AE%9A%E7%BE%A9">第六節</a>〈忘了 <code>extern</code>：每個 <code>.c</code> 都有一份定義〉】核心關鍵：</p>
 <ol>
@@ -2034,7 +2051,9 @@ hits = 3
 <p>gcc 10 起預設改成 <code>-fno-common</code>，所以舊專案升級 gcc 後冒出一堆 <code>multiple definition</code>。正確修法是補 <code>extern</code>（4-3），不是加 <code>-fcommon</code>。<code>-fcommon</code> 也只合併<strong>沒有初值</strong>的；有初值的定義照樣衝突（<a href="#%E8%A3%9C%E5%85%85extern-%E7%9A%84%E4%B8%89%E5%80%8B%E9%82%8A%E7%95%8C%E6%83%85%E6%B3%812026-10-21-%E4%BD%9C%E6%A5%AD%E7%AC%AC-2-%E9%A1%8C%E6%89%B9%E6%94%B9%E6%99%82%E8%A3%9C%E6%95%99">第六節</a>〈補充：<code>extern</code> 的三個邊界情況〉，作業 2-3）。</p>
 </details>
 </li>
-<li>情境題：同事的專案用下面的 <code>Makefile</code>。他把 <code>config.h</code> 裡的 <code>#define BUF_SIZE 64</code> 改成 <code>128</code>，存檔後執行 <code>make</code>，<code>make</code> 只印了 <code>make: 'server' is up to date.</code>，跑起來的緩衝區還是 64。<code>make</code> 是怎麼判斷不用重編的？為什麼這個判斷錯了？你會怎麼改這個 <code>Makefile</code>，讓以後改任何標頭檔都會重編該重編的檔案？（不必寫出完整的 <code>Makefile</code>，說明要改哪些地方、各自的作用即可。）<pre><code class="language-make"><span class="nf">server</span><span class="o">:</span><span class="w"> </span><span class="n">server</span>.<span class="n">o</span> <span class="n">net</span>.<span class="n">o</span>
+<li>
+<p>情境題：同事的專案用下面的 <code>Makefile</code>。他把 <code>config.h</code> 裡的 <code>#define BUF_SIZE 64</code> 改成 <code>128</code>，存檔後執行 <code>make</code>，<code>make</code> 只印了 <code>make: 'server' is up to date.</code>，跑起來的緩衝區還是 64。<code>make</code> 是怎麼判斷不用重編的？為什麼這個判斷錯了？你會怎麼改這個 <code>Makefile</code>，讓以後改任何標頭檔都會重編該重編的檔案？（不必寫出完整的 <code>Makefile</code>，說明要改哪些地方、各自的作用即可。）</p>
+<pre><code class="language-make"><span class="nf">server</span><span class="o">:</span><span class="w"> </span><span class="n">server</span>.<span class="n">o</span> <span class="n">net</span>.<span class="n">o</span>
 <span class="w">	</span>gcc<span class="w"> </span>-o<span class="w"> </span>server<span class="w"> </span>server.o<span class="w"> </span>net.o
 
 <span class="nf">server.o</span><span class="o">:</span><span class="w"> </span><span class="n">server</span>.<span class="n">c</span>
@@ -2043,7 +2062,8 @@ hits = 3
 <span class="nf">net.o</span><span class="o">:</span><span class="w"> </span><span class="n">net</span>.<span class="n">c</span>
 <span class="w">	</span>gcc<span class="w"> </span>-Wall<span class="w"> </span>-c<span class="w"> </span>net.c
 </code></pre>
-（<code>server.c</code> 和 <code>net.c</code> 都 <code>#include &quot;config.h&quot;</code>；命令前面是 TAB。）<details class="answer"><summary>參考答案</summary>
+<p>（<code>server.c</code> 和 <code>net.c</code> 都 <code>#include &quot;config.h&quot;</code>；命令前面是 TAB。）</p>
+<details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>5-1</strong>【<a href="#%E6%96%87%E6%B3%95%E8%A6%8F%E5%89%87">第七節</a>〈文法：規則〉】核心關鍵：</p>
 <ol>
@@ -2099,7 +2119,9 @@ server 128, net 128
 <p><code>server.d</code> 第 1 行就是原本漏掉的相依，第 2 行 <code>config.h:</code> 是 <code>-MP</code> 加的空規則。（只改這一次的話，手動把 <code>config.h</code> 加進兩條規則的先決條件也行，但之後每加一個 <code>#include</code> 都要記得改，所以讓 gcc 產生。）</p>
 </details>
 </li>
-<li>（2026-10-20 提問「符號代表什麼」追加，出處：<a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E7%B7%A8%E8%AD%AF%E5%99%A8%E4%B8%80%E6%AC%A1%E5%8F%AA%E7%9C%8B%E4%B8%80%E5%80%8B-c">第一節</a>〈上面說的「符號」到底是什麼〉）下面的 <code>t.c</code> 用 <code>gcc -c t.c</code> 編成 <code>t.o</code>。哪些名字會出現在 <code>t.o</code> 的符號表裡？其中哪些是「這個檔案提供」、哪些是「需要別人提供」？<code>n</code>、<code>sum</code>、<code>i</code> 為什麼不在符號表裡？對連結器來說，符號表裡的一個符號代表什麼、拿來做什麼用？<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<li>
+<p>（2026-10-20 提問「符號代表什麼」追加，出處：<a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E7%B7%A8%E8%AD%AF%E5%99%A8%E4%B8%80%E6%AC%A1%E5%8F%AA%E7%9C%8B%E4%B8%80%E5%80%8B-c">第一節</a>〈上面說的「符號」到底是什麼〉）下面的 <code>t.c</code> 用 <code>gcc -c t.c</code> 編成 <code>t.o</code>。(1) 哪些名字會出現在 <code>t.o</code> 的符號表裡？其中哪些是「這個檔案提供」、哪些是「需要別人提供」？(2) 對或錯：「<code>n</code>、<code>sum</code>、<code>i</code> 不在符號表裡，是因為它們是函式裡的變數；函式裡宣告的變數都不會進符號表。」錯的話，寫一個反例（一行宣告）。(3) 預測：下面 6 行是 <code>objdump -dr --no-show-raw-insn t.o</code> 的節錄（重定位那幾行拿掉了）。哪幾行底下會有重定位項目？各標著哪個符號名字？（承上）連結器替每個洞找到那個名字的定義之後，還要做哪一件事？寫一句。（2026-11-18 依新題型改寫 (2)、(3)：原題是「<code>n</code>、<code>sum</code>、<code>i</code> 為什麼不在符號表裡？」「對連結器來說，符號表裡的一個符號代表什麼、拿來做什麼用？」）</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
 <span class="kt">long</span><span class="w"> </span><span class="n">total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="k">extern</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">limit</span><span class="p">;</span>
@@ -2119,7 +2141,16 @@ server 128, net 128
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
-編譯：<code>gcc -c t.c</code>（只編不連結；<code>limit</code> 沒有定義，連結會失敗，這題不用連結）<details class="answer"><summary>參考答案</summary>
+<p>編譯：<code>gcc -c t.c</code>（只編不連結；<code>limit</code> 沒有定義，連結會失敗，這題不用連結）</p>
+<p>(3) 用的 6 行（本機 <code>gcc -c t.c</code> 後 <code>objdump -dr --no-show-raw-insn t.o</code> 的節錄，重定位那幾行拿掉了；<code>0x0(%rip)</code> 的 <code>0x0</code> 是組譯時先填的 0）：</p>
+<pre><code class="language-asm"><span class="w">   </span><span class="err">8:</span><span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="nv">%rdi</span><span class="p">,-</span><span class="mi">0x18</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">      </span><span class="c1"># add：把參數 n 存進堆疊</span>
+<span class="w">   </span><span class="nl">c:</span><span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="mi">0x0</span><span class="p">(</span><span class="nv">%rip</span><span class="p">),</span><span class="nv">%rdx</span><span class="w">        </span><span class="c1"># add：讀 total</span>
+<span class="w">  </span><span class="err">1</span><span class="nl">a:</span><span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="nv">%rax</span><span class="p">,-</span><span class="mi">0x8</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">       </span><span class="c1"># add：把 sum 存進堆疊</span>
+<span class="w">  </span><span class="err">4</span><span class="nl">e:</span><span class="w">	</span><span class="nf">addl</span><span class="w">   </span><span class="no">$0x1</span><span class="p">,-</span><span class="mi">0x4</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">       </span><span class="c1"># main：i++</span>
+<span class="w">  </span><span class="err">5</span><span class="nl">f:</span><span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="mi">0x0</span><span class="p">(</span><span class="nv">%rip</span><span class="p">),</span><span class="nv">%rax</span><span class="w">        </span><span class="c1"># main：讀 limit</span>
+<span class="w">  </span><span class="err">75:</span><span class="w">	</span><span class="nf">call</span><span class="w">   </span><span class="mh">7a</span> <span class="p">&lt;</span><span class="no">main</span><span class="p">+</span><span class="mi">0x4e</span><span class="p">&gt;</span><span class="w">        </span><span class="c1"># main：呼叫 puts</span>
+</code></pre>
+<details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>6-1</strong>【<a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E7%B7%A8%E8%AD%AF%E5%99%A8%E4%B8%80%E6%AC%A1%E5%8F%AA%E7%9C%8B%E4%B8%80%E5%80%8B-c">第一節</a>〈上面說的「符號」到底是什麼〉】核心關鍵：</p>
 <ol>
@@ -2128,29 +2159,54 @@ server 128, net 128
 <li>需要別人提供（<code>UND</code>）：<code>limit</code>（只有 <code>extern</code> 宣告）、<code>puts</code>（libc）。</li>
 </ol>
 <p>詳細說明：<code>nm t.o</code> 是同一份的精簡版：<code>T add</code>、<code>T main</code>、<code>B total</code>（<code>.bss</code>，初值 0）、<code>U limit</code>、<code>U puts</code>。<code>extern</code> 宣告的變數跟呼叫了但沒定義的函式，在符號表裡是同一種東西：<code>UND</code>、<code>NOTYPE</code>（這個檔案只知道名字）。</p>
-<p><strong>6-2</strong>【<a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E7%B7%A8%E8%AD%AF%E5%99%A8%E4%B8%80%E6%AC%A1%E5%8F%AA%E7%9C%8B%E4%B8%80%E5%80%8B-c">第一節</a>〈上面說的「符號」到底是什麼〉「區域變數不是符號」那段】核心關鍵：</p>
+<p><strong>6-2</strong>【<a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E7%B7%A8%E8%AD%AF%E5%99%A8%E4%B8%80%E6%AC%A1%E5%8F%AA%E7%9C%8B%E4%B8%80%E5%80%8B-c">第一節</a>〈上面說的「符號」到底是什麼〉「區域變數不是符號」那段、<a href="#%E5%87%BD%E5%BC%8F%E8%A3%A1%E7%9A%84-static%E4%B8%8D%E6%94%BE%E5%A0%86%E7%96%8A%E5%80%BC%E7%95%99%E5%88%B0%E4%B8%8B%E4%B8%80%E6%AC%A1">第五節〈函式裡的 <code>static</code>〉</a>】核心關鍵：</p>
 <ol>
-<li><code>n</code>（參數）、<code>sum</code>、<code>i</code> 是函式裡的變數，放在堆疊框（或暫存器），位址是執行時 <code>%rbp</code> 的偏移。</li>
-<li>這個偏移編譯器自己就寫得出來，不需要連結器決定位址，所以不需要名字、不進符號表。</li>
+<li>錯；反例：函式裡的 <code>static</code> 變數，例如 <code>static int n = 0;</code>（<code>nm</code> 看得到 <code>b n.0</code>）。</li>
 </ol>
-<p>詳細說明：<code>objdump -dr t.o</code> 的 <code>add</code> 裡，<code>mov %rdi,-0x18(%rbp)</code>（存 <code>n</code>）、<code>mov %rax,-0x8(%rbp)</code>（存 <code>sum</code>）下面都沒有重定位項目；讀寫 <code>total</code> 的 <code>mov 0x0(%rip),%rdx</code> 下面才有 <code>R_X86_64_PC32 total-0x4</code>。有洞的地方才需要名字。</p>
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：<code>n</code>、<code>sum</code>、<code>i</code> 放在堆疊框（或暫存器），位址是執行時 <code>%rbp</code> 的偏移；這個偏移編譯器自己就寫得出來，不需要連結器決定位址，所以不需要名字、不進符號表。）</p>
+<p><strong>詳細說明</strong>：決定要不要進符號表的不是「是不是函式裡的變數」，而是<strong>位址要不要連結器來填</strong>。函式裡的 <code>static</code> 變數放在 <code>.bss</code>／<code>.data</code>，位址要連結時才定，所以有 <code>LOCAL</code> 符號（gcc 加 <code>.0</code> 避免撞名）。本機實測第五節的 <code>nextid.c</code>（檔案：<a href="../../small-project/s1-06-multi-file/examples/staticlocal/nextid.c"><code>nextid.c</code></a>）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">next_id</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">   </span><span class="cm">/* 只初始化一次，值留到下一次呼叫 */</span>
+<span class="w">    </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">plain_id</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">          </span><span class="cm">/* 每次呼叫都重新放在堆疊上、重新設成 0 */</span>
+<span class="w">    </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">        </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;next_id() = %d, plain_id() = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">next_id</span><span class="p">(),</span><span class="w"> </span><span class="n">plain_id</span><span class="p">());</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><code>gcc -c nextid.c &amp;&amp; nm nextid.o</code> 印出 <code>T main</code>、<code>b n.0</code>、<code>T next_id</code>、<code>T plain_id</code>、<code>U printf</code>：兩個都叫 <code>n</code>，只有 <code>static</code> 那個（<code>n.0</code>）進了符號表，<code>plain_id</code> 的 <code>n</code>、<code>main</code> 的 <code>i</code> 都沒有。</p>
 <p><strong>6-3</strong>【<a href="#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E7%B7%A8%E8%AD%AF%E5%99%A8%E4%B8%80%E6%AC%A1%E5%8F%AA%E7%9C%8B%E4%B8%80%E5%80%8B-c">第一節</a>〈上面說的「符號」到底是什麼〉】核心關鍵：</p>
 <ol>
-<li>一個符號 ＝ 名字＋它在哪裡（區段、偏移、大小）；有定義的代表「這個檔案提供」，<code>UND</code> 代表「這個檔案需要」。</li>
-<li>連結器用它做<strong>符號解析</strong>：把每個 <code>UND</code> 跟別的 <code>.o</code>／函式庫的 <code>GLOBAL</code> 定義配對（只比名字）。</li>
-<li>再做<strong>重定位</strong>：算出每個符號的最終位址，填進機器碼裡標著那個符號名字的洞。</li>
+<li>有重定位項目的是 <code>c</code>（<code>total</code>）、<code>5f</code>（<code>limit</code>）、<code>75</code>（<code>puts</code>）三行；<code>8</code>、<code>1a</code>、<code>4e</code>（<code>n</code>、<code>sum</code>、<code>i</code>）沒有。</li>
+<li>重定位：算出那個符號的最終位址，填進機器碼裡的洞。</li>
 </ol>
-<p>詳細說明：<code>objdump -dr --no-show-raw-insn t.o</code> 裡有洞的指令（只截有重定位項目的幾行）：</p>
-<pre><code class="language-text">   c:	mov    0x0(%rip),%rdx        # add 讀 total
+<p>（2026-11-18 依新題型改題，原本的核心關鍵改成說明：一個符號 ＝ 名字＋它在哪裡（區段、偏移、大小）；有定義的代表「這個檔案提供」，<code>UND</code> 代表「這個檔案需要」；連結器用它做<strong>符號解析</strong>（把每個 <code>UND</code> 跟別的 <code>.o</code>／函式庫的 <code>GLOBAL</code> 定義配對，只比名字），再做<strong>重定位</strong>。）</p>
+<p><strong>詳細說明</strong>：本機 <code>objdump -dr --no-show-raw-insn t.o</code> 實際的輸出（只截這 6 行與它們底下的重定位項目）：</p>
+<pre><code class="language-text">   8:	mov    %rdi,-0x18(%rbp)
+   c:	mov    0x0(%rip),%rdx        # 13 &lt;add+0x13&gt;
 			f: R_X86_64_PC32	total-0x4
-  49:	call   4e &lt;main+0x22&gt;        # main 呼叫 add
-			4a: R_X86_64_PLT32	add-0x4
-  5f:	mov    0x0(%rip),%rax        # main 讀 limit
+  1a:	mov    %rax,-0x8(%rbp)
+  4e:	addl   $0x1,-0x4(%rbp)
+  5f:	mov    0x0(%rip),%rax        # 66 &lt;main+0x3a&gt;
 			62: R_X86_64_PC32	limit-0x4
-  75:	call   7a &lt;main+0x4e&gt;        # main 呼叫 puts
+  75:	call   7a &lt;main+0x4e&gt;
 			76: R_X86_64_PLT32	puts-0x4
 </code></pre>
-<p>每個洞都標著一個符號名字，連結器的工作就是「找到這個名字的定義（解析）→ 算出位址填進去（重定位）」。<code>limit</code> 找不到任何定義，所以這題連結會 <code>undefined reference to 'limit'</code>。</p>
+<p>每個洞都標著一個符號名字，連結器的工作就是「找到這個名字的定義（解析）→ 算出位址填進去（重定位）」。<code>limit</code> 找不到任何定義，所以這題連結會 <code>undefined reference to 'limit'</code>。堆疊上的變數用 <code>-0x18(%rbp)</code> 這種偏移，組譯時就寫死了，沒有洞。</p>
 </details>
 </li>
 </ol>

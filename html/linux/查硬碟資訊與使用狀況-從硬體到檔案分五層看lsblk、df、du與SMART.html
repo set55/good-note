@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的硬碟是什麼、切成幾塊、還剩多少、健不健康？——從硬體到檔案分五層看 lsblk、df、du 與 SMART</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">linux</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleAnswers(true)">展開答案</button><button onclick="toggleAnswers(false)">收起答案</button></div>
+<ul>
+<li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
+<li class="l2"><a href="#%E4%B8%80%E5%85%88%E5%88%86%E5%B1%A4%E4%B8%80%E9%A1%86%E7%A1%AC%E7%A2%9F%E5%BE%9E%E4%B8%8B%E5%88%B0%E4%B8%8A%E7%9A%84%E4%BA%94%E5%B1%A4">一、先分層：一顆硬碟從下到上的五層</a></li>
+<li class="l2"><a href="#%E4%BA%8C%E7%A1%AC%E9%AB%94%E5%B1%A4%E6%9C%89%E5%B9%BE%E9%A1%86%E4%BB%80%E9%BA%BC%E5%9E%8B%E8%99%9Fssd-%E9%82%84%E6%98%AF-hdd">二、硬體層：有幾顆、什麼型號、SSD 還是 HDD</a></li>
+<li class="l2"><a href="#%E4%B8%89%E5%88%86%E5%89%B2%E5%8D%80%E8%88%87%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1%E5%B1%A4%E5%88%87%E6%88%90%E5%B9%BE%E5%A1%8A%E6%AF%8F%E5%A1%8A%E6%98%AF%E4%BB%80%E9%BA%BC%E6%A0%BC%E5%BC%8F">三、分割區與檔案系統層：切成幾塊、每塊是什麼格式</a></li>
+<li class="l2"><a href="#%E5%9B%9B%E6%8E%9B%E8%BC%89%E5%B1%A4%E5%93%AA%E4%B8%80%E5%A1%8A%E6%8E%A5%E5%9C%A8%E7%9B%AE%E9%8C%84%E6%A8%B9%E7%9A%84%E5%93%AA%E8%A3%A1">四、掛載層：哪一塊接在目錄樹的哪裡</a></li>
+<li class="l2"><a href="#%E4%BA%94%E7%A9%BA%E9%96%93%E5%B1%A4df-%E7%9C%8B%E6%95%B4%E5%80%8B%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1du-%E7%9C%8B%E7%9B%AE%E9%8C%84">五、空間層：df 看整個檔案系統、du 看目錄</a></li>
+<li class="l3"><a href="#df%E6%95%B4%E5%80%8B%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1%E9%82%84%E5%89%A9%E5%A4%9A%E5%B0%91">df：整個檔案系統還剩多少</a></li>
+<li class="l3"><a href="#%E4%B8%89%E5%80%8B%E5%A4%A7%E5%B0%8F%E7%82%BA%E4%BB%80%E9%BA%BC%E5%B0%8D%E4%B8%8D%E4%B8%8A%E5%88%86%E5%89%B2%E5%8D%80--%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1--usedavail">三個「大小」為什麼對不上：分割區 &gt; 檔案系統 &gt; Used＋Avail</a></li>
+<li class="l3"><a href="#du%E5%93%AA%E5%80%8B%E7%9B%AE%E9%8C%84%E5%90%83%E6%8E%89%E7%A9%BA%E9%96%93">du：哪個目錄吃掉空間</a></li>
+<li class="l2"><a href="#%E5%85%AD%E5%81%A5%E5%BA%B7%E5%B1%A4smart%E6%BA%AB%E5%BA%A6%E8%88%87-io-%E7%B5%B1%E8%A8%88">六、健康層：SMART、溫度與 I/O 統計</a></li>
+<li class="l3"><a href="#smart%E7%A1%AC%E7%A2%9F%E8%87%AA%E5%B7%B1%E8%A8%98%E7%9A%84%E5%81%A5%E5%BA%B7%E7%B4%80%E9%8C%84%E6%9C%AA%E5%AF%A6%E6%B8%AC">SMART：硬碟自己記的健康紀錄（未實測）</a></li>
+<li class="l3"><a href="#%E6%BA%AB%E5%BA%A6%E4%B8%8D%E7%94%A8-root%E5%BE%9E-hwmon-%E8%AE%80">溫度：不用 root，從 hwmon 讀</a></li>
+<li class="l3"><a href="#io-%E7%B5%B1%E8%A8%88kernel-%E7%B4%AF%E8%A8%88%E7%9A%84%E8%AE%80%E5%AF%AB%E6%AC%A1%E6%95%B8">I/O 統計：kernel 累計的讀寫次數</a></li>
+<li class="l2"><a href="#%E4%B8%83%E6%9C%AC%E7%AF%87%E7%94%A8%E5%88%B0%E7%9A%84%E5%B7%A5%E5%85%B7%E9%81%B8%E9%A0%85%E5%8F%AA%E5%88%97%E4%BA%86%E5%93%AA%E4%BA%9B%E5%AE%8C%E6%95%B4%E6%B8%85%E5%96%AE%E5%8E%BB%E5%93%AA%E6%9F%A5">七、本篇用到的工具：選項只列了哪些、完整清單去哪查</a></li>
+<li class="l2"><a href="#%E8%87%AA%E6%88%91%E6%B8%AC%E9%A9%97">自我測驗</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="我的硬碟是什麼切成幾塊還剩多少健不健康從硬體到檔案分五層看-lsblkdfdu-與-smart">我的硬碟是什麼、切成幾塊、還剩多少、健不健康？——從硬體到檔案分五層看 <code>lsblk</code>、<code>df</code>、<code>du</code> 與 SMART</h1>
+<blockquote>
+<p>日期：2026-11-17<br />
+情境：使用者提問「我該怎麼查我的硬碟情況與資訊」。既有筆記只有 <a href="fd%E6%98%AF%E4%BB%80%E9%BA%BC-%E8%A1%8C%E7%A8%8B%E7%9A%84%E6%AA%94%E6%A1%88%E6%8F%8F%E8%BF%B0%E7%AC%A6%E8%A1%A8.html">fd 那篇</a> 順帶用到 <code>df -h</code> 與 <code>lsof +L1</code>，沒有系統講過。<br />
+對應檔案：無（只讀系統資訊，沒有改任何設定檔）。<br />
+適用範圍：本機 Ubuntu 24.04、kernel 7.0.0-43、util-linux 的 <code>lsblk</code>／<code>findmnt</code>／<code>blkid</code>、coreutils 的 <code>df</code>／<code>du</code>。本機一顆 Samsung 1 TB NVMe SSD，Windows＋Ubuntu 雙系統。<br />
+權限：第二～五節全部用一般使用者實測；第六節的 SMART 健康資料要 root 加另外裝的套件，<strong>未實測</strong>（本機沒有 <code>smartctl</code>、<code>nvme</code>，<code>sudo</code> 要密碼）。</p>
+</blockquote>
+<p><strong>一句話結論：「硬碟的情況」其實是五層不同的問題——哪顆硬體（<code>lsblk -d</code>）、怎麼切（<code>lsblk -f</code>）、掛在哪（<code>findmnt</code>）、還剩多少（<code>df</code> 看整個檔案系統、<code>du</code> 看某個目錄）、健不健康（<code>smartctl</code>／<code>nvme smart-log</code>，要 root）；先想清楚你問的是哪一層，再挑工具。</strong></p>
+<hr />
+<h2 id="目錄">目錄</h2>
+<ul>
+<li><a href="#%E4%B8%80%E5%85%88%E5%88%86%E5%B1%A4%E4%B8%80%E9%A1%86%E7%A1%AC%E7%A2%9F%E5%BE%9E%E4%B8%8B%E5%88%B0%E4%B8%8A%E7%9A%84%E4%BA%94%E5%B1%A4">一、先分層：一顆硬碟從下到上的五層</a></li>
+<li><a href="#%E4%BA%8C%E7%A1%AC%E9%AB%94%E5%B1%A4%E6%9C%89%E5%B9%BE%E9%A1%86%E4%BB%80%E9%BA%BC%E5%9E%8B%E8%99%9Fssd-%E9%82%84%E6%98%AF-hdd">二、硬體層：有幾顆、什麼型號、SSD 還是 HDD</a></li>
+<li><a href="#%E4%B8%89%E5%88%86%E5%89%B2%E5%8D%80%E8%88%87%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1%E5%B1%A4%E5%88%87%E6%88%90%E5%B9%BE%E5%A1%8A%E6%AF%8F%E5%A1%8A%E6%98%AF%E4%BB%80%E9%BA%BC%E6%A0%BC%E5%BC%8F">三、分割區與檔案系統層：切成幾塊、每塊是什麼格式</a></li>
+<li><a href="#%E5%9B%9B%E6%8E%9B%E8%BC%89%E5%B1%A4%E5%93%AA%E4%B8%80%E5%A1%8A%E6%8E%A5%E5%9C%A8%E7%9B%AE%E9%8C%84%E6%A8%B9%E7%9A%84%E5%93%AA%E8%A3%A1">四、掛載層：哪一塊接在目錄樹的哪裡</a></li>
+<li><a href="#%E4%BA%94%E7%A9%BA%E9%96%93%E5%B1%A4df-%E7%9C%8B%E6%95%B4%E5%80%8B%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1du-%E7%9C%8B%E7%9B%AE%E9%8C%84">五、空間層：<code>df</code> 看整個檔案系統、<code>du</code> 看目錄</a></li>
+<li><a href="#%E5%85%AD%E5%81%A5%E5%BA%B7%E5%B1%A4smart%E6%BA%AB%E5%BA%A6%E8%88%87-io-%E7%B5%B1%E8%A8%88">六、健康層：SMART、溫度與 I/O 統計</a></li>
+<li><a href="#%E4%B8%83%E6%9C%AC%E7%AF%87%E7%94%A8%E5%88%B0%E7%9A%84%E5%B7%A5%E5%85%B7%E9%81%B8%E9%A0%85%E5%8F%AA%E5%88%97%E4%BA%86%E5%93%AA%E4%BA%9B%E5%AE%8C%E6%95%B4%E6%B8%85%E5%96%AE%E5%8E%BB%E5%93%AA%E6%9F%A5">七、本篇用到的工具：選項只列了哪些、完整清單去哪查</a></li>
+<li><a href="#%E8%87%AA%E6%88%91%E6%B8%AC%E9%A9%97">自我測驗</a></li>
+</ul>
+<hr />
+<h2 id="一先分層一顆硬碟從下到上的五層">一、先分層：一顆硬碟從下到上的五層</h2>
+<p>「查硬碟」這句話太模糊。同樣問「硬碟怎麼了」，可能是想知道型號、想知道為什麼滿了、或想知道會不會壞。這幾件事在 Linux 裡<strong>分屬不同層</strong>，由不同的東西負責、用不同的工具看：</p>
+<pre><code class="language-text">  ⑤ 檔案／目錄        /home/set/.cache  28G          ← du
+  ─────────────────────────────────────────────
+  ④ 掛載點            /  ←→ /dev/nvme0n1p6          ← findmnt、df
+  ─────────────────────────────────────────────
+  ③ 檔案系統          ext4 / vfat / ntfs，有 UUID   ← lsblk -f、blkid、df
+  ─────────────────────────────────────────────
+  ② 分割區（partition） nvme0n1p1 … p6              ← lsblk、fdisk -l（root）
+  ─────────────────────────────────────────────
+  ① 硬體（整顆磁碟）   nvme0n1  SAMSUNG 953.9G       ← lsblk -d、/sys/class/nvme
+                       └ 健康：SMART               ← smartctl、nvme（root）
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>你想知道的</th>
+<th>屬於哪一層</th>
+<th>工具</th>
+<th>要 root？</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>有幾顆硬碟、型號、容量、SSD 或 HDD</td>
+<td>① 硬體</td>
+<td><code>lsblk -d -o …</code>、<code>/sys/class/nvme/*/model</code></td>
+<td>不用</td>
+</tr>
+<tr>
+<td>切成幾個分割區、每塊多大</td>
+<td>② 分割區</td>
+<td><code>lsblk</code>、<code>sudo fdisk -l</code>、<code>sudo parted -l</code></td>
+<td><code>lsblk</code> 不用</td>
+</tr>
+<tr>
+<td>每塊是什麼檔案系統、UUID</td>
+<td>③ 檔案系統</td>
+<td><code>lsblk -f</code>、<code>blkid</code></td>
+<td><code>lsblk -f</code> 不用</td>
+</tr>
+<tr>
+<td>哪塊掛在哪個目錄、用什麼選項掛</td>
+<td>④ 掛載</td>
+<td><code>findmnt</code></td>
+<td>不用</td>
+</tr>
+<tr>
+<td>還剩多少空間／inode</td>
+<td>③④</td>
+<td><code>df -hT</code>、<code>df -i</code></td>
+<td>不用</td>
+</tr>
+<tr>
+<td>是哪個目錄吃掉空間</td>
+<td>⑤ 檔案</td>
+<td><code>du -h -d1</code></td>
+<td>讀不到的目錄要</td>
+</tr>
+<tr>
+<td>硬碟會不會壞、寫入量、溫度</td>
+<td>① 健康</td>
+<td><code>smartctl -a</code>、<code>nvme smart-log</code>；溫度可讀 sysfs</td>
+<td>SMART 要</td>
+</tr>
+</tbody>
+</table>
+<p>為什麼要分層：<strong>每一層的「大小」都不一樣</strong>。本機同一顆硬碟，<code>lsblk</code> 說根分割區 345.2G、<code>df</code> 說檔案系統 339G、<code>df</code> 的 Used＋Avail 又只有 323G——這不是工具算錯，是每一層各自扣掉了自己的東西（第五節會算給你看）。</p>
+<hr />
+<h2 id="二硬體層有幾顆什麼型號ssd-還是-hdd">二、硬體層：有幾顆、什麼型號、SSD 還是 HDD</h2>
+<p><code>lsblk</code>（list block devices，列出區塊裝置）的文法：</p>
+<pre><code class="language-text">lsblk [選項] [裝置...]
+</code></pre>
+<ul>
+<li><strong>選項</strong>：控制「列哪些裝置、印哪些欄位、用什麼格式印」，第七節列出分類。</li>
+<li><strong>裝置</strong>：可省略。省略時列出<strong>所有</strong>區塊裝置（含 <code>loop</code> 這種虛擬裝置）；給了（例如 <code>/dev/nvme0n1</code>）就只列它和它底下的分割區。</li>
+</ul>
+<p><code>lsblk</code> 不碰硬碟本身，它讀的是 kernel 在 <code>/sys/block/</code> 底下攤出來的資訊，所以<strong>一般使用者就能跑</strong>。</p>
+<p><strong>① 只看整顆硬碟（<code>-d</code>），挑欄位（<code>-o</code>）</strong></p>
+<pre><code class="language-bash">lsblk<span class="w"> </span>-d<span class="w"> </span>-o<span class="w"> </span>NAME,SIZE,MODEL,REV,TRAN,ROTA,LOG-SEC,PHY-SEC<span class="w"> </span>/dev/nvme0n1<span class="w">   </span><span class="c1"># 看這顆硬碟的硬體資訊</span>
+</code></pre>
+<pre><code class="language-text">NAME      SIZE MODEL                           REV TRAN   ROTA LOG-SEC PHY-SEC
+nvme0n1 953.9G SAMSUNG MZVL81T0HELB-00BTW KXJ72W1Q nvme      0     512     512
+</code></pre>
+<ul>
+<li><code>-d</code>（<code>--nodeps</code>）：不列底下的分割區，只列裝置本身。</li>
+<li><code>MODEL</code>：型號，<code>SAMSUNG MZVL81T0HELB</code> 是 Samsung PM9C1a 系列 1 TB（<code>lspci</code> 也印出 <code>Samsung … NVMe SSD Controller PM9C1a</code>）。</li>
+<li><code>REV</code>：韌體版本 <code>KXJ72W1Q</code>。要查韌體有沒有已知問題、有沒有更新，看的就是這個。</li>
+<li><code>TRAN</code>（transport）：怎麼接到主機。<code>nvme</code>＝走 PCIe 的 NVMe（Non-Volatile Memory Express，非揮發性記憶體高速介面），其他常見值是 <code>sata</code>、<code>usb</code>。</li>
+<li><code>ROTA</code>（rotational）：<code>0</code>＝不會轉的（SSD），<code>1</code>＝會轉的（傳統 HDD）。<strong>這是判斷 SSD／HDD 最直接的欄位。</strong></li>
+<li><code>SIZE</code> 953.9G：買的時候標 1 TB＝10¹² byte，<code>lsblk</code> 用 2 的次方（1 G＝2³⁰ byte）換算，10¹² ÷ 2³⁰ ≈ 931……但這裡是 953.9G，因為這顆實際容量是 1,024,209,543,168 byte（<code>udisksctl info</code> 印出的 <code>Size</code>），÷ 2³⁰ ＝ 953.9。「標 1 TB 卻顯示不到 1000」大多是十進位與二進位的差。</li>
+<li><code>LOG-SEC</code>／<code>PHY-SEC</code>：邏輯／實體區塊（sector）大小，都是 512 byte。</li>
+</ul>
+<p><strong>② 同樣的資訊，直接從 sysfs 讀</strong></p>
+<pre><code class="language-bash"><span class="nb">cd</span><span class="w"> </span>/sys/class/nvme/nvme0<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="k">for</span><span class="w"> </span>f<span class="w"> </span><span class="k">in</span><span class="w"> </span>model<span class="w"> </span>firmware_rev<span class="w"> </span>transport<span class="w"> </span>state<span class="p">;</span><span class="w"> </span><span class="k">do</span><span class="w"> </span><span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;%s: &#39;</span><span class="w"> </span><span class="nv">$f</span><span class="p">;</span><span class="w"> </span>cat<span class="w"> </span><span class="nv">$f</span><span class="p">;</span><span class="w"> </span><span class="k">done</span>
+</code></pre>
+<pre><code class="language-text">model: SAMSUNG MZVL81T0HELB-00BTW              
+firmware_rev: KXJ72W1Q
+transport: pcie
+state: live
+</code></pre>
+<ul>
+<li>這就是 <code>lsblk</code> 資料的來源：kernel 的 NVMe 驅動把控制器回報的資訊放在 <code>/sys/class/nvme/nvme0/</code>。跟 <a href="procfs%E8%88%87conntrack%E9%81%BA%E5%A4%B1%E5%95%8F%E9%A1%8C.html">procfs 那篇第二節</a> 講的 <code>/proc</code> 一樣，是 kernel 攤出來、讀的時候現場產生的檔案。</li>
+<li>注意命名：<code>nvme0</code> 是<strong>控制器</strong>，<code>nvme0n1</code> 是它底下的第 1 個<strong>命名空間</strong>（namespace，一顆 NVMe 可以切成好幾個獨立的「邏輯硬碟」，家用的幾乎都只有 1 個），<code>nvme0n1p6</code> 是命名空間裡的第 6 個<strong>分割區</strong>（partition）。SATA 硬碟則叫 <code>sda</code>、<code>sda1</code>。</li>
+</ul>
+<hr />
+<h2 id="三分割區與檔案系統層切成幾塊每塊是什麼格式">三、分割區與檔案系統層：切成幾塊、每塊是什麼格式</h2>
+<p><strong>① 不加選項：看樹狀結構</strong></p>
+<pre><code class="language-bash">lsblk<span class="w"> </span>/dev/nvme0n1<span class="w">   </span><span class="c1"># 只看這顆硬碟（不給裝置會連 22 個 snap 的 loop 裝置一起列）</span>
+</code></pre>
+<pre><code class="language-text">NAME        MAJ:MIN RM   SIZE RO TYPE MOUNTPOINTS
+nvme0n1     259:0    0 953.9G  0 disk 
+├─nvme0n1p1 259:1    0   300M  0 part /boot/efi
+├─nvme0n1p2 259:2    0   128M  0 part 
+├─nvme0n1p3 259:3    0 585.9G  0 part 
+├─nvme0n1p4 259:4    0   900M  0 part 
+├─nvme0n1p5 259:5    0  21.4G  0 part 
+└─nvme0n1p6 259:6    0 345.2G  0 part /
+</code></pre>
+<ul>
+<li><code>TYPE</code>：<code>disk</code> 是整顆，<code>part</code> 是分割區。不給裝置時還會看到一堆 <code>loop</code>：那是 snap 套件的映像檔被當成虛擬硬碟掛起來，<strong>不是真的硬碟</strong>，看硬碟時可以忽略，或用 <code>lsblk -e7</code>（排除主編號 7＝loop）濾掉。</li>
+<li><code>MAJ:MIN</code>：裝置編號（主:次）。主編號 259 是 NVMe 用的區塊擴充編號，kernel 靠這兩個數字找到對應的驅動。</li>
+<li><code>RM</code>（removable）：可移除，USB 隨身碟是 1。<code>RO</code>（read-only）：唯讀。</li>
+<li><code>MOUNTPOINTS</code>：空白表示<strong>沒掛載</strong>——p2～p5 都是 Windows 的，Ubuntu 沒掛它們。</li>
+</ul>
+<p><strong>② 加 <code>-f</code>：看每一塊的檔案系統</strong></p>
+<pre><code class="language-bash">lsblk<span class="w"> </span>-f<span class="w"> </span>/dev/nvme0n1<span class="w">   </span><span class="c1"># -f = --fs，印檔案系統資訊</span>
+</code></pre>
+<pre><code class="language-text">NAME        FSTYPE FSVER LABEL    UUID                                 FSAVAIL FSUSE% MOUNTPOINTS
+nvme0n1                                                                               
+├─nvme0n1p1 vfat   FAT32 SYSTEM   D22E-A26F                             257.6M    13% /boot/efi
+├─nvme0n1p2                                                                           
+├─nvme0n1p3 ntfs                  5C52A2A652A2847C                                    
+├─nvme0n1p4 ntfs                  CA60EA8160EA741B                                    
+├─nvme0n1p5 ntfs         BIOS_RVY E446319B46316F82                                    
+└─nvme0n1p6 ext4   1.0            0fee32e6-9029-4724-b36d-2e2dbd256c09  194.2G    38% /
+</code></pre>
+<p>逐列讀，就看得出這是一台 Windows＋Ubuntu 雙系統的筆電：</p>
+<table>
+<thead>
+<tr>
+<th>分割區</th>
+<th>檔案系統</th>
+<th>是什麼</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>p1 300M</td>
+<td><code>vfat</code>（FAT32），標籤 <code>SYSTEM</code></td>
+<td><strong>EFI 系統分割區</strong>（ESP，EFI System Partition）：UEFI 韌體開機時讀的分割區，Windows 開機程式與 GRUB 都放這裡，Ubuntu 掛在 <code>/boot/efi</code>（<a href="GRUB%E9%96%8B%E6%A9%9F%E9%81%B8%E5%96%AE%E5%AD%97%E5%A4%AA%E5%B0%8F-%E8%A8%AD%E5%AE%9A%E6%AA%94%E5%9C%A8%E5%93%AA%E8%88%87%E6%8F%9B%E5%A4%A7%E5%AD%97%E9%AB%94.html">GRUB 那篇</a> 提到的 ESP 就是它）</td>
+</tr>
+<tr>
+<td>p2 128M</td>
+<td>空白</td>
+<td>Windows 的 MSR（Microsoft Reserved，微軟保留分割區），裡面沒有檔案系統，所以 <code>FSTYPE</code> 是空的</td>
+</tr>
+<tr>
+<td>p3 585.9G</td>
+<td><code>ntfs</code></td>
+<td>Windows 的 C: 槽</td>
+</tr>
+<tr>
+<td>p4 900M</td>
+<td><code>ntfs</code></td>
+<td>Windows 修復環境（WinRE）</td>
+</tr>
+<tr>
+<td>p5 21.4G</td>
+<td><code>ntfs</code>，標籤 <code>BIOS_RVY</code></td>
+<td>廠商的還原分割區（BIOS recovery，從標籤推測）</td>
+</tr>
+<tr>
+<td>p6 345.2G</td>
+<td><code>ext4</code></td>
+<td>Ubuntu 的根目錄 <code>/</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>UUID</code>：檔案系統建立（格式化）時產生的唯一編號。<strong>它屬於檔案系統，不屬於分割區或硬碟</strong>——重新格式化就換一個。<code>/etc/fstab</code> 用 UUID 指定開機要掛哪塊，是因為 <code>nvme0n1p6</code> 這種名字會隨插槽、偵測順序改變，UUID 不會。<code>/dev/disk/by-uuid/</code> 底下就是 UUID → 裝置名的符號連結。</li>
+<li><code>FSAVAIL</code>／<code>FSUSE%</code>：只有<strong>掛載中</strong>的檔案系統才有，因為要問 kernel 才知道。它跟 <code>df</code> 算出來的使用率不一樣（38% vs 40%），原因見第五節。</li>
+<li>對照組：<code>blkid</code> 也印 UUID 與 <code>TYPE</code>，但它是直接讀分割區開頭的「超級區塊」（superblock），一般使用者常因為沒有讀裝置的權限而只能拿到快取；<code>lsblk -f</code> 讀的是 udev 已經整理好的資料，不用 root。</li>
+</ul>
+<hr />
+<h2 id="四掛載層哪一塊接在目錄樹的哪裡">四、掛載層：哪一塊接在目錄樹的哪裡</h2>
+<p>Linux 只有一棵目錄樹，硬碟上的檔案系統要<strong>掛載</strong>（mount）到某個目錄才看得到。<code>findmnt</code> 的文法：</p>
+<pre><code class="language-text">findmnt [選項] [裝置 | 掛載點]
+</code></pre>
+<ul>
+<li>省略最後一個參數：列出<strong>整棵</strong>掛載樹（包括 <code>/proc</code>、<code>/sys</code>、<code>tmpfs</code>、snap 的 loop，很長）。</li>
+<li>給了：只列那一個。</li>
+</ul>
+<pre><code class="language-bash">findmnt<span class="w"> </span>/<span class="w">           </span><span class="c1"># 根目錄是哪塊、用什麼選項掛的</span>
+</code></pre>
+<pre><code class="language-text">TARGET SOURCE         FSTYPE OPTIONS
+/      /dev/nvme0n1p6 ext4   rw,relatime
+</code></pre>
+<ul>
+<li><code>TARGET</code>：掛載點；<code>SOURCE</code>：來源裝置；<code>OPTIONS</code>：掛載選項。</li>
+<li><code>rw</code>＝可讀寫。<strong>如果這裡變成 <code>ro</code>，常常是檔案系統出錯後 kernel 為了保護資料自動改成唯讀</strong>——寫不進檔案、<code>df</code> 又顯示還有空間時要看這一欄。</li>
+<li><code>relatime</code>：只在必要時更新檔案的「最後讀取時間」，減少寫入。</li>
+</ul>
+<pre><code class="language-bash">findmnt<span class="w"> </span>/boot/efi
+</code></pre>
+<pre><code class="language-text">TARGET    SOURCE         FSTYPE OPTIONS
+/boot/efi /dev/nvme0n1p1 vfat   rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro
+</code></pre>
+<ul>
+<li><code>errors=remount-ro</code>：寫到這個檔案系統出錯時，自動重掛成唯讀。上一點說的「自動變 <code>ro</code>」就是這種設定造成的。</li>
+<li><code>fmask</code>／<code>dmask</code>：FAT 沒有 Unix 權限位元，所以掛載時統一指定檔案／目錄的權限遮罩。</li>
+</ul>
+<hr />
+<h2 id="五空間層df-看整個檔案系統du-看目錄">五、空間層：<code>df</code> 看整個檔案系統、<code>du</code> 看目錄</h2>
+<h3 id="df整個檔案系統還剩多少"><code>df</code>：整個檔案系統還剩多少</h3>
+<pre><code class="language-text">df [選項] [檔案...]
+</code></pre>
+<ul>
+<li><code>df</code>（disk free）問的是<strong>檔案系統</strong>，不是目錄。給一個檔案或目錄當參數，它會印出「那個東西所在的檔案系統」的整體用量——<code>df ~/projects</code> 和 <code>df /</code> 印的是同一列。</li>
+<li>省略參數：列出所有掛載中的檔案系統（含一堆 <code>tmpfs</code>、snap）。</li>
+</ul>
+<p><strong>① <code>-h</code> 人類可讀、<code>-T</code> 印檔案系統型別、<code>-x</code> 排除不想看的型別</strong></p>
+<pre><code class="language-bash">df<span class="w"> </span>-hT<span class="w"> </span>-x<span class="w"> </span>tmpfs<span class="w"> </span>-x<span class="w"> </span>devtmpfs<span class="w"> </span>-x<span class="w"> </span>efivarfs<span class="w"> </span>-x<span class="w"> </span>squashfs<span class="w">   </span><span class="c1"># 只看真的硬碟上的檔案系統</span>
+</code></pre>
+<pre><code class="language-text">Filesystem     Type  Size  Used Avail Use% Mounted on
+/dev/nvme0n1p6 ext4  339G  128G  195G  40% /
+/dev/nvme0n1p1 vfat  296M   39M  258M  13% /boot/efi
+</code></pre>
+<ul>
+<li>根目錄：339G 裡用了 128G、還能用 195G。</li>
+<li>細心的話會發現 <strong>128 + 195 = 323，不是 339</strong>；而且 <code>lsblk</code> 說這個分割區有 345.2G。差在哪，看下一小節。</li>
+</ul>
+<h3 id="三個大小為什麼對不上分割區--檔案系統--usedavail">三個「大小」為什麼對不上：分割區 &gt; 檔案系統 &gt; Used＋Avail</h3>
+<p>用 <code>stat -f</code> 看檔案系統的區塊計數（一般使用者就能跑）：</p>
+<pre><code class="language-bash">stat<span class="w"> </span>-f<span class="w"> </span>/<span class="w">   </span><span class="c1"># -f：印檔案系統的資訊，而不是檔案的</span>
+</code></pre>
+<pre><code class="language-text">  File: &quot;/&quot;
+    ID: cb1c83bc2d2b0c2d Namelen: 255     Type: ext2/ext3
+Block size: 4096       Fundamental block size: 4096
+Blocks: Total: 88788335   Free: 55433549   Available: 50905037
+Inodes: Total: 22626304   Free: 20370055
+</code></pre>
+<ul>
+<li><code>Free</code> 和 <code>Available</code> 不一樣：<strong>Free 是真的沒人用的區塊，Available 是「一般使用者還能用的」區塊</strong>。差的 55433549 − 50905037 ＝ 4,528,512 個區塊 × 4096 byte ≈ <strong>17.3 GiB</strong>，佔 Total 的 5.1%。這就是 ext4 預設的「保留區塊」（reserved blocks，預設 5%）：只有 root 能寫，讓硬碟被一般程式寫滿時，root 的服務（例如寫 log 的 daemon）還能運作、管理員還能登入清理。</li>
+<li>所以 <code>df</code> 的三欄是：<code>Size</code> ＝ Total、<code>Used</code> ＝ Total − Free、<code>Avail</code> ＝ Available。Used＋Avail 比 Size 少的就是保留區。</li>
+</ul>
+<p>把三層的大小排在一起：</p>
+<table>
+<thead>
+<tr>
+<th>數字</th>
+<th>哪一層</th>
+<th>從哪來</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>345.2G</td>
+<td>② 分割區</td>
+<td><code>lsblk</code>：分割表上這塊的大小</td>
+</tr>
+<tr>
+<td>339G</td>
+<td>③ 檔案系統的總區塊</td>
+<td><code>df</code> Size：分割區扣掉 ext4 自己的管理資料（inode 表、日誌 journal 等）後，能放資料的區塊</td>
+</tr>
+<tr>
+<td>128G＋195G＝323G</td>
+<td>一般使用者看得到的</td>
+<td><code>df</code> Used＋Avail：再扣掉 root 的保留區（約 17G）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>使用率為什麼 <code>df</code> 說 40%、<code>lsblk -f</code> 說 38%</strong>：</p>
+<ul>
+<li><code>df</code> 的 <code>Use%</code> ＝ Used ÷ (Used＋Avail) ＝ 33354787 ÷ (33354787＋50905036) ＝ 39.6% → <strong>無條件進位</strong>成 40%。分母不含保留區，所以它回答的是「一般使用者能用的空間用了幾成」——到 100% 時一般使用者就寫不進去了（root 還能用保留區）。</li>
+<li><code>lsblk</code> 的 <code>FSUSE%</code> ＝ (Total − Free) ÷ Total ＝ 33354787 ÷ 88788335 ＝ 37.6% → 38%。分母含保留區。</li>
+<li>兩個都沒算錯，只是分母不同。<strong>判斷「快滿了沒」看 <code>df</code></strong>，因為它的 100% 就是程式開始寫入失敗（<code>ENOSPC</code>，No space left on device）的那一刻。</li>
+</ul>
+<p><strong>② <code>-i</code>：看 inode 剩多少</strong></p>
+<pre><code class="language-bash">df<span class="w"> </span>-i<span class="w"> </span>/<span class="w">   </span><span class="c1"># -i：印 inode 用量而不是區塊用量</span>
+</code></pre>
+<pre><code class="language-text">Filesystem       Inodes   IUsed    IFree IUse% Mounted on
+/dev/nvme0n1p6 22626304 2256249 20370055   10% /
+</code></pre>
+<ul>
+<li>ext4 在格式化時就決定好 inode 的總數，每個檔案（含目錄）佔一個 inode。<strong>大量的小檔案會在空間還很多時就把 inode 用完</strong>，這時 <code>df -h</code> 還有 100G，寫檔卻照樣 <code>No space left on device</code>。看到這個錯誤、<code>df -h</code> 又沒滿，就跑 <code>df -i</code>。</li>
+</ul>
+<h3 id="du哪個目錄吃掉空間"><code>du</code>：哪個目錄吃掉空間</h3>
+<pre><code class="language-text">du [選項] [檔案...]
+</code></pre>
+<ul>
+<li><code>du</code>（disk usage）從你給的目錄<strong>往下走一遍、把每個檔案佔的區塊加總</strong>。省略參數就是目前目錄。</li>
+<li>跟 <code>df</code> 的本質差別：<code>df</code> 一瞬間問 kernel 檔案系統的計數器；<code>du</code> 要真的走過每個檔案，目錄大就會跑很久，而且讀不到（沒權限）的目錄會略過並印錯誤。</li>
+</ul>
+<pre><code class="language-bash">du<span class="w"> </span>-h<span class="w"> </span>-d1<span class="w"> </span>~<span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="w"> </span><span class="p">|</span><span class="w"> </span>sort<span class="w"> </span>-h<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-5<span class="w">   </span><span class="c1"># 家目錄下第一層各佔多少，取最大的 5 個</span>
+</code></pre>
+<pre><code class="language-text">7.5G	/home/set/go
+8.4G	/home/set/.config
+15G	/home/set/miniconda3
+28G	/home/set/.cache
+83G	/home/set
+</code></pre>
+<ul>
+<li><code>-h</code>：人類可讀；<code>-d1</code>（<code>--max-depth=1</code>）：只印到第一層子目錄的小計（不加的話每個子目錄都印一行）。</li>
+<li><code>2&gt;/dev/null</code>：丟掉「Permission denied」之類的錯誤訊息（<a href="%E8%BC%B8%E5%87%BA%E9%87%8D%E6%96%B0%E5%B0%8E%E5%90%91%E8%88%87dev-null.html">重新導向那篇</a>）；<code>sort -h</code> 能排序 <code>7.5G</code>、<code>28G</code> 這種帶單位的數字。</li>
+<li>讀法：家目錄總共 83G，最大的是 <code>~/.cache</code> 28G（各程式的快取，例如瀏覽器、pip、go build cache）。要清空間就從最大的往下找，再對它跑一次 <code>du -h -d1</code>。</li>
+</ul>
+<p><strong><code>df</code> 和 <code>du</code> 加不起來</strong>：<code>df</code> 說用了 128G，但 <code>du -sh /</code>（要 root 才走得完）加不到那麼多，最常見的原因是<strong>檔案被刪了、但還有行程開著它</strong>——目錄裡已經沒有這個名字（<code>du</code> 走不到），但 inode 還在、空間還沒釋放（<code>df</code> 照算）。<a href="fd%E6%98%AF%E4%BB%80%E9%BA%BC-%E8%A1%8C%E7%A8%8B%E7%9A%84%E6%AA%94%E6%A1%88%E6%8F%8F%E8%BF%B0%E7%AC%A6%E8%A1%A8.html#%E5%9B%9Bdeleted-%E7%9A%84%E6%84%8F%E7%BE%A9%E7%A9%BA%E9%96%93%E6%B2%92%E8%A2%AB%E9%87%8B%E6%94%BE%E7%9A%84%E5%85%83%E5%85%87">fd 那篇第四節〈<code>(deleted)</code> 的意義：空間沒被釋放的元兇〉</a> 講過這個情況，用 <code>lsof +L1</code> 找兇手。</p>
+<hr />
+<h2 id="六健康層smart溫度與-io-統計">六、健康層：SMART、溫度與 I/O 統計</h2>
+<h3 id="smart硬碟自己記的健康紀錄未實測">SMART：硬碟自己記的健康紀錄（未實測）</h3>
+<p>SMART（Self-Monitoring, Analysis and Reporting Technology，自我監測、分析與回報技術）是<strong>硬碟控制器自己記錄</strong>的健康資料：用了多少壽命、寫入多少資料、有沒有錯誤、通電多久、溫度。上面所有工具都看不到這些，因為要對硬碟送管理命令，需要 root 和專門的工具：</p>
+<pre><code class="language-bash">sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>smartmontools<span class="w"> </span>nvme-cli<span class="w">   </span><span class="c1"># 本機兩個都沒裝</span>
+sudo<span class="w"> </span>smartctl<span class="w"> </span>-a<span class="w"> </span>/dev/nvme0<span class="w">               </span><span class="c1"># 通用：SATA、NVMe 都能讀</span>
+sudo<span class="w"> </span>nvme<span class="w"> </span>smart-log<span class="w"> </span>/dev/nvme0<span class="w">            </span><span class="c1"># NVMe 專用</span>
+</code></pre>
+<p><strong>以上未實測</strong>（本機沒裝、<code>sudo</code> 要密碼）。依 NVMe 規格的 SMART／Health Information 日誌，NVMe 硬碟要看的幾個欄位：</p>
+<table>
+<thead>
+<tr>
+<th>欄位（<code>smartctl</code> 的叫法）</th>
+<th>意思</th>
+<th>什麼時候該擔心</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Critical Warning</code></td>
+<td>控制器自己舉的警告旗標</td>
+<td>不是 <code>0x00</code> 就該備份</td>
+</tr>
+<tr>
+<td><code>Percentage Used</code></td>
+<td>廠商估計的壽命用掉幾成（SSD 的快閃記憶體寫入次數有上限）</td>
+<td>接近或超過 100%</td>
+</tr>
+<tr>
+<td><code>Available Spare</code></td>
+<td>備用區塊還剩幾成</td>
+<td>低於 <code>Available Spare Threshold</code></td>
+</tr>
+<tr>
+<td><code>Data Units Written</code></td>
+<td>累計寫入量</td>
+<td>對照廠商標的 TBW（Total Bytes Written，保固寫入量）</td>
+</tr>
+<tr>
+<td><code>Media and Data Integrity Errors</code></td>
+<td>無法修正的資料錯誤次數</td>
+<td>不是 0 而且在增加</td>
+</tr>
+<tr>
+<td><code>Unsafe Shutdowns</code></td>
+<td>沒正常關機就斷電的次數</td>
+<td>參考用</td>
+</tr>
+</tbody>
+</table>
+<p>SATA HDD 的欄位不同（例如 <code>Reallocated_Sector_Ct</code> 重新配置的壞軌數），一樣是 <code>smartctl -a</code> 看。</p>
+<h3 id="溫度不用-root從-hwmon-讀">溫度：不用 root，從 hwmon 讀</h3>
+<p>NVMe 驅動把溫度感測器註冊到 kernel 的 hwmon（hardware monitoring，硬體監控）子系統，一般使用者就能讀：</p>
+<pre><code class="language-bash">cat<span class="w"> </span>/sys/class/nvme/nvme0/hwmon*/temp1_label<span class="w"> </span>/sys/class/nvme/nvme0/hwmon*/temp1_input
+</code></pre>
+<pre><code class="language-text">Composite
+37850
+</code></pre>
+<ul>
+<li>單位是<strong>千分之一攝氏度</strong>：37850 ＝ 37.85 °C。<code>Composite</code> 是控制器綜合幾個感測器算出來的代表溫度。</li>
+<li>同目錄還有 <code>temp1_max</code>、<code>temp1_crit</code>（過熱降速、危險的門檻），以及 <code>temp2</code>、<code>temp3</code>（<code>Sensor 1</code>、<code>Sensor 2</code>）。</li>
+</ul>
+<h3 id="io-統計kernel-累計的讀寫次數">I/O 統計：kernel 累計的讀寫次數</h3>
+<pre><code class="language-bash">grep<span class="w"> </span><span class="s1">&#39; nvme0n1 &#39;</span><span class="w"> </span>/proc/diskstats<span class="w">   </span><span class="c1"># 開機以來這顆硬碟的累計 I/O</span>
+</code></pre>
+<pre><code class="language-text"> 259       0 nvme0n1 213440 84159 6252827 41284 16507 61387 1114698 469384 0 44200 513211 0 0 0 0 1956 2541
+</code></pre>
+<ul>
+<li>前 3 欄是主編號、次編號、名字；接下來第 1 個數字 213440 是<strong>完成的讀取次數</strong>，第 3 個 6252827 是<strong>讀了幾個 sector</strong>（×512 byte ≈ 3.0 GiB），第 5、7 個是寫入的次數與 sector（1114698 × 512 ≈ 0.53 GiB）。欄位定義在 kernel 文件 <code>Documentation/admin-guide/iostats.rst</code>。</li>
+<li>這是<strong>開機以來</strong>的計數，不是壽命；要看「現在忙不忙」用 <code>iostat -dx 1</code>（sysstat 套件，每秒印一次，<code>%util</code> 是硬碟忙碌的時間比例）。</li>
+</ul>
+<hr />
+<h2 id="七本篇用到的工具選項只列了哪些完整清單去哪查">七、本篇用到的工具：選項只列了哪些、完整清單去哪查</h2>
+<p>這篇是「查硬碟要看哪一層」的觀念筆記，每個工具<strong>只用到幾個選項</strong>，沒有全列。用到的與完整數量（本機 <code>--help</code> 的選項行數）：</p>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>本篇用到</th>
+<th>全部</th>
+<th>完整清單</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lsblk</code></td>
+<td><code>-d</code>、<code>-o</code>、<code>-f</code>、<code>-e</code>（4 個）</td>
+<td>33 個選項；欄位另有幾十個</td>
+<td><code>lsblk --help</code>（最後一段 <code>Available output columns</code> 是全部欄位）、<code>man lsblk</code></td>
+</tr>
+<tr>
+<td><code>findmnt</code></td>
+<td>無（只給掛載點）</td>
+<td>43 個</td>
+<td><code>findmnt --help</code>、<code>man findmnt</code></td>
+</tr>
+<tr>
+<td><code>df</code></td>
+<td><code>-h</code>、<code>-T</code>、<code>-x</code>、<code>-i</code>（4 個）</td>
+<td>18 個</td>
+<td><code>df --help</code>、<code>man df</code></td>
+</tr>
+<tr>
+<td><code>du</code></td>
+<td><code>-h</code>、<code>-d</code>（2 個）</td>
+<td>30 個</td>
+<td><code>du --help</code>、<code>man du</code></td>
+</tr>
+<tr>
+<td><code>stat</code></td>
+<td><code>-f</code>（1 個）</td>
+<td>見 <code>stat --help</code></td>
+<td><code>man stat</code></td>
+</tr>
+<tr>
+<td><code>smartctl</code>、<code>nvme</code></td>
+<td>未實測</td>
+<td>—</td>
+<td>裝了之後 <code>man smartctl</code>、<code>nvme help</code></td>
+</tr>
+</tbody>
+</table>
+<p>其他會用到、本篇沒示範的：<code>sudo fdisk -l</code>、<code>sudo parted -l</code>（看分割表的細節，例如 GPT 或 MBR）、<code>blkid</code>（讀 UUID）、<code>udisksctl info -b /dev/nvme0n1</code>（一般使用者可跑，印 udisks 服務整理的裝置資訊）、<code>sudo lshw -class disk</code>、<code>hdparm</code>（SATA 硬碟的參數與測速）。</p>
+<p><strong>常用組合速查</strong>：</p>
+<pre><code class="language-bash">lsblk<span class="w"> </span>-e7<span class="w"> </span>-o<span class="w"> </span>NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,MODEL,ROTA,TRAN<span class="w">   </span><span class="c1"># 一眼看完：哪顆、怎麼切、掛哪、SSD/HDD</span>
+df<span class="w"> </span>-hT<span class="w"> </span>-x<span class="w"> </span>tmpfs<span class="w"> </span>-x<span class="w"> </span>devtmpfs<span class="w"> </span>-x<span class="w"> </span>squashfs<span class="w">                          </span><span class="c1"># 剩多少空間</span>
+df<span class="w"> </span>-i<span class="w"> </span>/<span class="w">                                                          </span><span class="c1"># 寫不進去但 df -h 沒滿 → 看 inode</span>
+du<span class="w"> </span>-h<span class="w"> </span>-d1<span class="w"> </span>&lt;目錄&gt;<span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="w"> </span><span class="p">|</span><span class="w"> </span>sort<span class="w"> </span>-h<span class="w">                            </span><span class="c1"># 誰吃掉空間</span>
+lsof<span class="w"> </span>+L1<span class="w">                                                         </span><span class="c1"># df 與 du 對不上 → 刪掉但還開著的檔案</span>
+findmnt<span class="w"> </span>/<span class="w">                                                        </span><span class="c1"># 掛載選項（rw 變 ro？）</span>
+sudo<span class="w"> </span>smartctl<span class="w"> </span>-a<span class="w"> </span>/dev/nvme0<span class="w">                                      </span><span class="c1"># 健康（要裝 smartmontools）</span>
+</code></pre>
+<hr />
+<h2 id="自我測驗">自我測驗</h2>
+<blockquote>
+<p>參考答案寫在每題下面，HTML 版預設收起；作答時先不要打開，答完再對照。</p>
+</blockquote>
+<ol>
+<li>
+<p>本機 <code>lsblk</code> 說根分割區 <code>nvme0n1p6</code> 是 345.2G，<code>df -h /</code> 卻說 <code>Size 339G</code>、<code>Used 128G</code>、<code>Avail 195G</code>。為什麼 345.2、339、128＋195＝323 三個數字都不一樣？每一段差距各是被什麼吃掉的？</p>
+<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%80%8B%E5%A4%A7%E5%B0%8F%E7%82%BA%E4%BB%80%E9%BA%BC%E5%B0%8D%E4%B8%8D%E4%B8%8A%E5%88%86%E5%89%B2%E5%8D%80--%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1--usedavail">第五節〈三個「大小」為什麼對不上〉</a>】
+<strong>核心關鍵</strong></p>
+<ol>
+<li>345.2G 是分割區大小；339G 是檔案系統能放資料的總區塊，差的被 ext4 自己的管理資料（inode 表、journal 等）用掉。</li>
+<li>339 與 323 差的約 17G 是 ext4 的保留區塊（預設 5%），只有 root 能用，所以不算進一般使用者的 Avail。</li>
+</ol>
+<p><strong>詳細說明</strong>：<code>stat -f /</code> 印出 Free 55433549、Available 50905037，差 4,528,512 個 4 KiB 區塊 ≈ 17.3 GiB，就是保留區；<code>df</code> 的 Size＝Total、Used＝Total−Free、Avail＝Available。保留區的用途是一般程式把硬碟寫滿時，root 的服務與管理員還有空間可用。</p>
+</details>
+</li>
+<li>
+<p>同一個根目錄，<code>df</code> 的 <code>Use%</code> 是 40%，<code>lsblk -f</code> 的 <code>FSUSE%</code> 是 38%。哪一個算錯了？要判斷「快寫不進去了沒」該看哪一個，為什麼？</p>
+<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%80%8B%E5%A4%A7%E5%B0%8F%E7%82%BA%E4%BB%80%E9%BA%BC%E5%B0%8D%E4%B8%8D%E4%B8%8A%E5%88%86%E5%89%B2%E5%8D%80--%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1--usedavail">第五節〈三個「大小」為什麼對不上〉</a>】
+<strong>核心關鍵</strong></p>
+<ol>
+<li>兩個都沒算錯，分母不同：<code>df</code> 是 Used ÷ (Used＋Avail)，不含保留區；<code>lsblk</code> 是已用 ÷ 總區塊，含保留區。</li>
+<li>看 <code>df</code>，因為它的 100% 就是一般使用者（一般程式）開始寫入失敗的時候。</li>
+</ol>
+<p><strong>詳細說明</strong>：39.6% 被 <code>df</code> 無條件進位成 40%；37.6% 四捨五入成 38%。<code>df</code> 到 100% 時 root 還能寫保留區，所以 root 的程式不會立刻壞，但你自己的程式會收到 <code>ENOSPC</code>。</p>
+</details>
+</li>
+<li>
+<p>情境：你的程式寫檔時收到 <code>No space left on device</code>，但 <code>df -h</code> 顯示那個檔案系統還有 100G 可用。最可能是什麼原因？用什麼指令確認？為什麼 <code>df -h</code> 看不出來？</p>
+<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%BA%94%E7%A9%BA%E9%96%93%E5%B1%A4df-%E7%9C%8B%E6%95%B4%E5%80%8B%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1du-%E7%9C%8B%E7%9B%AE%E9%8C%84">第五節〈<code>-i</code>：看 inode 剩多少〉</a>】
+<strong>核心關鍵</strong></p>
+<ol>
+<li>inode 用完了，用 <code>df -i</code> 看 <code>IUse%</code>（接近 100%）。</li>
+<li><code>df -h</code> 只算資料區塊；ext4 的 inode 總數在格式化時就固定、每個檔案佔一個，大量小檔案會在區塊還很多時先把 inode 用光。</li>
+</ol>
+<p><strong>詳細說明</strong>：另一個要排除的是「看錯檔案系統」：寫入的路徑其實掛在別的檔案系統上，用 <code>df &lt;那個路徑&gt;</code> 就會印出它真正所在的那一列。保留區不是這題的答案——<code>df</code> 的 Avail 已經扣掉保留區了。檔案系統變成唯讀（<code>findmnt</code> 看到 <code>ro</code>）的錯誤訊息是 <code>Read-only file system</code>，不是 <code>No space left</code>。</p>
+</details>
+</li>
+<li>
+<p>情境：朋友說「我用 <code>lsblk -f</code> 看到 Windows 的 C: 槽 <code>nvme0n1p3</code> 沒有 <code>FSAVAIL</code> 也沒有 <code>MOUNTPOINTS</code>，是不是壞了？」你怎麼回答？要看 C: 槽還剩多少空間，他得先做什麼，為什麼？</p>
+<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E4%B8%89%E5%88%86%E5%89%B2%E5%8D%80%E8%88%87%E6%AA%94%E6%A1%88%E7%B3%BB%E7%B5%B1%E5%B1%A4%E5%88%87%E6%88%90%E5%B9%BE%E5%A1%8A%E6%AF%8F%E5%A1%8A%E6%98%AF%E4%BB%80%E9%BA%BC%E6%A0%BC%E5%BC%8F">第三節〈加 <code>-f</code>〉</a>】
+<strong>核心關鍵</strong></p>
+<ol>
+<li>沒壞：它只是沒有被 Ubuntu 掛載（<code>MOUNTPOINTS</code> 空白），<code>FSTYPE</code> 仍認得出是 <code>ntfs</code>。</li>
+<li>要先掛載（例如在檔案管理員點它，或 <code>udisksctl mount -b /dev/nvme0n1p3</code>（本機未實測）），因為「還剩多少」是檔案系統的計數，要掛載後 kernel 才讀得到，<code>lsblk</code> 與 <code>df</code> 都是問 kernel。</li>
+</ol>
+<p><strong>詳細說明</strong>：<code>FSTYPE</code>、<code>UUID</code> 是 udev 從分割區開頭的超級區塊讀出來的，不必掛載就有；<code>FSAVAIL</code>、<code>FSUSE%</code> 要問「已掛載的檔案系統」，所以沒掛就是空的。Windows 開著快速啟動（Fast Startup）時 NTFS 會處於休眠狀態，Linux 可能只肯唯讀掛載。</p>
+</details>
+</li>
+</ol>
+
+</main>
+</div>
+</body>
+</html>
