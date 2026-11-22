@@ -2448,7 +2448,7 @@ $ cat -n tr.txt | sed -n '33,38p'
    > **核心關鍵**（答到這幾點就算對）：
    >
    > 1. `out.txt` 0 byte、`err.txt` 31 byte（`/etc/passwd: Permission denied` 加換行）、`exit=1`。
-   > 2. 是 **`perror`** 根據 **`errno`**（`EACCES`，13）查出來的說明字串。
+   > 2. 是 **`perror`** 根據 **`errno`**（`EACCES`，13）查出來的說明字串（查表的是 `strerror`，答 `strerror` 也算對；2026-11-22 補）。
    >
    > （2026-11-22 依新題型改題，原本的核心關鍵改成說明：**kernel** 讓 `openat` 回傳 −1、帶回錯誤碼 `EACCES`；**glibc** 把 `EACCES` 存進 `errno`，讓 `fopen` 回傳 `NULL`；程式看到 `NULL`，呼叫 `perror`，`perror` 讀 `errno`、用 `strerror` 查出說明字串，前面加上參數（檔名）和 `": "`，寫到 `stderr`（fd 2），所以第 37 行是 `write(2, …)`；程式不必自己寫 `"Permission denied"`，因為 kernel 只給一個數字，翻成文字是 `perror`／`strerror` 做的。）
    >

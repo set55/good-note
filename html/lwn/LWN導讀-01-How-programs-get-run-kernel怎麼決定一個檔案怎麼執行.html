@@ -119,6 +119,26 @@
 </table>
 <h2 id="三分段導讀">三、分段導讀</h2>
 <p>原文分七段（第一段沒有標題）。</p>
+<p><strong>總覽圖：第 1 週七段在 <code>execve</code> 裡的位置</strong>（方框裡的【段 N】是下面的第幾段；第 1 段是作者寫作的緣由，第 5 段是格式清單，不是步驟，所以圖上沒有）</p>
+<pre class="mermaid">flowchart TD
+    A[&quot;shell 先 fork，子行程呼叫&lt;br/&gt;execve 傳入 pathname、argv、envp&lt;br/&gt;【段 2】&quot;] --&gt; B
+    subgraph K[&quot;kernel：同一次 execve 系統呼叫裡&quot;]
+        B[&quot;準備 struct linux_binprm&lt;br/&gt;打開檔案、把開頭讀進 buf&lt;br/&gt;【段 3】&quot;] --&gt; C[&quot;把檔名、環境變數、argv 字串&lt;br/&gt;複製到新堆疊的最上面&lt;br/&gt;【段 3】&quot;]
+        C --&gt; D{&quot;輪流問每個格式處理器&lt;br/&gt;誰認得 buf？&lt;br/&gt;【段 4】&quot;}
+        D -- &quot;開頭是 ＃!&quot; --&gt; E[&quot;binfmt_script：解析直譯器路徑&lt;br/&gt;改寫堆疊上的 argv&lt;br/&gt;要執行的檔案換成直譯器、重讀 buf&lt;br/&gt;【段 6】&quot;]
+        D -- &quot;符合 binfmt_misc 的規則&quot; --&gt; F[&quot;binfmt_misc：換成設定的直譯器&lt;br/&gt;改寫 argv、重讀 buf&lt;br/&gt;【段 7】&quot;]
+        E --&gt; G{&quot;改寫超過 5 次？&quot;}
+        F --&gt; G
+        G -- &quot;否：再問一輪&quot; --&gt; D
+        G -- &quot;是&quot; --&gt; H[&quot;回傳 ELOOP&quot;]
+        D -- &quot;ELF&quot; --&gt; I[&quot;load_elf_binary 接手&lt;br/&gt;（第 2 週）&quot;]
+        D -- &quot;都不認得&quot; --&gt; J[&quot;回傳 ENOEXEC&quot;]
+    end
+</pre>
+<ul>
+<li>看三個地方：字串在<strong>問格式處理器之前</strong>就放好了；<code>#!</code> 和 <code>binfmt_misc</code> 都只是「換一個要執行的檔案、再問一輪」，最後幾乎都落到 ELF；整張圖都在<strong>一次</strong> <code>execve</code> 裡發生。</li>
+<li>接下來 ELF 處理器做的事，見第 2 週<a href="LWN%E5%B0%8E%E8%AE%80-02-How-programs-get-run-ELF-binaries-kernel%E6%80%8E%E9%BA%BC%E6%8A%8AELF%E8%BC%89%E5%85%A5%E8%A8%98%E6%86%B6%E9%AB%94%E4%B8%A6%E8%B7%B3%E9%80%B2%E5%8E%BB.html#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節的總覽圖</a>。</li>
+</ul>
 <p><strong>1.（開頭）作者為什麼寫這篇</strong>
 作者當時在實作一個新的系統呼叫 <code>execveat()</code>：跟 <code>execve()</code> 一樣，但用「已經開好的檔案描述符＋路徑」指定要執行的檔案（跟 <code>openat()</code> 那一族一樣）。做這件事的過程中把 <code>execve</code> 的路徑整個讀了一遍，於是寫成這兩篇文章。</p>
 <p><strong>2. The view from user space：從使用者空間看</strong></p>

@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LWN 導讀第 3 週：Object-oriented design patterns in the kernel, part 1 —— kernel 用 C 寫物件導向：操作表該放什麼、放哪裡、NULL 函式指標好不好？</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../index.html">🏠 首頁</a> / <a href="README.html">lwn</a></div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleAnswers(true)">展開答案</button><button onclick="toggleAnswers(false)">收起答案</button></div>
+<ul>
+<li class="l2"><a href="#%E7%9B%AE%E9%8C%84">目錄</a></li>
+<li class="l2"><a href="#%E4%B8%80%E7%82%BA%E4%BB%80%E9%BA%BC%E9%81%B8%E9%80%99%E7%AF%87">一、為什麼選這篇</a></li>
+<li class="l2"><a href="#%E4%BA%8C%E8%AE%80%E4%B9%8B%E5%89%8D%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84">二、讀之前要知道的</a></li>
+<li class="l2"><a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">三、分段導讀</a></li>
+<li class="l3"><a href="#%E7%AC%AC-1-%E6%AE%B5%E5%BC%95%E8%A8%80kernel-%E7%9A%84%E7%89%A9%E4%BB%B6%E5%B0%8E%E5%90%91%E9%95%B7%E4%BB%80%E9%BA%BC%E6%A8%A3">第 1 段：引言——kernel 的物件導向長什麼樣</a></li>
+<li class="l3"><a href="#%E7%AC%AC-2-%E6%AE%B5method-dispatch%E6%9C%80%E5%96%AE%E7%B4%94%E7%9A%84%E6%93%8D%E4%BD%9C%E8%A1%A8">第 2 段：Method Dispatch——最單純的操作表</a></li>
+<li class="l3"><a href="#%E7%AC%AC-3-%E6%AE%B5null-function-pointers%E8%A1%A8%E8%A3%A1%E7%9A%84-null-%E6%98%AF%E4%BB%80%E9%BA%BC%E6%84%8F%E6%80%9D">第 3 段：NULL function pointers——表裡的 NULL 是什麼意思</a></li>
+<li class="l3"><a href="#%E7%AC%AC-4-%E6%AE%B5members-other-than-function-pointers%E8%A1%A8%E8%A3%A1%E5%8F%AF%E4%BB%A5%E6%94%BE%E8%B3%87%E6%96%99%E5%97%8E">第 4 段：Members other than function pointers——表裡可以放資料嗎</a></li>
+<li class="l3"><a href="#%E7%AC%AC-5-%E6%AE%B5combining-methods-for-different-objects%E7%AC%AC%E4%B8%80%E5%80%8B%E5%8F%83%E6%95%B8%E4%B8%8D%E6%98%AF%E7%89%A9%E4%BB%B6%E7%9A%84%E6%99%82%E5%80%99">第 5 段：Combining Methods for different objects——第一個參數不是物件的時候</a></li>
+<li class="l3"><a href="#%E7%AC%AC-6-%E6%AE%B5%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E8%A9%B2%E6%94%BE%E5%9C%A8%E5%93%AA%E4%B8%80%E5%80%8B%E7%89%A9%E4%BB%B6%E4%B8%8A%E6%B2%92%E6%9C%89%E6%A8%99%E9%A1%8C%E7%9A%84%E9%82%A3%E6%AE%B5">第 6 段：函式指標該放在哪一個物件上（沒有標題的那段）</a></li>
+<li class="l3"><a href="#%E7%AC%AC-7-%E6%AE%B5directly-embedded-function-pointers-%E8%88%87-summary%E7%9B%B4%E6%8E%A5%E6%94%BE%E5%9C%A8%E7%89%A9%E4%BB%B6%E8%A3%A1">第 7 段：Directly embedded function pointers 與 Summary——直接放在物件裡</a></li>
+<li class="l2"><a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">四、在本機實際看一次</a></li>
+<li class="l3"><a href="#%E2%91%A0-null-%E7%95%B6%E9%A0%90%E8%A8%AD-vs-_defaults-%E5%B7%A8%E9%9B%86">① NULL 當預設 vs _DEFAULTS 巨集</a></li>
+<li class="l3"><a href="#%E2%91%A1-%E5%91%BC%E5%8F%AB%E7%AB%AF%E6%AA%A2%E6%9F%A5-null%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%A4%9A%E4%BA%86%E4%BB%80%E9%BA%BC">② 呼叫端檢查 NULL，組合語言多了什麼</a></li>
+<li class="l3"><a href="#%E2%91%A2-%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E6%94%BE%E5%9C%A8%E6%AF%8F%E5%80%8B%E7%89%A9%E4%BB%B6%E8%A3%A1-vs-%E5%85%B1%E7%94%A8%E4%B8%80%E5%BC%B5%E8%A1%A8">③ 函式指標放在每個物件裡 vs 共用一張表</a></li>
+<li class="l2"><a href="#%E4%BA%942011-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">五、2011 年到現在改了什麼</a></li>
+<li class="l2"><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
+<li class="l2"><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
+<li class="l2"><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="lwn-導讀第-3-週object-oriented-design-patterns-in-the-kernel-part-1--kernel-用-c-寫物件導向操作表該放什麼放哪裡null-函式指標好不好">LWN 導讀第 3 週：Object-oriented design patterns in the kernel, part 1 —— kernel 用 C 寫物件導向：操作表該放什麼、放哪裡、NULL 函式指標好不好？</h1>
+<blockquote>
+<p>課程：<a href="../learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html#linux-%E8%88%87%E7%B3%BB%E7%B5%B1%E7%A8%8B%E5%BC%8F%E7%B3%BB%E7%B5%B1%E5%8C%96%E5%AD%B8%E7%BF%92">Linux 與系統程式系統化學習</a>｜平行軌道 D（社群閱讀）・第 3 週<br />
+日期：2026-11-23<br />
+原文：Neil Brown，<a href="https://lwn.net/Articles/444910/">Object-oriented design patterns in the kernel, part 1</a>，LWN.net，2011-06-01（免費公開）。下一篇（part 2）講「資料的繼承」，也就是第 11 課要教的 <code>container_of</code><br />
+情境：第 10 課<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#%E6%93%8D%E4%BD%9C%E8%A1%A8%E8%A3%9D%E6%BB%BF%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E7%9A%84-struct">第七節〈操作表：裝滿函式指標的 <code>struct</code>〉</a>剛教完；這篇是 kernel 老手整理「操作表在 kernel 裡實際怎麼用、哪些用法好、哪些不好」<br />
+適用範圍：原文以 Linux 2.6.39 為準；跟本機 7.0 標頭檔不同的地方整理在<a href="#%E4%BA%942011-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">第五節</a>。本機實驗是 Ubuntu 24.04、gcc 13.3<br />
+對應檔案：範例在 <a href="../small-project/lwn-w03-oo-patterns/README.html"><code>small-project/lwn-w03-oo-patterns/</code></a>，會進 git</p>
+</blockquote>
+<p><strong>一句話結論：kernel 的「類別」就是一張 <code>const</code> 的操作表（vtable），物件裡只放一個指向它的指標；表裡只放函式指標，預設行為最好明寫成函式，而不是留 NULL 讓每個呼叫端去檢查。</strong></p>
+<blockquote>
+<p>這篇是<strong>導讀</strong>，不是原文的翻譯：每一段在講什麼用我的話摘要，細節請讀原文。導讀的問題（<a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">第八節</a>）在對話裡回答，不排間隔複習。</p>
+</blockquote>
+<h2 id="目錄">目錄</h2>
+<ul>
+<li><a href="#%E4%B8%80%E7%82%BA%E4%BB%80%E9%BA%BC%E9%81%B8%E9%80%99%E7%AF%87">一、為什麼選這篇</a></li>
+<li><a href="#%E4%BA%8C%E8%AE%80%E4%B9%8B%E5%89%8D%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84">二、讀之前要知道的</a></li>
+<li><a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">三、分段導讀</a></li>
+<li><a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">四、在本機實際看一次</a></li>
+<li><a href="#%E4%BA%942011-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">五、2011 年到現在改了什麼</a></li>
+<li><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
+<li><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
+<li><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+</ul>
+<hr />
+<h2 id="一為什麼選這篇">一、為什麼選這篇</h2>
+<ul>
+<li><strong>接回第 10 課</strong>：第 10 課<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#%E6%93%8D%E4%BD%9C%E8%A1%A8%E8%A3%9D%E6%BB%BF%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E7%9A%84-struct">第七節〈操作表〉</a>用 <code>devread.c</code> 自己做了一張操作表，也看了 <code>file_operations</code>；<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#4-%E6%93%8D%E4%BD%9C%E8%A1%A8%E7%9A%84-const-%E5%8A%A0%E5%9C%A8%E5%93%AA%E6%94%BE%E5%9C%A8%E5%93%AA%E5%8A%A0%E5%9C%A8%E8%AE%8A%E6%95%B8%E4%B8%8A%E8%BC%89%E5%85%A5%E5%BE%8C%E6%89%8D%E8%AE%8A%E5%94%AF%E8%AE%80">課後討論第 4 章</a>講了操作表為什麼加 <code>const</code>。這篇是「整個 kernel 有幾百張這種表，它們有哪些共同的寫法」。</li>
+<li><strong>接回第 1、2 週</strong>：第 1 週的 <code>struct linux_binfmt</code> 就是一張操作表，而且帶著 <code>list_head</code>——這篇第 3 段正好解釋「操作表裡為什麼可以有串列欄位」。</li>
+<li><strong>預告第 11 課</strong>：part 2 講「資料繼承」，主角是 <code>container_of</code>（第 11 課）。下週可以接著讀 part 2。</li>
+<li><strong>為 kernel 工作準備</strong>：寫驅動程式（driver）最先做的事就是「填一張別人定義好的操作表」。知道哪些欄位可以留空、留空代表什麼，才看得懂 code review 在講什麼。</li>
+</ul>
+<h2 id="二讀之前要知道的">二、讀之前要知道的</h2>
+<table>
+<thead>
+<tr>
+<th>文章裡出現的</th>
+<th>白話說明</th>
+<th>課程裡什麼時候正式教</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>物件導向（object-oriented）、方法（method）、類別（class）、繼承（inheritance）</td>
+<td>原文假設你懂這些詞。用 C 的話說：物件＝一個 <code>struct</code> 變數；方法＝第一個參數是這個 <code>struct</code> 指標的函式；類別＝同一組方法</td>
+<td>你寫過 PHP／Go：PHP 的 class、Go 的 interface 就是這回事</td>
+</tr>
+<tr>
+<td>vtable（virtual method table，虛擬方法表）</td>
+<td>「一張放函式指標的表」，C++ 編譯器替每個類別產生一張；kernel 手寫，叫 <code>xxx_operations</code> 或 <code>xxx_ops</code></td>
+<td>已教：第 10 課的「操作表」就是它</td>
+</tr>
+<tr>
+<td>method dispatch（方法分派）</td>
+<td>「呼叫 <code>obj-&gt;ops-&gt;read(obj)</code> 時，實際跑哪個函式」由執行時表裡的指標決定</td>
+<td>已教：第 10 課<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E9%96%93%E6%8E%A5%E5%91%BC%E5%8F%AB-call-">〈間接呼叫 <code>call *</code>〉</a></td>
+</tr>
+<tr>
+<td>mixin（混入）</td>
+<td>不屬於物件「本業」、可以另外掛上去的一組功能（例如「這個檔案系統支援磁碟配額」）</td>
+<td>新觀念，這篇第 4 段</td>
+</tr>
+<tr>
+<td>inode、dentry、super_block</td>
+<td>檔案系統的三種物件：inode＝一個檔案本身（大小、權限、資料在哪）；dentry＝路徑裡的一個名字（目錄項）；super_block＝一個掛載起來的檔案系統</td>
+<td>第 ② 站（檔案 I/O）、②K</td>
+</tr>
+<tr>
+<td>designated initializer（指定初始化）</td>
+<td><code>.read = my_read,</code> 這種照欄位名字初始化的寫法（C99）</td>
+<td>已教：第 10 課 <code>devread.c</code></td>
+</tr>
+<tr>
+<td><code>EACCES</code></td>
+<td>錯誤碼「權限不足」，值是 13；kernel 回傳 <code>-EACCES</code></td>
+<td>已教：第 8 課 <code>errno</code></td>
+</tr>
+<tr>
+<td>BKL（Big Kernel Lock，大核心鎖）</td>
+<td>早期整個 kernel 只有一把鎖；2011 年前後被拆掉</td>
+<td>不在主線，知道是歷史就好</td>
+</tr>
+</tbody>
+</table>
+<h2 id="三分段導讀">三、分段導讀</h2>
+<p>原文分兩大塊：開頭的引言，加上「Method Dispatch」底下的五個小標題；「函式指標該放哪」那段沒有自己的標題，夾在第 4、5 個小標題之間。下面照順序分成 7 段。</p>
+<p><strong>這篇不畫總覽流程圖</strong>：原文是設計準則的整理（哪種寫法好、為什麼），不是帶著讀一條程式碼路徑，也沒有先後順序或狀態轉換，用第五節的表與第 7 段的摘要表比較清楚。</p>
+<h3 id="第-1-段引言kernel-的物件導向長什麼樣">第 1 段：引言——kernel 的物件導向長什麼樣</h3>
+<ul>
+<li>kernel 是 C 寫的，語言幾乎不幫忙，但物件導向的手法到處都是。這系列要把「已經在用的慣例」整理出來。</li>
+<li>分派方法有兩種：<strong>函式指標直接放在每個物件裡</strong>（有，但不是主流），或<strong>物件只放一個指標，指向一張大家共用的操作表</strong>（主流，省記憶體）。</li>
+<li>2.6.39 有大約 30 個 <code>*_operations</code>、100 多個 <code>*_ops</code>，還有一些名字不一樣的（例如 RAID 的 <code>struct mdk_personality</code>）。</li>
+</ul>
+<h3 id="第-2-段method-dispatch最單純的操作表">第 2 段：Method Dispatch——最單純的操作表</h3>
+<ul>
+<li>最單純的操作表：<strong>只有函式指標</strong>，每個函式的<strong>第一個參數是物件的指標</strong>，物件裡有一個指向這張表的指標。</li>
+<li>例子：<code>file_lock_operations</code>（兩個函式，參數是 <code>struct file_lock *</code>）、<code>seq_operations</code>（四個函式，參數是 <code>struct seq_file *</code>）。命名慣例是「物件名（可縮寫）＋<code>_operations</code>」。</li>
+<li>對照第 10 課：<code>devread.c</code> 的 <code>struct dev_ops</code> 就是這個樣子。</li>
+</ul>
+<h3 id="第-3-段null-function-pointers表裡的-null-是什麼意思">第 3 段：NULL function pointers——表裡的 NULL 是什麼意思</h3>
+<p><strong>這是全篇最重要的一段。</strong> 先列表裡出現 NULL 的四種原因：</p>
+<table>
+<thead>
+<tr>
+<th>原因</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 慢慢加功能：表新增一格，舊的驅動還沒填，呼叫端先檢查 NULL 用預設</td>
+<td><code>regulator_ops</code> 新增 <code>set_voltage_time_sel()</code>，之後的 commit 才替一個裝置實作</td>
+</tr>
+<tr>
+<td>② 對這種物件沒有意義</td>
+<td><code>inode_operations</code> 的 <code>create()</code> 只對目錄有意義；<code>vfs_create()</code> 看到 NULL 就回 <code>-EACCES</code></td>
+</tr>
+<tr>
+<td>③ 介面換代的過渡期</td>
+<td><code>file_operations</code> 的 <code>ioctl()</code> 換成 <code>unlocked_ioctl()</code>（2.6.11 加新的，2.6.36 拿掉舊的）</td>
+</tr>
+<tr>
+<td>④ 一直留著兩套</td>
+<td><code>read()</code>／<code>write()</code> 與 <code>aio_read()</code>／<code>aio_write()</code>：<code>aio_read()</code> 可以透過 <code>do_sync_read()</code> 代替 <code>read()</code>，但 procfs、sysfs 還在用 <code>read()</code></td>
+</tr>
+</tbody>
+</table>
+<p>作者的分析與主張：</p>
+<ul>
+<li><strong>幾乎每一種 NULL 都是在表達「用預設」</strong>：<code>create()</code> 的預設是回錯誤、<code>unlocked_ioctl()</code> 的預設是拿 BKL 再呼叫舊的 <code>ioctl()</code>、<code>read()</code> 的預設是 <code>do_sync_read()</code>。</li>
+<li><strong>主張：把預設明寫成函式，不要用 NULL</strong>。寫法是讀者 wahern 留言提供的 C99 技巧：指定初始化可以對同一個欄位寫兩次，<strong>後寫的贏</strong>。做一個 <code>FOO_DEFAULTS</code> 巨集把每格填成預設，每張表先展開它、再覆寫自己要改的欄位（第四節 ① 實際跑一次）。</li>
+<li><strong>NULL 檢查的成本</strong>：指標真的是 NULL 時，「比較＋跳躍」比間接呼叫快；但 NULL 通常是少數情況，為少數情況最佳化不是常規做法。指標不是 NULL 時，檢查就是白花的程式碼大小與時間（第四節 ② 看組合語言差多少）。</li>
+<li><strong>「中間層錯誤」（mid-layer mistake）</strong>：呼叫端先檢查 NULL、自己決定沒有就怎樣，等於上層替驅動做決定。作者認為最好避免，但承認不一定很貴。</li>
+<li><strong>現實</strong>：可以是 NULL 的操作表欄位很常見（多半為了過渡），所以呼叫端還是得檢查。</li>
+<li><strong>有理由的例外</strong>：dentry 快取。<code>dentry_operations</code> 的 <code>d_hash</code>、<code>d_compare</code> 大多數檔案系統都用預設（名字就是一串 byte），而且查路徑是熱路徑。kernel 不檢查 NULL，而是在 dentry 自己的旗標放 <code>DCACHE_OP_HASH</code>、<code>DCACHE_OP_COMPARE</code>：旗標沒設就直接用預設，<strong>連操作表都不用去讀</strong>——省一次記憶體存取。</li>
+</ul>
+<h3 id="第-4-段members-other-than-function-pointers表裡可以放資料嗎">第 4 段：Members other than function pointers——表裡可以放資料嗎</h3>
+<ul>
+<li>少數操作表裡有函式指標以外的欄位，有些是隨手加的或是沒人清的舊東西（bit-rot），作者認為應該拿掉。</li>
+<li><strong>可以接受的例外：註冊用的欄位</strong>。範本是 RAID 的 <code>struct mdk_personality</code>：
+<ul>
+<li><code>owner</code>：實作它的模組，模組使用中就不能卸載；</li>
+<li>名字（字串、編號或都有）；</li>
+<li><code>list_head</code>：把所有實作串起來，讓 kernel 找得到。</li>
+</ul>
+</li>
+<li>其他例子：<code>struct ts_ops</code> 有 <code>list_head</code>、<code>struct file_system_type</code> 有指向下一個的指標。第 1 週的 <code>struct linux_binfmt</code> 也是這一類（有 <code>lh</code> 串列、<code>module</code>）。</li>
+<li><strong>規則</strong>：操作表通常只放函式指標；例外要有清楚的理由，可接受的是 <code>owner</code>、名字、（可選的）串列。<strong>沒有串列的表通常是唯讀的，可以宣告 <code>const</code></strong>——有串列就不行，因為註冊時要改串列指標。這正是第 10 課<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#4-%E6%93%8D%E4%BD%9C%E8%A1%A8%E7%9A%84-const-%E5%8A%A0%E5%9C%A8%E5%93%AA%E6%94%BE%E5%9C%A8%E5%93%AA%E5%8A%A0%E5%9C%A8%E8%AE%8A%E6%95%B8%E4%B8%8A%E8%BC%89%E5%85%A5%E5%BE%8C%E6%89%8D%E8%AE%8A%E5%94%AF%E8%AE%80">課後討論第 4 章</a>的 <code>const</code> 操作表。</li>
+</ul>
+<h3 id="第-5-段combining-methods-for-different-objects第一個參數不是物件的時候">第 5 段：Combining Methods for different objects——第一個參數不是物件的時候</h3>
+<p>第一個參數不是這張表的物件，有四種原因：</p>
+<table>
+<thead>
+<tr>
+<th>原因</th>
+<th>例子</th>
+<th>作者的評價</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>位置隨意</td>
+<td><code>fb_ops</code> 的函式都拿 <code>struct fb_info</code>，18 個放第一個、5 個放最後</td>
+<td>無害，但做統計分析時很煩</td>
+</tr>
+<tr>
+<td>不透明資料</td>
+<td><code>rfkill_ops</code> 的 <code>set_block()</code> 拿 <code>void *data</code>（其實就是 <code>rfkill-&gt;data</code>）</td>
+<td><strong>應該避免</strong>：傳 <code>struct rfkill *</code> 再自己去拿就好</td>
+</tr>
+<tr>
+<td>單例（singleton）</td>
+<td><code>platform_suspend_ops</code>、<code>security_operations</code>：整台機器只有一個平台、一個安全策略</td>
+<td>沒問題：物件就是全域狀態，不必當參數傳</td>
+</tr>
+<tr>
+<td>mixin</td>
+<td><code>quota_format_ops</code>（磁碟配額）、<code>export_operations</code>（NFS 匯出）作用在 <code>super_block</code>、<code>dentry</code> 這些已經有自己操作表的物件上</td>
+<td><strong>有價值</strong>：把一個完整功能打包，模組化</td>
+</tr>
+</tbody>
+</table>
+<h3 id="第-6-段函式指標該放在哪一個物件上沒有標題的那段">第 6 段：函式指標該放在哪一個物件上（沒有標題的那段）</h3>
+<ul>
+<li>很多時候放哪裡「只是歷史的意外」。</li>
+<li><code>struct page</code> 數量極多，為了小，<strong>沒有</strong>操作表指標；它的操作放在上一層 <code>address_space_operations</code>（第四節 ③ 算算看省多少）。</li>
+<li><code>inode_operations</code> 裡有一些其實是作用在 dentry 的（<code>link()</code>、<code>readlink()</code> 在 2.1.78-pre1 從拿 inode 改成拿 dentry，之後 <code>setattr</code>、<code>getattr</code> 也加在這裡）。</li>
+<li>作者提議：<code>dentry_operations</code> 可以拿掉，改從 super_block 拿（只有 ceph、procfs 同一個檔案系統用不只一種）；拿掉 <code>d_op</code> 欄位在 x86-64 約省 dentry 大小的 5%，但他自己也說「大概不值得」。</li>
+</ul>
+<h3 id="第-7-段directly-embedded-function-pointers-與-summary直接放在物件裡">第 7 段：Directly embedded function pointers 與 Summary——直接放在物件裡</h3>
+<ul>
+<li>例子：<code>struct request_queue</code>（9 個函式指標）、<code>struct efi</code>（10 個）、<code>struct sock</code>（6 個）。</li>
+<li>代價比較：直接放在物件裡，每個物件都帶一份，<strong>佔空間</strong>；共用一張表多一次記憶體讀取（快取常常能蓋掉）。直接放的好處是<strong>每個物件可以不一樣</strong>。</li>
+<li><strong>規則</strong>：物件很少、指標很少、或需要好幾個 mixin 時才直接放。</li>
+</ul>
+<p>作者最後的摘要整理成表：</p>
+<table>
+<thead>
+<tr>
+<th>函式指標放在</th>
+<th>什麼時候</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>物件自己的操作表（主流）</td>
+<td>這組操作只作用在這種物件上</td>
+</tr>
+<tr>
+<td>mixin 操作表</td>
+<td>一組相關功能，可以跟物件本身的型別分開選</td>
+</tr>
+<tr>
+<td>上一層物件的操作表</td>
+<td>物件數量多到不想放一個指標（<code>struct page</code>）</td>
+</tr>
+<tr>
+<td>物件本身</td>
+<td>指標很少，或每個物件要不一樣</td>
+</tr>
+</tbody>
+</table>
+<p>另外兩點：操作表裡很少放函式指標以外的東西（註冊欄位可以）；NULL 函式指標很常見，但不一定是表達預設最好的方法。</p>
+<h2 id="四在本機實際看一次">四、在本機實際看一次</h2>
+<h3 id="①-null-當預設-vs-_defaults-巨集">① NULL 當預設 vs <code>_DEFAULTS</code> 巨集</h3>
+<p><code>defaults.c</code>（檔案：<a href="../../small-project/lwn-w03-oo-patterns/examples/defaults/defaults.c"><code>defaults.c</code></a>）完整原始碼。寫法一的表全部是 NULL，呼叫端 <code>vfs_style_create()</code> 自己檢查；寫法二用 <code>NODE_OPS_DEFAULTS</code> 先填好預設，<code>dir_ops</code> 再覆寫 <code>.create</code>，呼叫端 <code>plain_create()</code> 不檢查：</p>
+<pre><code class="language-c"><span class="cm">/* LWN 導讀第 3 週：NULL 當預設 vs 明寫預設（_DEFAULTS 巨集） */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;errno.h&gt;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="p">;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">node_ops</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">create</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">show</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">);</span>
+<span class="p">};</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">;</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">node_ops</span><span class="w"> </span><span class="o">*</span><span class="n">ops</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="cm">/* ---- 寫法一：NULL 代表「沒有」，呼叫端要檢查 ---- */</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">vfs_style_create</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">n</span><span class="o">-&gt;</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">create</span><span class="p">)</span><span class="w">              </span><span class="cm">/* 中間層替驅動決定「沒有就回錯」 */</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="o">-</span><span class="n">EACCES</span><span class="p">;</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">n</span><span class="o">-&gt;</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">create</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="cm">/* ---- 寫法二：明寫預設，呼叫端不必檢查 ---- */</span>
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">default_create</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="n">n</span><span class="p">;</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="n">name</span><span class="p">;</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="o">-</span><span class="n">EACCES</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">default_show</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  [default show] %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="o">-&gt;</span><span class="n">name</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="cp">#define NODE_OPS_DEFAULTS \</span>
+<span class="cp">	.create = default_create, \</span>
+<span class="cp">	.show   = default_show</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">dir_create</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  [dir create] %s/%s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="o">-&gt;</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">node_ops</span><span class="w"> </span><span class="n">file_null_ops</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">};</span><span class="w">      </span><span class="cm">/* 全部 NULL */</span>
+
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">node_ops</span><span class="w"> </span><span class="n">file_ops</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="n">NODE_OPS_DEFAULTS</span><span class="p">,</span><span class="w">                                  </span><span class="cm">/* 全部用預設 */</span>
+<span class="p">};</span>
+
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">node_ops</span><span class="w"> </span><span class="n">dir_ops</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="n">NODE_OPS_DEFAULTS</span><span class="p">,</span>
+<span class="w">	</span><span class="p">.</span><span class="n">create</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dir_create</span><span class="p">,</span><span class="w">                               </span><span class="cm">/* 後寫的蓋掉前面的 */</span>
+<span class="p">};</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">plain_create</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">n</span><span class="o">-&gt;</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">create</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span><span class="w">   </span><span class="cm">/* 不檢查 NULL：ops 保證每格都有值 */</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="n">f0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;f0&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">file_null_ops</span><span class="w"> </span><span class="p">};</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="n">f</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;f&quot;</span><span class="p">,</span><span class="w">  </span><span class="o">&amp;</span><span class="n">file_ops</span><span class="w"> </span><span class="p">};</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="n">d</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;d&quot;</span><span class="p">,</span><span class="w">  </span><span class="o">&amp;</span><span class="n">dir_ops</span><span class="w"> </span><span class="p">};</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法一 f0 create -&gt; %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">vfs_style_create</span><span class="p">(</span><span class="o">&amp;</span><span class="n">f0</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;x&quot;</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法二 f  create -&gt; %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">plain_create</span><span class="p">(</span><span class="o">&amp;</span><span class="n">f</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;x&quot;</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;寫法二 d  create -&gt; %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">plain_create</span><span class="p">(</span><span class="o">&amp;</span><span class="n">d</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;x&quot;</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;d.ops-&gt;show 是 default_show？%s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">	       </span><span class="n">d</span><span class="p">.</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">show</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">default_show</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s">&quot;是&quot;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s">&quot;否&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="n">d</span><span class="p">.</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">show</span><span class="p">(</span><span class="o">&amp;</span><span class="n">d</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><strong>用 <code>-Wall -Wextra</code> 編：程式對，但 gcc 警告「欄位被覆寫」</strong></p>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-o<span class="w"> </span>defaults<span class="w"> </span>defaults.c
+</code></pre>
+<pre><code class="language-text">defaults.c:56:19: warning: initialized field overwritten [-Woverride-init]
+   56 |         .create = dir_create,                               /* 後寫的蓋掉前面的 */
+      |                   ^~~~~~~~~~
+defaults.c:56:19: note: (near initialization for ‘dir_ops.create’)
+</code></pre>
+<ul>
+<li>第 56 行是 <code>dir_ops</code> 裡的 <code>.create = dir_create</code>：同一個欄位初始化兩次，C99 規定後面的算數，但 gcc 的 <code>-Wextra</code> 會開 <code>-Woverride-init</code> 提醒你「是不是寫錯了」。只開 <code>-Wall</code> 不會有這個警告（實測）；<code>-Wno-override-init</code> 可以單獨關掉它。</li>
+<li>這就是這個技巧的代價：它故意做一件「通常是筆誤」的事。用這招的程式要在 Makefile 關掉這個警告。</li>
+</ul>
+<p><strong>執行：兩種寫法的結果一樣</strong></p>
+<pre><code class="language-sh">./defaults
+</code></pre>
+<pre><code class="language-text">寫法一 f0 create -&gt; -13
+寫法二 f  create -&gt; -13
+  [dir create] d/x
+寫法二 d  create -&gt; 0
+d.ops-&gt;show 是 default_show？是
+  [default show] d
+</code></pre>
+<ul>
+<li>第 1、2 行：<code>f0</code> 的表全 NULL，由呼叫端回 <code>-13</code>（<code>-EACCES</code>）；<code>f</code> 的表用預設 <code>default_create</code>，由<strong>預設函式</strong>回 <code>-13</code>。結果一樣，差別是「誰決定」：寫法一是呼叫端（中間層），寫法二是表的主人。</li>
+<li>第 3、4 行：<code>dir_ops</code> 的 <code>.create</code> 被 <code>dir_create</code> 覆寫了，<code>.show</code> 沒覆寫，第 5、6 行證明它還是 <code>default_show</code>——「後寫的贏、沒寫的留預設」。</li>
+</ul>
+<h3 id="②-呼叫端檢查-null組合語言多了什麼">② 呼叫端檢查 NULL，組合語言多了什麼</h3>
+<p><code>dispatch.c</code>（檔案：<a href="../../small-project/lwn-w03-oo-patterns/examples/defaults/dispatch.c"><code>dispatch.c</code></a>）只放兩個呼叫函式，單獨編譯（<code>defaults.c</code> 裡的版本會被 gcc 內嵌掉，看不到）：</p>
+<pre><code class="language-c"><span class="cm">/* LWN 導讀第 3 週：呼叫端檢查 NULL 與不檢查，編出來差什麼（只編譯、不連結） */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;errno.h&gt;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="p">;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">node_ops</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">create</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">);</span>
+<span class="p">};</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">;</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">node_ops</span><span class="w"> </span><span class="o">*</span><span class="n">ops</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">call_checked</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">n</span><span class="o">-&gt;</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">create</span><span class="p">)</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="o">-</span><span class="n">EACCES</span><span class="p">;</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">n</span><span class="o">-&gt;</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">create</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">call_plain</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">n</span><span class="o">-&gt;</span><span class="n">ops</span><span class="o">-&gt;</span><span class="n">create</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh"><span class="c1"># -fcf-protection=none 拿掉 endbr64，-fno-asynchronous-unwind-tables 拿掉 .cfi 指示，比較好讀</span>
+gcc<span class="w"> </span>-O2<span class="w"> </span>-fno-asynchronous-unwind-tables<span class="w"> </span>-fcf-protection<span class="o">=</span>none<span class="w"> </span>-S<span class="w"> </span>dispatch.c
+</code></pre>
+<pre><code class="language-asm"><span class="nl">call_checked:</span>
+<span class="w">	</span><span class="nf">movq</span><span class="w">	</span><span class="mi">8</span><span class="p">(</span><span class="nv">%rdi</span><span class="p">),</span><span class="w"> </span><span class="nv">%rax</span>
+<span class="w">	</span><span class="nf">movq</span><span class="w">	</span><span class="p">(</span><span class="nv">%rax</span><span class="p">),</span><span class="w"> </span><span class="nv">%rax</span>
+<span class="w">	</span><span class="nf">testq</span><span class="w">	</span><span class="nv">%rax</span><span class="p">,</span><span class="w"> </span><span class="nv">%rax</span>
+<span class="w">	</span><span class="nf">je</span><span class="w">	</span><span class="no">.L2</span>
+<span class="w">	</span><span class="nf">jmp</span><span class="w">	</span><span class="p">*</span><span class="nv">%rax</span>
+<span class="nl">.L2:</span>
+<span class="w">	</span><span class="nf">movl</span><span class="w">	</span><span class="no">$-13</span><span class="p">,</span><span class="w"> </span><span class="nv">%eax</span>
+<span class="w">	</span><span class="nf">ret</span>
+<span class="w">	</span><span class="na">.size</span><span class="w">	</span><span class="no">call_checked</span><span class="p">,</span><span class="w"> </span><span class="no">.-call_checked</span>
+<span class="w">	</span><span class="na">.p2align</span><span class="w"> </span><span class="mi">4</span>
+<span class="w">	</span><span class="na">.globl</span><span class="w">	</span><span class="no">call_plain</span>
+<span class="w">	</span><span class="na">.type</span><span class="w">	</span><span class="no">call_plain</span><span class="p">,</span><span class="w"> </span><span class="na">@function</span>
+<span class="nl">call_plain:</span>
+<span class="w">	</span><span class="nf">movq</span><span class="w">	</span><span class="mi">8</span><span class="p">(</span><span class="nv">%rdi</span><span class="p">),</span><span class="w"> </span><span class="nv">%rax</span>
+<span class="w">	</span><span class="nf">jmp</span><span class="w">	</span><span class="p">*(</span><span class="nv">%rax</span><span class="p">)</span>
+<span class="w">	</span><span class="na">.size</span><span class="w">	</span><span class="no">call_plain</span><span class="p">,</span><span class="w"> </span><span class="no">.-call_plain</span>
+</code></pre>
+<p>逐行說明：</p>
+<ul>
+<li><code>movq 8(%rdi), %rax</code>：<code>%rdi</code> 是第一個參數 <code>n</code>；<code>ops</code> 在 <code>struct node</code> 的偏移 8（<code>name</code> 佔 0～7），所以讀出 <code>n-&gt;ops</code>。</li>
+<li><code>call_checked</code> 的 <code>movq (%rax), %rax</code>：讀表的第 0 格 <code>create</code>；<code>testq %rax, %rax</code>＋<code>je .L2</code>：是 0（NULL）就跳到 <code>.L2</code> 回 <code>-13</code>；不是就 <code>jmp *%rax</code>——第 10 課<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E9%96%93%E6%8E%A5%E5%91%BC%E5%8F%AB-call-">〈間接呼叫 <code>call *</code>〉</a>講過的尾呼叫，直接跳過去、讓 <code>create</code> 自己 <code>ret</code> 回原呼叫者。</li>
+<li><code>call_plain</code> 只有兩行：讀 <code>n-&gt;ops</code>，然後 <code>jmp *(%rax)</code>（直接跳到表第 0 格裡的位址）。</li>
+<li>差別：多了一次載入到暫存器、一個比較、一個條件跳躍，以及 <code>.L2</code> 那兩行。一次呼叫很少，但 kernel 裡這種呼叫端成千上萬，<strong>每一個</strong>都要付——這就是原文說的「為少數情況付成本」。</li>
+</ul>
+<h3 id="③-函式指標放在每個物件裡-vs-共用一張表">③ 函式指標放在每個物件裡 vs 共用一張表</h3>
+<p><code>embed.c</code>（檔案：<a href="../../small-project/lwn-w03-oo-patterns/examples/embed/embed.c"><code>embed.c</code></a>）比較兩種版面的大小：</p>
+<pre><code class="language-c"><span class="cm">/* LWN 導讀第 3 週：函式指標直接放在物件裡 vs 共用一張操作表 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="p">;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">obj_ops</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">open</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">close</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">read</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">write</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">flush</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">poll</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="p">};</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">obj_embedded</span><span class="w"> </span><span class="p">{</span><span class="w">            </span><span class="cm">/* 六個函式指標直接放在每個物件裡 */</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">state</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">open</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">close</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">read</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">write</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">flush</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">poll</span><span class="p">)(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<span class="p">};</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">obj_vtable</span><span class="w"> </span><span class="p">{</span><span class="w">              </span><span class="cm">/* 每個物件只放一個指向操作表的指標 */</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">state</span><span class="p">;</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">obj_ops</span><span class="w"> </span><span class="o">*</span><span class="n">ops</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">const</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1000000</span><span class="p">;</span><span class="w">      </span><span class="cm">/* 假設有一百萬個物件 */</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;sizeof(struct obj_ops)      = %zu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj_ops</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;sizeof(struct obj_embedded) = %zu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj_embedded</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;sizeof(struct obj_vtable)   = %zu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj_vtable</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%ld 個 embedded：%ld byte</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="kt">long</span><span class="p">)</span><span class="k">sizeof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj_embedded</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%ld 個 vtable  ：%ld byte（＋一張表 %zu byte）</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span>
+<span class="w">	       </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="kt">long</span><span class="p">)</span><span class="k">sizeof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj_vtable</span><span class="p">),</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">obj_ops</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-o<span class="w"> </span>embed<span class="w"> </span>embed.c<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>./embed
+</code></pre>
+<pre><code class="language-text">sizeof(struct obj_ops)      = 48
+sizeof(struct obj_embedded) = 56
+sizeof(struct obj_vtable)   = 16
+1000000 個 embedded：56000000 byte
+1000000 個 vtable  ：16000000 byte（＋一張表 48 byte）
+</code></pre>
+<ul>
+<li>6 個函式指標 × 8 byte＝48；直接放在物件裡，每個物件 <code>8 + 48 = 56</code> byte；改放一個表指標，每個物件 <code>8 + 8 = 16</code> byte。</li>
+<li>一百萬個物件差 40 MB，表本身只有一張 48 byte。<code>struct page</code> 一頁一個（16 GB 的機器約 400 萬個），所以它連「一個表指標」的 8 byte 都不放，把操作放到上一層的 <code>address_space_operations</code>（第 6 段）。</li>
+</ul>
+<h2 id="五2011-年到現在改了什麼">五、2011 年到現在改了什麼</h2>
+<p>2026-11-23 對照本機 <code>linux-hwe-7.0-headers-7.0.0-43</code> 的 <code>include/</code>（Ubuntu 的標頭檔套件，只有標頭、沒有 <code>.c</code>，所以只能查定義、查不到呼叫端）：</p>
+<table>
+<thead>
+<tr>
+<th>原文（2.6.39）</th>
+<th>本機 7.0 標頭檔</th>
+<th>影響</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全部原始碼約 30 個 <code>*_operations</code>、100 多個 <code>*_ops</code></td>
+<td>光是 <code>include/</code> 裡，行首就有 50 個 <code>struct …_operations {</code>、544 個 <code>struct …_ops {</code> 的定義（<code>grep -rhE &quot;^struct [a-z0-9_]+_ops[[:space:]]*\{&quot;</code> 數的）</td>
+<td>操作表只多不少，這篇的準則更有用</td>
+</tr>
+<tr>
+<td><code>file_operations</code> 的 <code>ioctl()</code> 正在換成 <code>unlocked_ioctl()</code></td>
+<td><code>fs.h</code> 只剩 <code>unlocked_ioctl</code>、<code>compat_ioctl</code>，舊的 <code>ioctl</code> 早就沒了</td>
+<td>第 3 段原因 ③ 的過渡已經走完</td>
+</tr>
+<tr>
+<td><code>read()</code>／<code>write()</code> 與 <code>aio_read()</code>／<code>aio_write()</code> 兩套</td>
+<td><code>aio_read</code> 沒了，換成 <code>read_iter</code>／<code>write_iter</code>；<code>read</code> 還在（<code>fs.h</code> 第 1930、1932 行）</td>
+<td>原因 ④「一直留著兩套」到今天還是成立，只是新的那套換了名字</td>
+</tr>
+<tr>
+<td><code>DCACHE_OP_HASH</code>、<code>DCACHE_OP_COMPARE</code> 旗標</td>
+<td>還在（<code>dcache.h</code> 第 181、182 行，改成 <code>enum</code> 的 <code>BIT(0)</code>、<code>BIT(1)</code>）</td>
+<td>第 3 段的例外沿用至今</td>
+</tr>
+<tr>
+<td>提議拿掉 dentry 的 <code>d_op</code></td>
+<td><code>struct dentry</code> 仍有 <code>const struct dentry_operations *d_op</code>（<code>dcache.h</code> 第 108 行）；super_block 另有 <code>__s_d_op</code>「dentry 預設的 d_op」和 <code>set_default_d_op()</code></td>
+<td>提議沒被採納，但「從 super_block 拿預設」那一半成了真</td>
+</tr>
+<tr>
+<td><code>seq_operations</code> 四個函式、<code>file_lock_operations</code> 兩個函式</td>
+<td>一模一樣（<code>seq_file.h</code>、<code>filelock.h</code>）</td>
+<td>第 2 段的例子還能直接對照</td>
+</tr>
+<tr>
+<td>「第一個參數是物件」</td>
+<td><code>inode_operations</code> 的 <code>create</code> 現在第一個參數是 <code>struct mnt_idmap *</code>（掛載點的 ID 對應，2023 年前後為了容器加的）</td>
+<td>第 5 段的規則有新的例外：一個橫跨所有操作的「情境」參數被放在最前面</td>
+</tr>
+</tbody>
+</table>
+<p><strong>教訓</strong>：準則還在、例子換了名字。讀舊 LWN 時，用 <code>grep</code> 對照現在的標頭檔，很快就知道哪些還成立。</p>
+<h2 id="六術語表">六、術語表</h2>
+<table>
+<thead>
+<tr>
+<th>英文</th>
+<th>中文說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>vtable / operations structure</td>
+<td>操作表：放函式指標的 <code>struct</code>，同一類物件共用一張</td>
+</tr>
+<tr>
+<td>method dispatch</td>
+<td>方法分派：透過表裡的指標決定實際呼叫哪個函式</td>
+</tr>
+<tr>
+<td>designated initializer</td>
+<td>指定初始化：<code>.欄位 = 值</code>；同一個欄位寫兩次，後面的算數</td>
+</tr>
+<tr>
+<td>default / fallback</td>
+<td>預設行為：表裡那格沒有特別實作時要做的事</td>
+</tr>
+<tr>
+<td>mid-layer mistake</td>
+<td>中間層錯誤：上層替下層做本該由下層決定的事（例如「沒有就回錯」）</td>
+</tr>
+<tr>
+<td>hot path（熱路徑）</td>
+<td>執行非常頻繁、多一條指令都在意的程式路徑（例如路徑查詢）</td>
+</tr>
+<tr>
+<td>registration（註冊）</td>
+<td>把一個實作交給 kernel 記住，之後找得到（<code>owner</code>、名字、<code>list_head</code>）</td>
+</tr>
+<tr>
+<td>singleton（單例）</td>
+<td>整個系統只有一個的物件</td>
+</tr>
+<tr>
+<td>mixin</td>
+<td>掛在別的物件上的一組附加功能</td>
+</tr>
+<tr>
+<td>bit-rot</td>
+<td>程式碼沒人維護、慢慢跟現實脫節</td>
+</tr>
+</tbody>
+</table>
+<h2 id="七社群觀察">七、社群觀察</h2>
+<ul>
+<li><strong>作者是誰</strong>：Neil Brown 長年維護 md（軟體 RAID）與 kernel 的 NFS 伺服器，所以第 4 段拿 RAID 的 <code>mdk_personality</code> 當範本、mixin 拿 NFS 匯出當例子——寫自己最熟的子系統。這是 LWN 的<strong>客座文章</strong>（guest article），不是編輯寫的。</li>
+<li><strong>讀者的留言進了正文</strong>：<code>_DEFAULTS</code> 巨集的技巧來自讀者 wahern 在 LWN 的一則留言，作者寫進這篇並註明出處。LWN 留言區常有這種品質的內容。</li>
+<li><strong>這是「整理慣例」的文章</strong>，不是規格：作者自己說很多放法是歷史的意外，也承認 NULL 檢查實際上到處都是。kernel 沒有一份「物件導向規範」，只有慣例；讀懂慣例，review 別人的 patch 時才知道「這裡為什麼要你改成 <code>const</code>」「為什麼不要傳 <code>void *</code>」。</li>
+<li><strong>系列文</strong>：這篇屬於 LWN 的「Linux kernel design patterns」系列（<a href="https://lwn.net/Articles/336224/">系列首篇</a>，2009），part 2 講資料繼承。</li>
+</ul>
+<h2 id="八讀完要能回答的問題">八、讀完要能回答的問題</h2>
+<blockquote>
+<p>在對話裡回答，Claude 批改；不排間隔複習。</p>
+</blockquote>
+<ol>
+<li>（預測）承第四節 ① 的 <code>defaults.c</code>：如果把 <code>dir_ops</code> 改成下面這樣（<code>.create = dir_create</code> 寫在巨集<strong>前面</strong>），<code>plain_create(&amp;d, &quot;x&quot;)</code> 會印什麼、回傳幾？<code>-Wall -Wextra</code> 還會不會有 <code>-Woverride-init</code> 警告？<pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">node_ops</span><span class="w"> </span><span class="n">dir_ops</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="p">.</span><span class="n">create</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dir_create</span><span class="p">,</span>
+<span class="w">	</span><span class="n">NODE_OPS_DEFAULTS</span><span class="p">,</span>
+<span class="p">};</span>
+</code></pre>
+<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E7%AC%AC-3-%E6%AE%B5null-function-pointers%E8%A1%A8%E8%A3%A1%E7%9A%84-null-%E6%98%AF%E4%BB%80%E9%BA%BC%E6%84%8F%E6%80%9D">第三節第 3 段</a>、<a href="#%E2%91%A0-null-%E7%95%B6%E9%A0%90%E8%A8%AD-vs-_defaults-%E5%B7%A8%E9%9B%86">第四節 ①</a>】<br />
+核心關鍵：</p>
+<ol>
+<li>什麼都不印，回傳 <code>-13</code>：巨集裡的 <code>.create = default_create</code> 寫在後面，蓋掉了 <code>dir_create</code>。</li>
+<li>還是有警告（同一個欄位初始化兩次，不管順序）。</li>
+</ol>
+<p>詳細說明：「後寫的贏」看的是初始化串列裡的順序，所以 kernel 用這招時巨集一定放在最前面。這也是為什麼 gcc 要警告：順序寫反時程式照樣編得過，只是行為默默變成預設。</p>
+</details>
+</li>
+<li>（⑤ 收窄的為什麼）dentry 的 <code>d_hash</code>／<code>d_compare</code> 大多數檔案系統都用預設。kernel 用 <code>DCACHE_OP_HASH</code> 旗標決定要不要呼叫，比「檢查 <code>d_op-&gt;d_hash</code> 是不是 NULL」省下的是哪一件事？寫一句。<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E7%AC%AC-3-%E6%AE%B5null-function-pointers%E8%A1%A8%E8%A3%A1%E7%9A%84-null-%E6%98%AF%E4%BB%80%E9%BA%BC%E6%84%8F%E6%80%9D">第三節第 3 段〈有理由的例外〉</a>】<br />
+核心關鍵：</p>
+<ol>
+<li>省下一次記憶體讀取：旗標就在 dentry 自己身上，檢查 NULL 卻得先順著 <code>d_op</code> 去讀操作表那一格。</li>
+</ol>
+<p>詳細說明：對照第四節 ② 的組合語言，檢查 NULL 要先 <code>movq 8(%rdi)</code> 讀出表指標、再 <code>movq (%rax)</code> 讀表的那一格才能 <code>testq</code>；旗標是 dentry 裡一個整數的一個位元，dentry 本來就要讀，所以不必多碰另一塊記憶體。路徑查詢是熱路徑，每次都省這一次就值得。</p>
+</details>
+</li>
+<li>（情境）你要替一個新子系統設計操作表，打算放 <code>owner</code>、<code>name</code>、<code>list_head</code> 和五個函式指標，還想加一個「這種裝置的最大傳輸量」<code>int max_xfer</code>。照這篇的準則，哪一個欄位不該放進表裡？這張表能不能宣告成 <code>const</code>？<details class="answer"><summary>參考答案</summary>
+<p>【<a href="#%E7%AC%AC-4-%E6%AE%B5members-other-than-function-pointers%E8%A1%A8%E8%A3%A1%E5%8F%AF%E4%BB%A5%E6%94%BE%E8%B3%87%E6%96%99%E5%97%8E">第三節第 4 段</a>】<br />
+核心關鍵：</p>
+<ol>
+<li><code>max_xfer</code> 不該放：表只放函式指標，例外只有註冊用的 <code>owner</code>、名字、串列。</li>
+<li>不能宣告 <code>const</code>：有 <code>list_head</code>，註冊時要改它的指標。</li>
+</ol>
+<p>詳細說明：<code>max_xfer</code> 是每個裝置的資料，應該放在物件（裝置的 <code>struct</code>）裡，或做成一個函式讓表回答。<code>owner</code>、<code>name</code> 本身不必改，所以要 <code>const</code> 的話，可以把串列拆到另一個註冊用的 <code>struct</code>——這是設計上的取捨，原文沒有規定。</p>
+</details>
+</li>
+</ol>
+
+</main>
+</div>
+</body>
+</html>

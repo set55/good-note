@@ -436,6 +436,8 @@ set_group:
 
 `union` 的文法跟 `struct` 一模一樣，差別只有一個：**所有成員都從偏移 0 開始**，彼此重疊。所以 `sizeof` 是最大的那個成員（再補到對齊），同一時間只有一個成員的值「有意義」。
 
+> 課後討論：[第十節第 5 章〈`union` 的成員大小不必相等：全部從偏移 0 開始，大小是最大的成員補到對齊〉](#5-union-的成員大小不必相等全部從偏移-0-開始大小是最大的成員補到對齊)
+
 `union.c`（檔案：[`union.c`](../small-project/s1-10-struct-fnptr/examples/union/union.c)）完整原始碼：
 
 ```c
@@ -1270,6 +1272,7 @@ dev_read:
 - [第 2 章](#2-set_group-的組合語言逐條看讀改寫的-6-步與每一步的值)：`set_group` 的組合語言逐條看：讀—改—寫的 6 步與每一步的值
 - [第 3 章](#3-volatile-不做什麼不能合併不保證原子性不保證多核心之間的順序)：`volatile` 不做什麼：不能合併、不保證原子性、不保證多核心之間的順序
 - [第 4 章](#4-操作表的-const-加在哪放在哪加在變數上載入後才變唯讀)：操作表的 `const` 加在哪、放在哪：加在變數上，載入後才變唯讀
+- [第 5 章](#5-union-的成員大小不必相等全部從偏移-0-開始大小是最大的成員補到對齊)：`union` 的成員大小不必相等：全部從偏移 0 開始，大小是最大的成員補到對齊
 
 ### 1. 「描述硬體暫存器」是什麼：遮罩看的是值、不是位址，所以不受端序影響
 
@@ -2079,6 +2082,63 @@ $ objdump -t poke_np | grep ' table$'
 | 預設（PIE）、有 `const` | `.data.rel.ro`（載入後 RELRO 唯讀） | segfault（`exit=139`） |
 | 預設（PIE）、沒有 `const` | `.data` | 改成功，`read() = 666` |
 | `-fno-pie -no-pie`、有 `const` | `.rodata` | segfault（`exit=139`） |
+
+### 5. `union` 的成員大小不必相等：全部從偏移 0 開始，大小是最大的成員補到對齊
+
+> 2026-11-22 課後提問：「問一下 union是不是每一個成員的size都要相等?」
+> 正文出處：[第四節〈`union`：同一段 byte，幾種讀法〉](#四union同一段-byte幾種讀法)第一段——那一節的兩個例子剛好都是 4 byte（`union word` 是 `uint32_t`／`float`／`unsigned char[4]`，tagged union 是 `int`／`float`），容易誤會成「成員一定要一樣大」。
+
+**一句話：不用相等。每個成員都從偏移 0 開始，小的成員只用到開頭那幾個 byte；`sizeof` 是最大的成員，再補到 `union` 對齊（成員裡最嚴格的那個）的倍數。**
+
+`mix.c`（檔案：[`mix.c`](../small-project/s1-10-struct-fnptr/examples/union-sizes/mix.c)）完整原始碼——四個成員分別是 1、4、8、13 byte：
+
+```c
+/* mix.c：union 的成員大小可以不一樣——全部從偏移 0 開始，大小是最大的成員補到對齊 */
+#include <stdio.h>
+#include <stddef.h>
+
+union mix { char c; int i; double d; char s[13]; };
+
+int main(void)
+{
+	union mix m;
+	m.i = 0x41424344;
+	printf("sizeof c=%zu i=%zu d=%zu s=%zu union=%zu align=%zu\n",
+	       sizeof m.c, sizeof m.i, sizeof m.d, sizeof m.s, sizeof m, _Alignof(union mix));
+	printf("offsets %zu %zu %zu %zu\n", offsetof(union mix,c), offsetof(union mix,i), offsetof(union mix,d), offsetof(union mix,s));
+	printf("m.c = 0x%x\n", m.c);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra mix.c -o mix && ./mix
+sizeof c=1 i=4 d=8 s=13 union=16 align=8
+offsets 0 0 0 0
+m.c = 0x44
+```
+
+- 第 1 行：成員是 1、4、8、13 byte，大小不同照樣能放進同一個 `union`。
+- 第 2 行：四個 `offsetof` 都是 0——不管成員多大，都從 `union` 的第一個 byte 開始，彼此重疊。
+- 第 1 行的 `union=16`，不是 13：最大的成員 `s` 佔 13 byte，但 `union` 的對齊取成員裡最嚴格的 `double` 的 8（`align=8`），13 補到 8 的倍數是 16。補尾巴的理由跟 `struct` 一樣，是為了讓 `union mix` 的陣列每個元素都對齊（[第二節〈尾巴的 padding 是為了陣列〉](#尾巴的-padding-是為了陣列packed-拿掉-padding-的代價)）。
+- 第 3 行：`m.i` 寫進 4 個 byte，`m.c` 只讀第 0 個 byte。本機是小端序，`0x41424344` 最低位的 `0x44` 放在第 0 個 byte（[第 2 課第三節〈位元組順序〉](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md#三位元組順序endianness)），所以讀到 `0x44`。
+
+圖一：`union mix` 的 16 個 byte，每個成員佔哪幾個（`m.i = 0x41424344` 之後）
+
+```text
+byte    0    1    2    3    4    5    6    7    8    9   10   11   12   13   14   15  
+      ┌────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┐
+      │ 44 │ 43 │ 42 │ 41 │ ?? │ ?? │ ?? │ ?? │ ?? │ ?? │ ?? │ ?? │ ?? │ pd │ pd │ pd │
+      └────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┘
+c     ├ 1 ─┤
+i     ├──────── 4 ────────┤
+d     ├────────────────── 8 ──────────────────┤
+s     ├────────────────────────────── 13 ──────────────────────────────┤
+```
+
+- 四個成員的左端都對齊在 byte 0，這就是「全部從偏移 0 開始」。
+- `??` 是沒寫過的 byte：只寫了 `m.i`，所以 byte 4～12 的內容沒有定義；`pd` 是 byte 13～15，補到 16 的 padding，不屬於任何成員。
+- 同一時間只有最後寫進去的成員有意義（正文第四節第一段）：這時讀 `m.d` 或 `m.s`，前 4 個 byte 是 `m.i` 留下的，後面是 `??`。
 
 ---
 

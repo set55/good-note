@@ -57,6 +57,28 @@
 
 原文分七段（第一段沒有標題）。
 
+**總覽圖：第 1 週七段在 `execve` 裡的位置**（方框裡的【段 N】是下面的第幾段；第 1 段是作者寫作的緣由，第 5 段是格式清單，不是步驟，所以圖上沒有）
+
+```mermaid
+flowchart TD
+    A["shell 先 fork，子行程呼叫<br/>execve 傳入 pathname、argv、envp<br/>【段 2】"] --> B
+    subgraph K["kernel：同一次 execve 系統呼叫裡"]
+        B["準備 struct linux_binprm<br/>打開檔案、把開頭讀進 buf<br/>【段 3】"] --> C["把檔名、環境變數、argv 字串<br/>複製到新堆疊的最上面<br/>【段 3】"]
+        C --> D{"輪流問每個格式處理器<br/>誰認得 buf？<br/>【段 4】"}
+        D -- "開頭是 ＃!" --> E["binfmt_script：解析直譯器路徑<br/>改寫堆疊上的 argv<br/>要執行的檔案換成直譯器、重讀 buf<br/>【段 6】"]
+        D -- "符合 binfmt_misc 的規則" --> F["binfmt_misc：換成設定的直譯器<br/>改寫 argv、重讀 buf<br/>【段 7】"]
+        E --> G{"改寫超過 5 次？"}
+        F --> G
+        G -- "否：再問一輪" --> D
+        G -- "是" --> H["回傳 ELOOP"]
+        D -- "ELF" --> I["load_elf_binary 接手<br/>（第 2 週）"]
+        D -- "都不認得" --> J["回傳 ENOEXEC"]
+    end
+```
+
+- 看三個地方：字串在**問格式處理器之前**就放好了；`#!` 和 `binfmt_misc` 都只是「換一個要執行的檔案、再問一輪」，最後幾乎都落到 ELF；整張圖都在**一次** `execve` 裡發生。
+- 接下來 ELF 處理器做的事，見第 2 週[第三節的總覽圖](./LWN導讀-02-How-programs-get-run-ELF-binaries-kernel怎麼把ELF載入記憶體並跳進去.md#三分段導讀)。
+
 **1.（開頭）作者為什麼寫這篇**
 作者當時在實作一個新的系統呼叫 `execveat()`：跟 `execve()` 一樣，但用「已經開好的檔案描述符＋路徑」指定要執行的檔案（跟 `openat()` 那一族一樣）。
 做這件事的過程中把 `execve` 的路徑整個讀了一遍，於是寫成這兩篇文章。

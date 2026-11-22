@@ -8,3 +8,4 @@
 | 檔案 | 用途 | 筆記的位置 |
 |---|---|---|
 | [`examples/stack/stackdump.c`](./examples/stack/stackdump.c) | 從 `argv` 往高位址走，印出新程式一開始堆疊上的 `argc`、`argv`、`envp`、輔助向量 | 第四節 ①②④ |
+| [`examples/down/down.c`](./examples/down/down.c) | 印出字串、`argv` 指標陣列、`argc`、`main` 與 `callee` 的區域變數的位址：堆疊往下長、`argv` 往上讀 | 第九節第 1 章 |

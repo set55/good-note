@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LWN 導讀第 2 週：How programs get run: ELF binaries —— kernel 怎麼把一個 ELF 檔載入記憶體、跳到第一個指令？</title>
 <link rel="stylesheet" href="../assets/style.css">
+<script src="../../tools/vendor/mermaid.min.js"></script>
 <script src="../assets/app.js"></script>
 </head>
 <body>
@@ -23,6 +24,8 @@
 <li class="l2"><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
 <li class="l2"><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
 <li class="l2"><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+<li class="l2"><a href="#%E4%B9%9D%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96">九、課後討論</a></li>
+<li class="l3"><a href="#1-%E5%A0%86%E7%96%8A%E5%BE%80%E4%B8%8B%E9%95%B7%E7%A8%8B%E5%BC%8F%E5%BE%80%E4%B8%8A%E8%AE%80kernel-%E6%8E%92%E5%88%9D%E5%A7%8B%E5%A0%86%E7%96%8A%E8%B7%9F%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E7%9A%84-rsp-%E5%BE%80%E4%B8%8B%E6%B8%9B%E4%B8%8D%E8%A1%9D%E7%AA%81">1. 堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 %rsp 往下減不衝突</a></li>
 </ul>
 </nav>
 <main>
@@ -50,6 +53,7 @@
 <li><a href="#%E5%85%AD%E8%A1%93%E8%AA%9E%E8%A1%A8">六、術語表</a></li>
 <li><a href="#%E4%B8%83%E7%A4%BE%E7%BE%A4%E8%A7%80%E5%AF%9F">七、社群觀察</a></li>
 <li><a href="#%E5%85%AB%E8%AE%80%E5%AE%8C%E8%A6%81%E8%83%BD%E5%9B%9E%E7%AD%94%E7%9A%84%E5%95%8F%E9%A1%8C">八、讀完要能回答的問題</a></li>
+<li><a href="#%E4%B9%9D%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96">九、課後討論</a></li>
 </ul>
 <hr />
 <h2 id="一為什麼選這篇">一、為什麼選這篇</h2>
@@ -119,6 +123,33 @@
 </table>
 <h2 id="三分段導讀">三、分段導讀</h2>
 <p>原文分七段（第一段沒有標題）。</p>
+<p><strong>總覽圖：第 2 週各段在 <code>execve</code> 裡的位置</strong>（方框裡的【段 N-M】是下面第 N 段的第 M 步；第 1 段是開場、第 6 段講 32 位元相容、第 7 段是結語，不是步驟，所以圖上沒有）</p>
+<pre class="mermaid">flowchart TD
+    W1[&quot;第 1 週：字串已經放在新堆疊最上面&lt;br/&gt;格式處理器問到 ELF&quot;] --&gt; A
+    subgraph K[&quot;kernel：load_elf_binary，還在同一次 execve 裡&quot;]
+        A[&quot;檢查 ELF 標頭&lt;br/&gt;讀進程式標頭表&lt;br/&gt;【段 3-1】&quot;] --&gt; B[&quot;掃程式標頭&lt;br/&gt;找 PT_INTERP、PT_GNU_STACK&lt;br/&gt;【段 2、3-2】&quot;]
+        B --&gt; C{&quot;有 PT_INTERP？&quot;}
+        C -- &quot;有：動態連結&quot; --&gt; D[&quot;讀出直譯器路徑&lt;br/&gt;打開 ld.so、開頭讀進 buf&lt;br/&gt;【段 5】&quot;]
+        C -- &quot;沒有：靜態連結&quot; --&gt; E
+        D --&gt; E[&quot;清掉舊程式：殺其他執行緒、&lt;br/&gt;釋放舊的記憶體映射……&lt;br/&gt;從這裡開始失敗也回不去舊程式&lt;br/&gt;【段 3-3】&quot;]
+        E --&gt; F[&quot;設定新程式：comm、訊號處置、&lt;br/&gt;關掉 O_CLOEXEC 的 fd&lt;br/&gt;【段 3-4】&quot;]
+        F --&gt; G[&quot;記憶體：堆疊隨機移位、映射每個 PT_LOAD、&lt;br/&gt;BSS 補全 0 的頁、映射 vDSO&lt;br/&gt;有直譯器時再映射 ld.so 的 PT_LOAD&lt;br/&gt;【段 3-5、段 5】&quot;]
+        G --&gt; H[&quot;換身分：commit_creds&lt;br/&gt;【段 3-6】&quot;]
+        H --&gt; I[&quot;create_elf_tables：在字串下面排好&lt;br/&gt;auxv、envp、argv、argc&lt;br/&gt;【段 3-7、段 4】&quot;]
+        I --&gt; J[&quot;start_thread：pt_regs 的 rip 設成進入點&lt;br/&gt;動態：ld.so 的進入點　靜態：程式的 e_entry&lt;br/&gt;【段 3-8、段 5】&quot;]
+    end
+    J --&gt; R([&quot;execve 返回，回到使用者模式&quot;])
+    subgraph U[&quot;使用者空間&quot;]
+        R --&gt; S{&quot;動態連結？&quot;}
+        S -- &quot;是&quot; --&gt; T[&quot;ld.so 的 _start：mmap 載入 libc.so.6 等函式庫、&lt;br/&gt;解析符號，再從 auxv 的 AT_ENTRY 找到程式進入點&lt;br/&gt;【段 5】&quot;]
+        T --&gt; P[&quot;程式自己的 _start → main&quot;]
+        S -- &quot;否&quot; --&gt; P
+    end
+</pre>
+<ul>
+<li>看三個地方：kernel 只映射<strong>程式本身和 <code>ld.so</code></strong>，<code>libc</code> 是 <code>ld.so</code> 回到使用者空間後自己載入的；「清掉舊程式」是不能回頭的那一刻；整個 kernel 方框都在同一次 <code>execve</code> 裡，<code>execve</code>「返回」就到了新程式的第一個指令。</li>
+<li>函式名照原文（3.18）；現在主線「清掉舊程式」和大半的「設定新程式」都併進 <code>begin_new_exec()</code>，見<a href="#%E4%BA%942015-%E5%B9%B4%E5%88%B0%E7%8F%BE%E5%9C%A8%E6%94%B9%E4%BA%86%E4%BB%80%E9%BA%BC">第五節</a>。接在這張圖前面的是第 1 週<a href="LWN%E5%B0%8E%E8%AE%80-01-How-programs-get-run-kernel%E6%80%8E%E9%BA%BC%E6%B1%BA%E5%AE%9A%E4%B8%80%E5%80%8B%E6%AA%94%E6%A1%88%E6%80%8E%E9%BA%BC%E5%9F%B7%E8%A1%8C.html#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節的總覽圖</a>。</li>
+</ul>
 <p><strong>1.（開頭）接上一篇</strong>
 所有格式處理器最後幾乎都會走到 ELF：腳本換成直譯器、直譯器本身就是 ELF。</p>
 <p><strong>2. The ELF format：ELF 格式</strong></p>
@@ -304,6 +335,9 @@ gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> 
  低位址
 </code></pre>
 <p>重點：「表」（<code>argc</code>、兩個指標陣列、auxv）在下面，「表指去的資料」（字串、隨機 byte）在上面；中間的空隙大小每次不同，但程式從 <code>%rsp</code> 往上照指標走就全部找得到。</p>
+<blockquote>
+<p>課後討論：<a href="#1-%E5%A0%86%E7%96%8A%E5%BE%80%E4%B8%8B%E9%95%B7%E7%A8%8B%E5%BC%8F%E5%BE%80%E4%B8%8A%E8%AE%80kernel-%E6%8E%92%E5%88%9D%E5%A7%8B%E5%A0%86%E7%96%8A%E8%B7%9F%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E7%9A%84-rsp-%E5%BE%80%E4%B8%8B%E6%B8%9B%E4%B8%8D%E8%A1%9D%E7%AA%81">第九節第 1 章〈堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 <code>%rsp</code> 往下減不衝突〉</a></p>
+</blockquote>
 <p><strong>② 靜態連結：沒有 <code>ld.so</code>，<code>AT_BASE</code> 是 0</strong></p>
 <pre><code class="language-sh">env<span class="w"> </span>-i<span class="w"> </span>./stackdump-static<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s2">&quot;argc|AT_PHDR |AT_BASE|AT_ENTRY&quot;</span><span class="w">   </span><span class="c1"># 只挑跟載入位址有關的幾行</span>
 </code></pre>
@@ -580,6 +614,78 @@ $1 = 0x401790
 </details>
 </li>
 </ol>
+<h2 id="九課後討論">九、課後討論</h2>
+<p>追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。</p>
+<ul>
+<li><a href="#1-%E5%A0%86%E7%96%8A%E5%BE%80%E4%B8%8B%E9%95%B7%E7%A8%8B%E5%BC%8F%E5%BE%80%E4%B8%8A%E8%AE%80kernel-%E6%8E%92%E5%88%9D%E5%A7%8B%E5%A0%86%E7%96%8A%E8%B7%9F%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E7%9A%84-rsp-%E5%BE%80%E4%B8%8B%E6%B8%9B%E4%B8%8D%E8%A1%9D%E7%AA%81">第 1 章</a>：堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 <code>%rsp</code> 往下減不衝突</li>
+</ul>
+<h3 id="1-堆疊往下長程式往上讀kernel-排初始堆疊跟組合語言的-rsp-往下減不衝突">1. 堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 <code>%rsp</code> 往下減不衝突</h3>
+<blockquote>
+<p>2026-11-22 課後提問：「我發現lwn堆疊都是往上對,但我在看組語的時候常常見rsp往下減」<br />
+正文出處：<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節〈在本機實際看一次〉① 的圖一</a>（「程式從 <code>%rsp</code> 往上照指標走」）、<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 4 段〈Populating the stack〉</a></p>
+</blockquote>
+<p><strong>結論：堆疊「長」的方向一直是往下（位址變小），kernel 排初始堆疊時也一樣；正文說的「往上」是程式「讀」這張表的方向——<code>argv</code> 是陣列，照索引走本來就是往高位址。</strong></p>
+<h4 id="長kernel-也是往下放">長：kernel 也是往下放</h4>
+<p>照時間順序，新程式的初始堆疊是這樣排出來的：</p>
+<ol>
+<li>第 1 週<a href="LWN%E5%B0%8E%E8%AE%80-01-How-programs-get-run-kernel%E6%80%8E%E9%BA%BC%E6%B1%BA%E5%AE%9A%E4%B8%80%E5%80%8B%E6%AA%94%E6%A1%88%E6%80%8E%E9%BA%BC%E5%9F%B7%E8%A1%8C.html#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 3 段</a>：檔名、環境變數、<code>argv</code> 的<strong>字串</strong>先放在最上面；</li>
+<li>本篇第三節第 4 段：<strong>往下</strong>放平台字串 <code>&quot;x86_64&quot;</code>、16 個隨機 byte；</li>
+<li>再<strong>往下</strong>要一塊空間，放 auxv、<code>envp</code> 指標陣列、<code>argv</code> 指標陣列、<code>argc</code>，<code>%rsp</code> 指著最底下的 <code>argc</code>。</li>
+</ol>
+<p>越晚放的越低——跟第 5 課<a href="../c/x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80%E4%BA%8C-call%E8%88%87ret%E3%80%81%E5%A0%86%E7%96%8A%E6%A1%86%E3%80%81%E5%8F%83%E6%95%B8%E8%88%87%E5%91%BC%E5%8F%AB%E6%85%A3%E4%BE%8B.html#%E4%BA%8C%E5%A0%86%E7%96%8Arsp-%E6%8C%87%E8%91%97%E9%A0%82%E7%AB%AF%E5%BE%80%E4%BD%8E%E4%BD%8D%E5%9D%80%E9%95%B7">第二節〈堆疊：<code>%rsp</code> 指著頂端，往低位址長〉</a>的規則一樣。程式開始跑以後，<code>_start</code>、<code>__libc_start_main</code>、<code>main</code> 的堆疊框、每一次 <code>call</code>，都接在 <code>argc</code> <strong>下面</strong>繼續往下長；組合語言裡的 <code>sub $…, %rsp</code>、<code>push</code> 就是這一段。</p>
+<h4 id="讀陣列照索引走就是往上">讀：陣列照索引走，就是往上</h4>
+<p><code>argv</code> 是陣列，<code>argv[1]</code> 一定在 <code>argv[0]</code> 的高位址那邊（第 3 課<a href="../c/%E9%99%A3%E5%88%97%E3%80%81%E5%AD%97%E4%B8%B2%E8%88%87%E6%8C%87%E6%A8%99%E9%81%8B%E7%AE%97-C%E4%B8%8D%E6%AA%A2%E6%9F%A5%E9%82%8A%E7%95%8C%E8%88%87%E7%94%A8gdb%E6%89%BEsegfault.html#%E4%B8%80%E9%99%A3%E5%88%97%E4%B8%80%E6%AE%B5%E9%80%A3%E7%BA%8C%E5%90%8C%E5%9E%8B%E5%88%A5%E7%9A%84%E6%A0%BC%E5%AD%90">第一節〈陣列：一段連續、同型別的格子〉</a>）。程式拿到 <code>%rsp</code> 之後，<code>argc</code> → <code>argv[0]</code> → <code>argv[1]</code> → … → <code>envp</code> → auxv 一路是<strong>往上</strong>讀；這是讀一張已經排好的表，<code>%rsp</code> 沒有動。</p>
+<h4 id="實測downc">實測：<code>down.c</code></h4>
+<p>印出字串、指標陣列、<code>argc</code>，以及 <code>main</code> 和它呼叫的函式的區域變數各在哪裡。<code>down.c</code>（檔案：<a href="../../small-project/lwn-w02-elf-binaries/examples/down/down.c"><code>down.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">callee</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;callee 的 y     %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">&amp;</span><span class="n">y</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">**</span><span class="n">argv</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;argv[0] 字串    %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;argv[1] 那一格  %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">&amp;</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;argv[0] 那一格  %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">&amp;</span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;argc 那一格     %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)((</span><span class="kt">long</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">argv</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;main 的 x       %p</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="o">&amp;</span><span class="n">x</span><span class="p">);</span>
+<span class="w">	</span><span class="n">callee</span><span class="p">();</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">argc</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh">gcc<span class="w"> </span>-O0<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>down.c<span class="w"> </span>-o<span class="w"> </span>down<span class="w">   </span><span class="c1"># -O0：x、y 一定放在堆疊上</span>
+env<span class="w"> </span>-i<span class="w"> </span>./down<span class="w"> </span>one<span class="w">                      </span><span class="c1"># 清空環境、給一個參數</span>
+</code></pre>
+<pre><code class="language-text">argv[0] 字串    0x7fff081fefe6
+argv[1] 那一格  0x7fff081fd260
+argv[0] 那一格  0x7fff081fd258
+argc 那一格     0x7fff081fd250
+main 的 x       0x7fff081fd124
+callee 的 y     0x7fff081fd0f4
+</code></pre>
+<ul>
+<li>6 行的位址由上往下一路變小：kernel 最早放的字串最高，<code>argc</code> 是 kernel 放的最後一格，<code>main</code> 的 <code>x</code>、<code>callee</code> 的 <code>y</code> 是程式跑起來後才放的，更低。這就是「往下長」。</li>
+<li>第 2、3 行：<code>argv[1]</code> 那一格比 <code>argv[0]</code> 那一格大 8 byte。照索引讀是往上，這就是「往上讀」。</li>
+<li><code>argc</code>（<code>…d250</code>）到 <code>x</code>（<code>…d124</code>）中間隔了約 300 byte：進 <code>main</code> 之前先經過 <code>_start</code>、<code>__libc_start_main</code>，它們的堆疊框夾在中間。</li>
+<li>結束狀態是 1（<code>return argc - 1</code>，<code>argc</code> 是 2），只是讓 <code>argc</code> 有被用到，不是錯誤。</li>
+</ul>
+<p>圖一：把上面的輸出畫成堆疊（高位址在上，跟正文圖一同一個畫法）：</p>
+<pre><code class="language-text"> 高位址
+ 0x7fff081fefe6  &quot;./down\0&quot; …       ① kernel 最早放（第 1 週）
+        ⋮        隨機 byte、auxv、envp …
+ 0x7fff081fd260  argv[1]   ▲         ③ 程式照索引往上讀
+ 0x7fff081fd258  argv[0]   │
+ 0x7fff081fd250  argc      │ ◀── 新程式開始時 %rsp 指這裡（② kernel 最後放的一格）
+        ⋮        _start、__libc_start_main 的堆疊框
+ 0x7fff081fd124  main 的 x   │
+ 0x7fff081fd0f4  callee 的 y ▼        ④ 程式跑起來後繼續往下長（sub、push、call）
+ 低位址
+</code></pre>
+<p>重點：①②④ 是「放」的順序，一路往下；③ 是「讀」的方向，往上。圖的上下只是約定：正文圖一和第 5 課的堆疊圖都把高位址畫在上面，記住「上面＝高位址」，往下長就是位址變小。</p>
 
 </main>
 </div>

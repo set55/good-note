@@ -2855,7 +2855,7 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
 <li><code>out.txt</code> 0 byte、<code>err.txt</code> 31 byte（<code>/etc/passwd: Permission denied</code> 加換行）、<code>exit=1</code>。</li>
-<li>是 <strong><code>perror</code></strong> 根據 <strong><code>errno</code></strong>（<code>EACCES</code>，13）查出來的說明字串。</li>
+<li>是 <strong><code>perror</code></strong> 根據 <strong><code>errno</code></strong>（<code>EACCES</code>，13）查出來的說明字串（查表的是 <code>strerror</code>，答 <code>strerror</code> 也算對；2026-11-22 補）。</li>
 </ol>
 <p>（2026-11-22 依新題型改題，原本的核心關鍵改成說明：<strong>kernel</strong> 讓 <code>openat</code> 回傳 −1、帶回錯誤碼 <code>EACCES</code>；<strong>glibc</strong> 把 <code>EACCES</code> 存進 <code>errno</code>，讓 <code>fopen</code> 回傳 <code>NULL</code>；程式看到 <code>NULL</code>，呼叫 <code>perror</code>，<code>perror</code> 讀 <code>errno</code>、用 <code>strerror</code> 查出說明字串，前面加上參數（檔名）和 <code>&quot;: &quot;</code>，寫到 <code>stderr</code>（fd 2），所以第 37 行是 <code>write(2, …)</code>；程式不必自己寫 <code>&quot;Permission denied&quot;</code>，因為 kernel 只給一個數字，翻成文字是 <code>perror</code>／<code>strerror</code> 做的。）</p>
 <p><strong>詳細說明</strong>：本機實測：<code>exit=1</code>、<code>wc -c out.txt</code> 是 <code>0 out.txt</code>（<code>&gt;</code> 先建好空檔，程式沒寫 <code>stdout</code>）、<code>err.txt</code> 是 31 byte（跟第 37 行 <code>write(2, …, 31)</code> 一樣）。寫到 <code>stderr</code> 是 <code>perror</code> 固定的行為（錯誤訊息的慣例：結果寫 <code>stdout</code>、錯誤寫 <code>stderr</code>），跟錯誤是不是 kernel 發出的無關。<code>strerror(13)</code> 就是 <code>&quot;Permission denied&quot;</code>。第 34～36 行的 <code>dup</code>／<code>fcntl</code>／<code>close</code> 是 <code>perror</code> 先檢查 fd 2 的開檔模式（第十節第 6 章），跟這題的主線無關。</p>

@@ -24,6 +24,7 @@
 - [六、術語表](#六術語表)
 - [七、社群觀察](#七社群觀察)
 - [八、讀完要能回答的問題](#八讀完要能回答的問題)
+- [九、課後討論](#九課後討論)
 
 ---
 
@@ -52,6 +53,35 @@
 ## 三、分段導讀
 
 原文分七段（第一段沒有標題）。
+
+**總覽圖：第 2 週各段在 `execve` 裡的位置**（方框裡的【段 N-M】是下面第 N 段的第 M 步；第 1 段是開場、第 6 段講 32 位元相容、第 7 段是結語，不是步驟，所以圖上沒有）
+
+```mermaid
+flowchart TD
+    W1["第 1 週：字串已經放在新堆疊最上面<br/>格式處理器問到 ELF"] --> A
+    subgraph K["kernel：load_elf_binary，還在同一次 execve 裡"]
+        A["檢查 ELF 標頭<br/>讀進程式標頭表<br/>【段 3-1】"] --> B["掃程式標頭<br/>找 PT_INTERP、PT_GNU_STACK<br/>【段 2、3-2】"]
+        B --> C{"有 PT_INTERP？"}
+        C -- "有：動態連結" --> D["讀出直譯器路徑<br/>打開 ld.so、開頭讀進 buf<br/>【段 5】"]
+        C -- "沒有：靜態連結" --> E
+        D --> E["清掉舊程式：殺其他執行緒、<br/>釋放舊的記憶體映射……<br/>從這裡開始失敗也回不去舊程式<br/>【段 3-3】"]
+        E --> F["設定新程式：comm、訊號處置、<br/>關掉 O_CLOEXEC 的 fd<br/>【段 3-4】"]
+        F --> G["記憶體：堆疊隨機移位、映射每個 PT_LOAD、<br/>BSS 補全 0 的頁、映射 vDSO<br/>有直譯器時再映射 ld.so 的 PT_LOAD<br/>【段 3-5、段 5】"]
+        G --> H["換身分：commit_creds<br/>【段 3-6】"]
+        H --> I["create_elf_tables：在字串下面排好<br/>auxv、envp、argv、argc<br/>【段 3-7、段 4】"]
+        I --> J["start_thread：pt_regs 的 rip 設成進入點<br/>動態：ld.so 的進入點　靜態：程式的 e_entry<br/>【段 3-8、段 5】"]
+    end
+    J --> R(["execve 返回，回到使用者模式"])
+    subgraph U["使用者空間"]
+        R --> S{"動態連結？"}
+        S -- "是" --> T["ld.so 的 _start：mmap 載入 libc.so.6 等函式庫、<br/>解析符號，再從 auxv 的 AT_ENTRY 找到程式進入點<br/>【段 5】"]
+        T --> P["程式自己的 _start → main"]
+        S -- "否" --> P
+    end
+```
+
+- 看三個地方：kernel 只映射**程式本身和 `ld.so`**，`libc` 是 `ld.so` 回到使用者空間後自己載入的；「清掉舊程式」是不能回頭的那一刻；整個 kernel 方框都在同一次 `execve` 裡，`execve`「返回」就到了新程式的第一個指令。
+- 函式名照原文（3.18）；現在主線「清掉舊程式」和大半的「設定新程式」都併進 `begin_new_exec()`，見[第五節](#五2015-年到現在改了什麼)。接在這張圖前面的是第 1 週[第三節的總覽圖](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md#三分段導讀)。
 
 **1.（開頭）接上一篇**
 所有格式處理器最後幾乎都會走到 ELF：腳本換成直譯器、直譯器本身就是 ELF。
@@ -249,6 +279,8 @@ env -i ENVVAR1=1 ENVVAR2=2 ./stackdump zero one two   # env -i 清空環境，�
 ```
 
 重點：「表」（`argc`、兩個指標陣列、auxv）在下面，「表指去的資料」（字串、隨機 byte）在上面；中間的空隙大小每次不同，但程式從 `%rsp` 往上照指標走就全部找得到。
+
+> 課後討論：[第九節第 1 章〈堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 `%rsp` 往下減不衝突〉](#1-堆疊往下長程式往上讀kernel-排初始堆疊跟組合語言的-rsp-往下減不衝突)
 
 **② 靜態連結：沒有 `ld.so`，`AT_BASE` 是 0**
 
@@ -451,3 +483,93 @@ $1 = 0x401790
    > 3. kernel 把程式的進入點放在 auxv 的 `AT_ENTRY`，`ld.so` 從那裡讀到。
    >
    > 詳細說明：第四節 ④ 的 `starti` 停在 `ld-linux-x86-64.so.2` 的 `_start`，映射表裡只有 `stackdump`、vDSO、`ld.so`、堆疊。靜態連結的程式沒有 `PT_INTERP`，第一個指令就是自己的 `_start`（`0x401790`，等於 `AT_ENTRY`），`AT_BASE` 是 0。
+
+## 九、課後討論
+
+追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。
+
+- [第 1 章](#1-堆疊往下長程式往上讀kernel-排初始堆疊跟組合語言的-rsp-往下減不衝突)：堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 `%rsp` 往下減不衝突
+
+### 1. 堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 `%rsp` 往下減不衝突
+
+> 2026-11-22 課後提問：「我發現lwn堆疊都是往上對,但我在看組語的時候常常見rsp往下減」
+> 正文出處：[第四節〈在本機實際看一次〉① 的圖一](#四在本機實際看一次)（「程式從 `%rsp` 往上照指標走」）、[第三節第 4 段〈Populating the stack〉](#三分段導讀)
+
+**結論：堆疊「長」的方向一直是往下（位址變小），kernel 排初始堆疊時也一樣；正文說的「往上」是程式「讀」這張表的方向——`argv` 是陣列，照索引走本來就是往高位址。**
+
+#### 長：kernel 也是往下放
+
+照時間順序，新程式的初始堆疊是這樣排出來的：
+
+1. 第 1 週[第三節第 3 段](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md#三分段導讀)：檔名、環境變數、`argv` 的**字串**先放在最上面；
+2. 本篇第三節第 4 段：**往下**放平台字串 `"x86_64"`、16 個隨機 byte；
+3. 再**往下**要一塊空間，放 auxv、`envp` 指標陣列、`argv` 指標陣列、`argc`，`%rsp` 指著最底下的 `argc`。
+
+越晚放的越低——跟第 5 課[第二節〈堆疊：`%rsp` 指著頂端，往低位址長〉](../c/x86-64組合語言入門二-call與ret、堆疊框、參數與呼叫慣例.md#二堆疊rsp-指著頂端往低位址長)的規則一樣。程式開始跑以後，`_start`、`__libc_start_main`、`main` 的堆疊框、每一次 `call`，都接在 `argc` **下面**繼續往下長；組合語言裡的 `sub $…, %rsp`、`push` 就是這一段。
+
+#### 讀：陣列照索引走，就是往上
+
+`argv` 是陣列，`argv[1]` 一定在 `argv[0]` 的高位址那邊（第 3 課[第一節〈陣列：一段連續、同型別的格子〉](../c/陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#一陣列一段連續同型別的格子)）。程式拿到 `%rsp` 之後，`argc` → `argv[0]` → `argv[1]` → … → `envp` → auxv 一路是**往上**讀；這是讀一張已經排好的表，`%rsp` 沒有動。
+
+#### 實測：`down.c`
+
+印出字串、指標陣列、`argc`，以及 `main` 和它呼叫的函式的區域變數各在哪裡。`down.c`（檔案：[`down.c`](../small-project/lwn-w02-elf-binaries/examples/down/down.c)）完整原始碼：
+
+```c
+#include <stdio.h>
+
+static void callee(void)
+{
+	int y = 2;
+	printf("callee 的 y     %p\n", (void *)&y);
+}
+
+int main(int argc, char **argv)
+{
+	int x = 1;
+	printf("argv[0] 字串    %p\n", (void *)argv[0]);
+	printf("argv[1] 那一格  %p\n", (void *)&argv[1]);
+	printf("argv[0] 那一格  %p\n", (void *)&argv[0]);
+	printf("argc 那一格     %p\n", (void *)((long *)argv - 1));
+	printf("main 的 x       %p\n", (void *)&x);
+	callee();
+	return argc - 1;
+}
+```
+
+```sh
+gcc -O0 -Wall -Wextra down.c -o down   # -O0：x、y 一定放在堆疊上
+env -i ./down one                      # 清空環境、給一個參數
+```
+
+```text
+argv[0] 字串    0x7fff081fefe6
+argv[1] 那一格  0x7fff081fd260
+argv[0] 那一格  0x7fff081fd258
+argc 那一格     0x7fff081fd250
+main 的 x       0x7fff081fd124
+callee 的 y     0x7fff081fd0f4
+```
+
+- 6 行的位址由上往下一路變小：kernel 最早放的字串最高，`argc` 是 kernel 放的最後一格，`main` 的 `x`、`callee` 的 `y` 是程式跑起來後才放的，更低。這就是「往下長」。
+- 第 2、3 行：`argv[1]` 那一格比 `argv[0]` 那一格大 8 byte。照索引讀是往上，這就是「往上讀」。
+- `argc`（`…d250`）到 `x`（`…d124`）中間隔了約 300 byte：進 `main` 之前先經過 `_start`、`__libc_start_main`，它們的堆疊框夾在中間。
+- 結束狀態是 1（`return argc - 1`，`argc` 是 2），只是讓 `argc` 有被用到，不是錯誤。
+
+圖一：把上面的輸出畫成堆疊（高位址在上，跟正文圖一同一個畫法）：
+
+```text
+ 高位址
+ 0x7fff081fefe6  "./down\0" …       ① kernel 最早放（第 1 週）
+        ⋮        隨機 byte、auxv、envp …
+ 0x7fff081fd260  argv[1]   ▲         ③ 程式照索引往上讀
+ 0x7fff081fd258  argv[0]   │
+ 0x7fff081fd250  argc      │ ◀── 新程式開始時 %rsp 指這裡（② kernel 最後放的一格）
+        ⋮        _start、__libc_start_main 的堆疊框
+ 0x7fff081fd124  main 的 x   │
+ 0x7fff081fd0f4  callee 的 y ▼        ④ 程式跑起來後繼續往下長（sub、push、call）
+ 低位址
+```
+
+重點：①②④ 是「放」的順序，一路往下；③ 是「讀」的方向，往上。圖的上下只是約定：正文圖一和第 5 課的堆疊圖都把高位址畫在上面，記住「上面＝高位址」，往下長就是位址變小。
+
