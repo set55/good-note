@@ -2549,7 +2549,7 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 </blockquote>
 <ol>
 <li>
-<p>下面的 <code>charbug.c</code> 用 <code>char</code> 接 <code>getchar()</code> 的回傳值。用 <code>printf 'AB\xffCD' &gt; ff.bin</code> 做一個 5 byte 的檔案（第 3 個 byte 是 <code>0xff</code>），在 x86-64 Ubuntu 上 <code>gcc -Wall charbug.c -o charbug &amp;&amp; ./charbug &lt; ff.bin</code>，只印出「讀到 2 個 byte」；改用 <code>gcc -Wall -funsigned-char charbug.c -o charbug_u</code> 編，<code>./charbug_u &lt; ff.bin</code> 卻永遠停不下來。(1) 為什麼預設版只數到 2？(2) 為什麼 <code>-funsigned-char</code> 版停不下來？(3) <code>getchar</code> 為什麼要回傳 <code>int</code>，不能直接回傳 <code>char</code>？</p>
+<p>下面的 <code>charbug.c</code> 用 <code>char</code> 接 <code>getchar()</code> 的回傳值。用 <code>printf 'AB\xffCD' &gt; ff.bin</code> 做一個 5 byte 的檔案（第 3 個 byte 是 <code>0xff</code>），在 x86-64 Ubuntu 上 <code>gcc -Wall charbug.c -o charbug &amp;&amp; ./charbug &lt; ff.bin</code>，只印出「讀到 2 個 byte」；改用 <code>gcc -Wall -funsigned-char charbug.c -o charbug_u</code> 編，<code>./charbug_u &lt; ff.bin</code> 卻永遠停不下來。(1) 預測：預設版讀到第 3 個 byte（<code>0xff</code>）時，<code>c</code> 是多少（十進位）？<code>(c = getchar()) != EOF</code> 這次是真還是假？(2) 預測：<code>-funsigned-char</code> 版讀到檔尾時，<code>getchar()</code> 回傳多少？存進 <code>c</code> 之後 <code>c</code> 是多少？<code>!= EOF</code> 是真還是假？（2026-11-21 依新題型改寫：原題是「為什麼預設版只數到 2？」「為什麼 <code>-funsigned-char</code> 版停不下來？」）(3) <code>getchar</code> 為什麼要回傳 <code>int</code>，不能直接回傳 <code>char</code>？</p>
 <pre><code class="language-c"><span class="cm">/* charbug.c */</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
@@ -2568,15 +2568,15 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>1-1</strong>【<a href="#%E9%8C%AF%E8%AA%A4%E7%A4%BA%E7%AF%84%E7%94%A8-char-%E6%8E%A5-getchar">筆記第三節〈錯誤示範：用 <code>char</code> 接 <code>getchar()</code>〉</a>】核心關鍵：</p>
 <ol>
-<li><code>0xff</code>（255）存進有號 <code>char</code> 變成 <strong>−1</strong>（8 位元 <code>11111111</code> 用二補數讀）。</li>
-<li>比較時 <code>c</code> 升成 <code>int</code> 還是 −1，跟 <code>EOF</code>（−1）相等，迴圈在第 3 個 byte 停下，只數到 <code>A</code>、<code>B</code>。</li>
+<li><code>c</code> ＝ −1；<code>!= EOF</code> 是<strong>假</strong>（迴圈在第 3 個 byte 停下）。</li>
 </ol>
+<p>（2026-11-21 依新題型改題，原本的核心關鍵改成說明：<code>0xff</code>（255）存進有號 <code>char</code> 變成 <strong>−1</strong>（8 位元 <code>11111111</code> 用二補數讀）；比較時 <code>c</code> 升成 <code>int</code> 還是 −1，跟 <code>EOF</code>（−1）相等，迴圈在第 3 個 byte 停下，只數到 <code>A</code>、<code>B</code>。本機實測：<code>r=255 c=-1 c!=EOF:0</code>。）</p>
 <p><strong>詳細說明</strong>：<code>-Wall</code> 不會警告這個錯。純 ASCII 檔不會出事（值都 ≤ 127），中文的 UTF-8 與二進位檔才會出現 ≥ <code>0x80</code> 的 byte。</p>
 <p><strong>1-2</strong>【<a href="#%E9%8C%AF%E8%AA%A4%E7%A4%BA%E7%AF%84%E7%94%A8-char-%E6%8E%A5-getchar">筆記第三節〈錯誤示範：用 <code>char</code> 接 <code>getchar()</code>〉</a>】核心關鍵：</p>
 <ol>
-<li>真的讀到檔尾時，<code>getchar</code> 回傳 <code>EOF</code>（−1），存進<strong>無號</strong> <code>char</code> 變成 <strong>255</strong>。</li>
-<li>比較時 <code>c</code> 升成 <code>int</code> 是 255（0～255 之間），永遠不等於 −1，迴圈停不下來；<code>getchar</code> 之後一直回傳 <code>EOF</code>、一直被當成 255。</li>
+<li><code>getchar()</code> 回傳 −1（<code>EOF</code>）；<code>c</code> ＝ 255；<code>!= EOF</code> 是<strong>真</strong>（所以迴圈停不下來）。</li>
 </ol>
+<p>（2026-11-21 依新題型改題，原本的核心關鍵改成說明：<code>EOF</code>（−1）存進<strong>無號</strong> <code>char</code> 變成 <strong>255</strong>；比較時 <code>c</code> 升成 <code>int</code> 是 255（0～255 之間），永遠不等於 −1，迴圈停不下來；<code>getchar</code> 之後一直回傳 <code>EOF</code>、一直被當成 255。本機 <code>-funsigned-char</code> 實測：<code>EOF: r=-1 c=255 c!=EOF:1</code>。）</p>
 <p><strong>詳細說明</strong>：讀到 <code>0xff</code> 時反而沒事（255 存進無號 <code>char</code> 還是 255）；壞掉的是檔尾那一刻：<code>EOF</code> 一存進 <code>char</code> 就消失了。ARM 上的 Linux 預設 <code>char</code> 就是無號，所以同一支程式換平台會從「提早停」變成「停不下來」。</p>
 <p><strong>1-3</strong>【<a href="#%E4%B8%80%E6%AC%A1%E8%AE%80%E4%B8%80%E5%80%8B-bytegetchargetc">筆記第三節〈一次讀一個 byte：<code>getchar</code>、<code>getc</code>〉</a>】核心關鍵：</p>
 <ol>
@@ -2697,7 +2697,7 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 </details>
 </li>
 <li>
-<p>情境題：用第 3 題的 <code>countch</code>（<code>./countch 檔名 字元</code> 把「次數 檔名」用 <code>printf</code> 印到 <code>stdout</code>、回傳 0；開檔失敗時用 <code>perror(檔名)</code> 印到 <code>stderr</code>、回傳 1；完整原始碼在第 3 題），<code>printf 'banana\n' &gt; fruit.txt</code> 之後執行 <code>./countch fruit.txt a &gt; result.txt; ./countch nofile.txt a &gt;&gt; result.txt; echo &quot;exit=$?&quot;</code>。(1) 終端機上會看到哪幾行？<code>result.txt</code> 裡有什麼？為什麼？(2) 用 <code>printf 'hello world\n' &gt; one.txt; printf 'no newline at end' &gt; nonl.txt</code> 建兩個檔案（<code>nofile.txt</code> 不存在），GNU <code>wc one.txt nofile.txt nonl.txt</code> 印了兩個檔案的結果、一行錯誤和 <code>total</code>，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？</p>
+<p>情境題：用第 3 題的 <code>countch</code>（<code>./countch 檔名 字元</code> 把「次數 檔名」用 <code>printf</code> 印到 <code>stdout</code>、回傳 0；開檔失敗時用 <code>perror(檔名)</code> 印到 <code>stderr</code>、回傳 1；完整原始碼在第 3 題），<code>printf 'banana\n' &gt; fruit.txt</code> 之後執行 <code>./countch fruit.txt a &gt; result.txt; ./countch nofile.txt a &gt;&gt; result.txt; echo &quot;exit=$?&quot;</code>。(1) 終端機上會看到哪幾行？<code>result.txt</code> 裡有什麼？為什麼？(2) 用 <code>printf 'hello world\n' &gt; one.txt; printf 'no newline at end' &gt; nonl.txt</code> 建兩個檔案（<code>nofile.txt</code> 不存在）。GNU <code>wc</code> 遇到 <code>nofile.txt</code> 不會馬上停：兩個好檔案的結果、一行錯誤、<code>total</code> 都會印。預測：執行 <code>wc one.txt nofile.txt nonl.txt &gt; report.txt &amp;&amp; echo 寄出</code>，終端機上會看到哪幾行？<code>report.txt</code> 有幾行？決定「寄出」印不印的是哪一個機制？寫一句。（2026-11-22 依新題型改寫：原題是「為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？」）</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>4-1</strong>【<a href="#%E7%B5%90%E6%9E%9C%E5%AF%AB-stdout%E9%8C%AF%E8%AA%A4%E5%AF%AB-stderr">第五節</a>〈結果寫 <code>stdout</code>，錯誤寫 <code>stderr</code>〉】</p>
@@ -2710,10 +2710,11 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 <p><strong>4-2</strong>【<a href="#%E7%B5%90%E6%9D%9F%E7%8B%80%E6%85%8Breturn-%E7%9A%84%E5%80%BC">第五節</a>〈結束狀態：<code>return</code> 的值〉的「為什麼 <code>wc</code>、<code>cat</code> 遇到一個壞檔案不馬上停」】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>不馬上停：使用者要的還是其他檔案的結果，一個壞檔案不該讓好檔案的結果拿不到；所以每個檔案各自處理，壞的印錯誤到 <code>stderr</code>、繼續下一個。</li>
-<li>最後回傳 1：結束狀態是給<strong>呼叫者</strong>（腳本的 <code>if</code>、<code>&amp;&amp;</code>）判斷的；有一個失敗就回傳 1，呼叫者才知道結果不完整，錯誤不會被吞掉。</li>
+<li>終端機上只有一行 <code>wc: nofile.txt: No such file or directory</code>（沒有「寄出」）；<code>report.txt</code> 有 3 行（<code>one.txt</code>、<code>nonl.txt</code>、<code>total</code>）。</li>
+<li>機制：<code>wc</code> 有一個檔案失敗，最後就回傳 1；<code>&amp;&amp;</code> 只在左邊的結束狀態是 0 時才執行右邊，所以「寄出」不印。</li>
 </ol>
-<p><strong>詳細說明</strong>：本機實測 <code>wc one.txt nofile.txt nonl.txt</code>：印 <code> 1  2 12 one.txt</code>、<code>wc: nofile.txt: No such file or directory</code>、<code> 0  4 17 nonl.txt</code>、<code> 1  6 29 total</code>，<code>exit=1</code>。<code>total</code> 只算讀得到的兩個檔案。如果回傳 0，<code>wc *.txt &gt; report &amp;&amp; 寄出 report</code> 就會把不完整的報告寄出去——跟第 3-2 題「刪掉 <code>ferror</code> 後回傳 0」是同一種錯。</p>
+<p>（2026-11-22 依新題型改題，原本的核心關鍵改成說明：不馬上停，是因為使用者要的還是其他檔案的結果，一個壞檔案不該讓好檔案的結果拿不到，所以每個檔案各自處理，壞的印錯誤到 <code>stderr</code>、繼續下一個；最後回傳 1，是因為結束狀態是給<strong>呼叫者</strong>（腳本的 <code>if</code>、<code>&amp;&amp;</code>）判斷的，有一個失敗就回傳 1，呼叫者才知道結果不完整，錯誤不會被吞掉。）</p>
+<p><strong>詳細說明</strong>：本機實測 <code>wc one.txt nofile.txt nonl.txt &gt; report.txt &amp;&amp; echo 寄出; echo &quot;exit=$?&quot;</code>：終端機只印 <code>wc: nofile.txt: No such file or directory</code>、<code>exit=1</code>；<code>cat report.txt</code> 是 <code> 1  2 12 one.txt</code>、<code> 0  4 17 nonl.txt</code>、<code> 1  6 29 total</code>。錯誤訊息寫 <code>stderr</code>（fd 2），沒被 <code>&gt;</code> 導進 <code>report.txt</code>；<code>total</code> 只算讀得到的兩個檔案。如果 <code>wc</code> 回傳 0，<code>&amp;&amp;</code> 就會把不完整的報告「寄出」——跟第 3-2 題「刪掉 <code>ferror</code> 後回傳 0」是同一種錯。</p>
 </details>
 </li>
 <li>
@@ -2801,7 +2802,7 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 </details>
 </li>
 <li>
-<p>（2026-11-04 課後討論第 1 章延伸）情境題：下面的 <code>savemsg.c</code> 用 <code>fopen(…, &quot;w&quot;)</code> 把一行訊息寫進檔案（檔案：<a href="../../small-project/s1-08-wc-cat/examples/savemsg/savemsg.c"><code>savemsg.c</code></a>，編譯：<code>gcc -Wall savemsg.c -o savemsg</code>）。執行前 <code>note.txt</code> 不存在，<code>strace -o tr.txt ./savemsg note.txt hello</code> 裡跟這個檔案有關的是：(1) 第一次的 <code>openat</code> 多了第 4 個參數 <code>0666</code>，<code>countch</code> 開 <code>fruit.txt</code> 那次（<code>openat(AT_FDCWD, &quot;fruit.txt&quot;, O_RDONLY) = 3</code>）沒有，為什麼？(2) 第一次的 <code>write</code> 第一個參數是 <code>3</code>，<code>countch</code> 最後印結果的 <code>write(1, &quot;4 fruit.txt\n&quot;, 12)</code> 是 <code>1</code>，為什麼不一樣？各寫到哪裡？(3) 第二次從 <code>openat</code> 失敗到第 37 行的 <code>write</code>，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 <code>&quot;Permission denied&quot;</code> 這段字？</p>
+<p>（2026-11-04 課後討論第 1 章延伸）情境題：下面的 <code>savemsg.c</code> 用 <code>fopen(…, &quot;w&quot;)</code> 把一行訊息寫進檔案（檔案：<a href="../../small-project/s1-08-wc-cat/examples/savemsg/savemsg.c"><code>savemsg.c</code></a>，編譯：<code>gcc -Wall savemsg.c -o savemsg</code>）。執行前 <code>note.txt</code> 不存在，<code>strace -o tr.txt ./savemsg note.txt hello</code> 裡跟這個檔案有關的是：(1) 第一次的 <code>openat</code> 多了第 4 個參數 <code>0666</code>，<code>countch</code> 開 <code>fruit.txt</code> 那次（<code>openat(AT_FDCWD, &quot;fruit.txt&quot;, O_RDONLY) = 3</code>）沒有，為什麼？(2) 第一次的 <code>write</code> 第一個參數是 <code>3</code>，<code>countch</code> 最後印結果的 <code>write(1, &quot;4 fruit.txt\n&quot;, 12)</code> 是 <code>1</code>，為什麼不一樣？各寫到哪裡？(3) 預測：一般使用者執行 <code>./savemsg /etc/passwd hi &gt; out.txt 2&gt; err.txt; echo &quot;exit=$?&quot;</code>，<code>out.txt</code>、<code>err.txt</code> 各有幾 byte？<code>exit=</code> 多少？<code>&quot;Permission denied&quot;</code> 這段字是哪一個函式、根據什麼產生的？寫一句。（2026-11-22 依新題型改寫：原題是「第二次從 <code>openat</code> 失敗到第 37 行的 <code>write</code>，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 <code>&quot;Permission denied&quot;</code> 這段字？」）</p>
 <pre><code class="language-c"><span class="cm">/* savemsg.c：把第二個參數寫進第一個參數指定的檔案（檔案不存在就建立、存在就清空） */</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
@@ -2853,11 +2854,11 @@ $ cat -n tr.txt | sed -n &#39;33,38p&#39;
 <p><strong>7-3</strong>【<a href="#%E9%8C%AF%E8%AA%A4%E5%9B%9E%E5%A0%B1%E7%9A%84%E6%85%A3%E4%BE%8B%E5%9B%9E%E5%82%B3%E5%80%BC%E8%AA%AA%E5%A4%B1%E6%95%97%E4%BA%86errno-%E8%AA%AA%E7%82%BA%E4%BB%80%E9%BA%BC">第四節</a>〈錯誤回報的慣例：回傳值說「失敗了」，<code>errno</code> 說「為什麼」〉、<a href="#%E5%AF%A6%E9%A9%97%E5%9B%9B%E7%A8%AE%E9%96%8B%E6%AA%94%E7%B5%90%E6%9E%9C">第四節</a>〈實驗：四種開檔結果〉最後一段】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><strong>kernel</strong> 讓 <code>openat</code> 回傳 −1、帶回錯誤碼 <code>EACCES</code>；<strong>glibc</strong> 把 <code>EACCES</code> 存進 <code>errno</code>，讓 <code>fopen</code> 回傳 <code>NULL</code>。</li>
-<li>程式看到 <code>NULL</code>，呼叫 <strong><code>perror</code></strong>；<code>perror</code> 讀 <code>errno</code>，用 <code>strerror</code> 查出說明字串，前面加上參數（檔名）和 <code>&quot;: &quot;</code>，<strong>寫到 <code>stderr</code></strong>。<code>stderr</code> 就是 fd 2，所以第 37 行是 <code>write(2, …)</code>。</li>
-<li>程式不必自己寫 <code>&quot;Permission denied&quot;</code>：kernel 只給一個數字（錯誤碼 13），翻成文字是 <code>perror</code>／<code>strerror</code> 依 <code>errno</code> 查表做的。</li>
+<li><code>out.txt</code> 0 byte、<code>err.txt</code> 31 byte（<code>/etc/passwd: Permission denied</code> 加換行）、<code>exit=1</code>。</li>
+<li>是 <strong><code>perror</code></strong> 根據 <strong><code>errno</code></strong>（<code>EACCES</code>，13）查出來的說明字串。</li>
 </ol>
-<p><strong>詳細說明</strong>：寫到 <code>stderr</code> 是 <code>perror</code> 固定的行為（錯誤訊息的慣例：結果寫 <code>stdout</code>、錯誤寫 <code>stderr</code>），跟錯誤是不是 kernel 發出的無關。<code>strerror(13)</code> 就是 <code>&quot;Permission denied&quot;</code>。這次 fd 2 被 <code>2&gt;err.txt</code> 導到檔案，所以訊息進了 <code>err.txt</code>；第 34～36 行的 <code>dup</code>／<code>fcntl</code>／<code>close</code> 是 <code>perror</code> 先檢查 fd 2 的開檔模式（第十節第 6 章），跟這題的主線無關。</p>
+<p>（2026-11-22 依新題型改題，原本的核心關鍵改成說明：<strong>kernel</strong> 讓 <code>openat</code> 回傳 −1、帶回錯誤碼 <code>EACCES</code>；<strong>glibc</strong> 把 <code>EACCES</code> 存進 <code>errno</code>，讓 <code>fopen</code> 回傳 <code>NULL</code>；程式看到 <code>NULL</code>，呼叫 <code>perror</code>，<code>perror</code> 讀 <code>errno</code>、用 <code>strerror</code> 查出說明字串，前面加上參數（檔名）和 <code>&quot;: &quot;</code>，寫到 <code>stderr</code>（fd 2），所以第 37 行是 <code>write(2, …)</code>；程式不必自己寫 <code>&quot;Permission denied&quot;</code>，因為 kernel 只給一個數字，翻成文字是 <code>perror</code>／<code>strerror</code> 做的。）</p>
+<p><strong>詳細說明</strong>：本機實測：<code>exit=1</code>、<code>wc -c out.txt</code> 是 <code>0 out.txt</code>（<code>&gt;</code> 先建好空檔，程式沒寫 <code>stdout</code>）、<code>err.txt</code> 是 31 byte（跟第 37 行 <code>write(2, …, 31)</code> 一樣）。寫到 <code>stderr</code> 是 <code>perror</code> 固定的行為（錯誤訊息的慣例：結果寫 <code>stdout</code>、錯誤寫 <code>stderr</code>），跟錯誤是不是 kernel 發出的無關。<code>strerror(13)</code> 就是 <code>&quot;Permission denied&quot;</code>。第 34～36 行的 <code>dup</code>／<code>fcntl</code>／<code>close</code> 是 <code>perror</code> 先檢查 fd 2 的開檔模式（第十節第 6 章），跟這題的主線無關。</p>
 </details>
 </li>
 </ol>

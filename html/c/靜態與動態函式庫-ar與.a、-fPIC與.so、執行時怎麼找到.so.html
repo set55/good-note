@@ -4325,7 +4325,7 @@ BIND_NOW  .got      0x1030（原值）  ──▶ puts 的位址      ──▶ 
 <p>詳細說明：如果 <code>.got</code> 那格沒填，<code>mov (%rax),…</code> 會直接拿檔案裡的 0 當位址去讀，當場 segfault。</p>
 </details>
 </li>
-<li>（2026-10-26 提問延伸）兩支程式 <code>x</code>、<code>y</code> 都連 <code>libhits.so</code>，同時在跑（各自停在 <code>sleep(5)</code>）。(1) <code>x</code> 印出的 <code>&amp;hit</code> 和 <code>y</code> 印出的不一樣，這代表記憶體裡有兩份 <code>hit</code> 的程式碼嗎？兩個位址為什麼會不一樣？<code>libhits.so</code> 的哪些部分兩個行程共用同一份實體記憶體、哪些是各自一份？(2) <code>y</code> 印出的 <code>hit()</code> 回傳值是多少？為什麼不是 <code>x</code>、<code>y</code> 加起來的 7？(3) 假設沒有 GOT，改成讓 <code>ld.so</code> 載入時把位址直接寫進 <code>.text</code>，用「寫入時複製」說明 <code>.text</code> 還能不能共用、為什麼。<pre><code class="language-c"><span class="cm">/* hits.c */</span>
+<li>（2026-10-26 提問延伸）兩支程式 <code>x</code>、<code>y</code> 都連 <code>libhits.so</code>，同時在跑（各自停在 <code>sleep(5)</code>）。(1) <code>x</code> 印出的 <code>&amp;hit</code> 和 <code>y</code> 印出的不一樣，這代表記憶體裡有兩份 <code>hit</code> 的程式碼嗎？兩個位址為什麼會不一樣？<code>libhits.so</code> 的哪些部分兩個行程共用同一份實體記憶體、哪些是各自一份？(2) <code>y</code> 印出的 <code>hit()</code> 回傳值是多少？為什麼不是 <code>x</code>、<code>y</code> 加起來的 7？(3) 對或錯：「就算沒有 GOT、改成讓 <code>ld.so</code> 載入時把位址直接寫進 <code>.text</code>，兩個行程還是共用同一份 <code>.text</code> 實體頁，因為它們映射的是同一個 <code>libhits.so</code> 檔。」錯的話，寫一句：<code>ld.so</code> 寫進 <code>.text</code> 那一頁時，核心做了什麼。（2026-11-21 依新題型改寫：原題是「假設沒有 GOT……用『寫入時複製』說明 <code>.text</code> 還能不能共用、為什麼。」）<pre><code class="language-c"><span class="cm">/* hits.c */</span>
 <span class="kt">int</span><span class="w"> </span><span class="n">hits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 
 <span class="kt">int</span><span class="w"> </span><span class="nf">hit</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
@@ -4385,9 +4385,9 @@ BIND_NOW  .got      0x1030（原值）  ──▶ puts 的位址      ──▶ 
 <p>詳細說明：共用的只有沒被寫過的頁。要讓兩個行程真的共用一個計數器，得用共享記憶體（例如 <code>mmap</code> 的 <code>MAP_SHARED</code>）這類明確的機制，函式庫本身做不到。</p>
 <p><strong>9-3</strong>【<a href="#6-%E5%85%A9%E6%94%AF%E7%A8%8B%E5%BC%8F%E9%83%BD%E7%94%A8-libcountso%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E6%98%AF%E5%90%8C%E4%B8%80%E4%BB%BD%E5%97%8E">第九節第 6 章</a>〈兩支程式都用 <code>libcount.so</code>，記憶體裡是同一份嗎？〉、<a href="#%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B8%8D%E8%83%BD%E7%9B%B4%E6%8E%A5%E7%94%A8%E5%9B%BA%E5%AE%9A%E8%B7%9D%E9%9B%A2counter-%E6%9C%80%E5%BE%8C%E4%B8%8D%E4%B8%80%E5%AE%9A%E6%98%AF%E9%80%99%E4%B8%80%E4%BB%BD">第四節</a>〈為什麼不能直接用固定距離：<code>counter</code> 最後不一定是這一份〉】核心關鍵：</p>
 <ol>
-<li><code>ld.so</code> 載入時要把<strong>這個行程自己的位址</strong>寫進 <code>.text</code> 那一頁。</li>
-<li><code>.so</code> 是私有映射，一寫就觸發寫入時複製：核心替這個行程複製一份那頁 → 每個行程各一份，<code>.text</code> 不再共用（何況 <code>.text</code> 是唯讀的，還得先改權限）。</li>
+<li>錯；<code>ld.so</code> 一寫 <code>.text</code> 那一頁就觸發<strong>寫入時複製</strong>：核心替這個行程複製一份那頁，從此每個行程各一份，<code>.text</code> 不再共用。</li>
 </ol>
+<p>（2026-11-21 依新題型改題，原本的核心關鍵改成說明：<code>ld.so</code> 載入時要把<strong>這個行程自己的位址</strong>寫進 <code>.text</code> 那一頁；<code>.so</code> 是私有映射（<code>MAP_PRIVATE</code>），映射同一個檔只代表「還沒寫之前」共用，一寫就觸發寫入時複製（何況 <code>.text</code> 是唯讀的，還得先改權限）。）</p>
 <p>詳細說明：PIC 的設計正是為了避免這件事：程式碼完全不改、大家共用；要因行程而異的位址集中在可寫的 GOT，只讓 GOT 那一頁被複製。</p>
 </details>
 </li>

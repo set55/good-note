@@ -2099,7 +2099,7 @@ $ cat -n tr.txt | sed -n '33,38p'
 
 > 參考答案寫在每題下面（第一次作答、批改完才會補上）；作答時先遮住答案。作答寫在 [`small-project/s1-08-wc-cat/quiz.md`](../small-project/s1-08-wc-cat/quiz.md)。
 
-1. 下面的 `charbug.c` 用 `char` 接 `getchar()` 的回傳值。用 `printf 'AB\xffCD' > ff.bin` 做一個 5 byte 的檔案（第 3 個 byte 是 `0xff`），在 x86-64 Ubuntu 上 `gcc -Wall charbug.c -o charbug && ./charbug < ff.bin`，只印出「讀到 2 個 byte」；改用 `gcc -Wall -funsigned-char charbug.c -o charbug_u` 編，`./charbug_u < ff.bin` 卻永遠停不下來。(1) 為什麼預設版只數到 2？(2) 為什麼 `-funsigned-char` 版停不下來？(3) `getchar` 為什麼要回傳 `int`，不能直接回傳 `char`？
+1. 下面的 `charbug.c` 用 `char` 接 `getchar()` 的回傳值。用 `printf 'AB\xffCD' > ff.bin` 做一個 5 byte 的檔案（第 3 個 byte 是 `0xff`），在 x86-64 Ubuntu 上 `gcc -Wall charbug.c -o charbug && ./charbug < ff.bin`，只印出「讀到 2 個 byte」；改用 `gcc -Wall -funsigned-char charbug.c -o charbug_u` 編，`./charbug_u < ff.bin` 卻永遠停不下來。(1) 預測：預設版讀到第 3 個 byte（`0xff`）時，`c` 是多少（十進位）？`(c = getchar()) != EOF` 這次是真還是假？(2) 預測：`-funsigned-char` 版讀到檔尾時，`getchar()` 回傳多少？存進 `c` 之後 `c` 是多少？`!= EOF` 是真還是假？（2026-11-21 依新題型改寫：原題是「為什麼預設版只數到 2？」「為什麼 `-funsigned-char` 版停不下來？」）(3) `getchar` 為什麼要回傳 `int`，不能直接回傳 `char`？
 
    ```c
    /* charbug.c */
@@ -2121,15 +2121,17 @@ $ cat -n tr.txt | sed -n '33,38p'
    >
    > **1-1**【[筆記第三節〈錯誤示範：用 `char` 接 `getchar()`〉](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#錯誤示範用-char-接-getchar)】核心關鍵：
    >
-   > 1. `0xff`（255）存進有號 `char` 變成 **−1**（8 位元 `11111111` 用二補數讀）。
-   > 2. 比較時 `c` 升成 `int` 還是 −1，跟 `EOF`（−1）相等，迴圈在第 3 個 byte 停下，只數到 `A`、`B`。
+   > 1. `c` ＝ −1；`!= EOF` 是**假**（迴圈在第 3 個 byte 停下）。
+   >
+   > （2026-11-21 依新題型改題，原本的核心關鍵改成說明：`0xff`（255）存進有號 `char` 變成 **−1**（8 位元 `11111111` 用二補數讀）；比較時 `c` 升成 `int` 還是 −1，跟 `EOF`（−1）相等，迴圈在第 3 個 byte 停下，只數到 `A`、`B`。本機實測：`r=255 c=-1 c!=EOF:0`。）
    >
    > **詳細說明**：`-Wall` 不會警告這個錯。純 ASCII 檔不會出事（值都 ≤ 127），中文的 UTF-8 與二進位檔才會出現 ≥ `0x80` 的 byte。
    >
    > **1-2**【[筆記第三節〈錯誤示範：用 `char` 接 `getchar()`〉](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#錯誤示範用-char-接-getchar)】核心關鍵：
    >
-   > 1. 真的讀到檔尾時，`getchar` 回傳 `EOF`（−1），存進**無號** `char` 變成 **255**。
-   > 2. 比較時 `c` 升成 `int` 是 255（0～255 之間），永遠不等於 −1，迴圈停不下來；`getchar` 之後一直回傳 `EOF`、一直被當成 255。
+   > 1. `getchar()` 回傳 −1（`EOF`）；`c` ＝ 255；`!= EOF` 是**真**（所以迴圈停不下來）。
+   >
+   > （2026-11-21 依新題型改題，原本的核心關鍵改成說明：`EOF`（−1）存進**無號** `char` 變成 **255**；比較時 `c` 升成 `int` 是 255（0～255 之間），永遠不等於 −1，迴圈停不下來；`getchar` 之後一直回傳 `EOF`、一直被當成 255。本機 `-funsigned-char` 實測：`EOF: r=-1 c=255 c!=EOF:1`。）
    >
    > **詳細說明**：讀到 `0xff` 時反而沒事（255 存進無號 `char` 還是 255）；壞掉的是檔尾那一刻：`EOF` 一存進 `char` 就消失了。ARM 上的 Linux 預設 `char` 就是無號，所以同一支程式換平台會從「提早停」變成「停不下來」。
    >
@@ -2259,7 +2261,7 @@ $ cat -n tr.txt | sed -n '33,38p'
    > 2. 錯在：錯誤被靜靜吞掉——輸出 `0 adir` 看起來像正常結果（「這個檔案裡沒有 `a`」），結束狀態 0 又告訴呼叫者（shell 的 `&&`、腳本）成功了。
    >
    > **詳細說明**：`getc` 出錯和讀到檔尾都回傳 `EOF`，不檢查 `ferror` 就分不出來，讀取錯誤因此被當成「正常讀完」（這是「為什麼會印 0」的機制，題目沒問，2026-11-11 依使用者意見從核心關鍵移到這裡）。本機實測刪掉 `if (ferror(fp)) { … }` 那段後：`./noferr adir a` 印 `0 adir`、`exit=0`，什麼錯誤訊息都沒有。對照空檔案或沒有 `a` 的檔案，輸出一模一樣，使用者和腳本都分不出來。
-4. 情境題：用第 3 題的 `countch`（`./countch 檔名 字元` 把「次數 檔名」用 `printf` 印到 `stdout`、回傳 0；開檔失敗時用 `perror(檔名)` 印到 `stderr`、回傳 1；完整原始碼在第 3 題），`printf 'banana\n' > fruit.txt` 之後執行 `./countch fruit.txt a > result.txt; ./countch nofile.txt a >> result.txt; echo "exit=$?"`。(1) 終端機上會看到哪幾行？`result.txt` 裡有什麼？為什麼？(2) 用 `printf 'hello world\n' > one.txt; printf 'no newline at end' > nonl.txt` 建兩個檔案（`nofile.txt` 不存在），GNU `wc one.txt nofile.txt nonl.txt` 印了兩個檔案的結果、一行錯誤和 `total`，結束狀態卻是 1。為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？
+4. 情境題：用第 3 題的 `countch`（`./countch 檔名 字元` 把「次數 檔名」用 `printf` 印到 `stdout`、回傳 0；開檔失敗時用 `perror(檔名)` 印到 `stderr`、回傳 1；完整原始碼在第 3 題），`printf 'banana\n' > fruit.txt` 之後執行 `./countch fruit.txt a > result.txt; ./countch nofile.txt a >> result.txt; echo "exit=$?"`。(1) 終端機上會看到哪幾行？`result.txt` 裡有什麼？為什麼？(2) 用 `printf 'hello world\n' > one.txt; printf 'no newline at end' > nonl.txt` 建兩個檔案（`nofile.txt` 不存在）。GNU `wc` 遇到 `nofile.txt` 不會馬上停：兩個好檔案的結果、一行錯誤、`total` 都會印。預測：執行 `wc one.txt nofile.txt nonl.txt > report.txt && echo 寄出`，終端機上會看到哪幾行？`report.txt` 有幾行？決定「寄出」印不印的是哪一個機制？寫一句。（2026-11-22 依新題型改寫：原題是「為什麼這類工具遇到壞檔案不馬上停，但最後要回傳 1？」）
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
@@ -2276,10 +2278,12 @@ $ cat -n tr.txt | sed -n '33,38p'
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. 不馬上停：使用者要的還是其他檔案的結果，一個壞檔案不該讓好檔案的結果拿不到；所以每個檔案各自處理，壞的印錯誤到 `stderr`、繼續下一個。
-   > 2. 最後回傳 1：結束狀態是給**呼叫者**（腳本的 `if`、`&&`）判斷的；有一個失敗就回傳 1，呼叫者才知道結果不完整，錯誤不會被吞掉。
+   > 1. 終端機上只有一行 `wc: nofile.txt: No such file or directory`（沒有「寄出」）；`report.txt` 有 3 行（`one.txt`、`nonl.txt`、`total`）。
+   > 2. 機制：`wc` 有一個檔案失敗，最後就回傳 1；`&&` 只在左邊的結束狀態是 0 時才執行右邊，所以「寄出」不印。
    >
-   > **詳細說明**：本機實測 `wc one.txt nofile.txt nonl.txt`：印 ` 1  2 12 one.txt`、`wc: nofile.txt: No such file or directory`、` 0  4 17 nonl.txt`、` 1  6 29 total`，`exit=1`。`total` 只算讀得到的兩個檔案。如果回傳 0，`wc *.txt > report && 寄出 report` 就會把不完整的報告寄出去——跟第 3-2 題「刪掉 `ferror` 後回傳 0」是同一種錯。
+   > （2026-11-22 依新題型改題，原本的核心關鍵改成說明：不馬上停，是因為使用者要的還是其他檔案的結果，一個壞檔案不該讓好檔案的結果拿不到，所以每個檔案各自處理，壞的印錯誤到 `stderr`、繼續下一個；最後回傳 1，是因為結束狀態是給**呼叫者**（腳本的 `if`、`&&`）判斷的，有一個失敗就回傳 1，呼叫者才知道結果不完整，錯誤不會被吞掉。）
+   >
+   > **詳細說明**：本機實測 `wc one.txt nofile.txt nonl.txt > report.txt && echo 寄出; echo "exit=$?"`：終端機只印 `wc: nofile.txt: No such file or directory`、`exit=1`；`cat report.txt` 是 ` 1  2 12 one.txt`、` 0  4 17 nonl.txt`、` 1  6 29 total`。錯誤訊息寫 `stderr`（fd 2），沒被 `>` 導進 `report.txt`；`total` 只算讀得到的兩個檔案。如果 `wc` 回傳 0，`&&` 就會把不完整的報告「寄出」——跟第 3-2 題「刪掉 `ferror` 後回傳 0」是同一種錯。
 5. 情境題：資料夾裡有 `a.txt`、`b.txt` 兩個檔案，用下面的 `args.c`。(1) `./args '*.txt' *.txt` 的 `argc` 是多少？`argv[1]`～`argv[argc]` 各是什麼？為什麼 `'*.txt'` 和 `*.txt` 的結果不一樣？(2) 誰把 `*.txt` 換成檔名、在什麼時候？程式有沒有辦法知道使用者原本打的是 `*.txt`？為什麼？(3) 換到一個**沒有任何 `.txt`** 的資料夾執行 `../args *.txt`，在 bash 和 zsh 下各會怎樣？
 
    ```c
@@ -2377,7 +2381,7 @@ $ cat -n tr.txt | sed -n '33,38p'
    > 2. 第 41 行**不是**系統呼叫，是 **`strace` 自己**報告行程結束、結束狀態 0。
    >
    > **詳細說明**：`exit_group(0)` 的參數 0 才是結束狀態，shell 的 `$?` 拿到的就是它；`?` 跟 shell 的 `$?` 沒有關係，只是 `strace` 表示「沒有回傳值」的寫法。第 41 行是 `strace` 從 kernel 收到「被追蹤的行程結束了」的通知後印的，寫在 `-o tr.txt` 的檔案裡，跟 zsh 無關。
-7. （2026-11-04 課後討論第 1 章延伸）情境題：下面的 `savemsg.c` 用 `fopen(…, "w")` 把一行訊息寫進檔案（檔案：[`savemsg.c`](../small-project/s1-08-wc-cat/examples/savemsg/savemsg.c)，編譯：`gcc -Wall savemsg.c -o savemsg`）。執行前 `note.txt` 不存在，`strace -o tr.txt ./savemsg note.txt hello` 裡跟這個檔案有關的是：(1) 第一次的 `openat` 多了第 4 個參數 `0666`，`countch` 開 `fruit.txt` 那次（`openat(AT_FDCWD, "fruit.txt", O_RDONLY) = 3`）沒有，為什麼？(2) 第一次的 `write` 第一個參數是 `3`，`countch` 最後印結果的 `write(1, "4 fruit.txt\n", 12)` 是 `1`，為什麼不一樣？各寫到哪裡？(3) 第二次從 `openat` 失敗到第 37 行的 `write`，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 `"Permission denied"` 這段字？
+7. （2026-11-04 課後討論第 1 章延伸）情境題：下面的 `savemsg.c` 用 `fopen(…, "w")` 把一行訊息寫進檔案（檔案：[`savemsg.c`](../small-project/s1-08-wc-cat/examples/savemsg/savemsg.c)，編譯：`gcc -Wall savemsg.c -o savemsg`）。執行前 `note.txt` 不存在，`strace -o tr.txt ./savemsg note.txt hello` 裡跟這個檔案有關的是：(1) 第一次的 `openat` 多了第 4 個參數 `0666`，`countch` 開 `fruit.txt` 那次（`openat(AT_FDCWD, "fruit.txt", O_RDONLY) = 3`）沒有，為什麼？(2) 第一次的 `write` 第一個參數是 `3`，`countch` 最後印結果的 `write(1, "4 fruit.txt\n", 12)` 是 `1`，為什麼不一樣？各寫到哪裡？(3) 預測：一般使用者執行 `./savemsg /etc/passwd hi > out.txt 2> err.txt; echo "exit=$?"`，`out.txt`、`err.txt` 各有幾 byte？`exit=` 多少？`"Permission denied"` 這段字是哪一個函式、根據什麼產生的？寫一句。（2026-11-22 依新題型改寫：原題是「第二次從 `openat` 失敗到第 37 行的 `write`，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 `"Permission denied"` 這段字？」）
 
    ```c
    /* savemsg.c：把第二個參數寫進第一個參數指定的檔案（檔案不存在就建立、存在就清空） */
@@ -2443,8 +2447,9 @@ $ cat -n tr.txt | sed -n '33,38p'
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. **kernel** 讓 `openat` 回傳 −1、帶回錯誤碼 `EACCES`；**glibc** 把 `EACCES` 存進 `errno`，讓 `fopen` 回傳 `NULL`。
-   > 2. 程式看到 `NULL`，呼叫 **`perror`**；`perror` 讀 `errno`，用 `strerror` 查出說明字串，前面加上參數（檔名）和 `": "`，**寫到 `stderr`**。`stderr` 就是 fd 2，所以第 37 行是 `write(2, …)`。
-   > 3. 程式不必自己寫 `"Permission denied"`：kernel 只給一個數字（錯誤碼 13），翻成文字是 `perror`／`strerror` 依 `errno` 查表做的。
+   > 1. `out.txt` 0 byte、`err.txt` 31 byte（`/etc/passwd: Permission denied` 加換行）、`exit=1`。
+   > 2. 是 **`perror`** 根據 **`errno`**（`EACCES`，13）查出來的說明字串。
    >
-   > **詳細說明**：寫到 `stderr` 是 `perror` 固定的行為（錯誤訊息的慣例：結果寫 `stdout`、錯誤寫 `stderr`），跟錯誤是不是 kernel 發出的無關。`strerror(13)` 就是 `"Permission denied"`。這次 fd 2 被 `2>err.txt` 導到檔案，所以訊息進了 `err.txt`；第 34～36 行的 `dup`／`fcntl`／`close` 是 `perror` 先檢查 fd 2 的開檔模式（第十節第 6 章），跟這題的主線無關。
+   > （2026-11-22 依新題型改題，原本的核心關鍵改成說明：**kernel** 讓 `openat` 回傳 −1、帶回錯誤碼 `EACCES`；**glibc** 把 `EACCES` 存進 `errno`，讓 `fopen` 回傳 `NULL`；程式看到 `NULL`，呼叫 `perror`，`perror` 讀 `errno`、用 `strerror` 查出說明字串，前面加上參數（檔名）和 `": "`，寫到 `stderr`（fd 2），所以第 37 行是 `write(2, …)`；程式不必自己寫 `"Permission denied"`，因為 kernel 只給一個數字，翻成文字是 `perror`／`strerror` 做的。）
+   >
+   > **詳細說明**：本機實測：`exit=1`、`wc -c out.txt` 是 `0 out.txt`（`>` 先建好空檔，程式沒寫 `stdout`）、`err.txt` 是 31 byte（跟第 37 行 `write(2, …, 31)` 一樣）。寫到 `stderr` 是 `perror` 固定的行為（錯誤訊息的慣例：結果寫 `stdout`、錯誤寫 `stderr`），跟錯誤是不是 kernel 發出的無關。`strerror(13)` 就是 `"Permission denied"`。第 34～36 行的 `dup`／`fcntl`／`close` 是 `perror` 先檢查 fd 2 的開檔模式（第十節第 6 章），跟這題的主線無關。

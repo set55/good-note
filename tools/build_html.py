@@ -315,7 +315,7 @@ def transform(tokens, src_rel, converted, md, out_dir=None):
             level = int(t.tag[1])
             if level == 1 and title is None:
                 title = text
-            elif level in (2, 3):
+            elif level in (2, 3, 4):
                 toc.append((level, text, hid))
         elif t.type == "inline":
             fix_nested_strong(t, md)
@@ -396,7 +396,7 @@ border-right:1px solid var(--line);padding:16px 14px;font-size:14px;line-height:
 nav.side .crumbs{margin-bottom:10px}
 nav.side .tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 nav.side ul{list-style:none;padding-left:0;margin:0}
-nav.side li{margin:3px 0}nav.side li.l3{padding-left:14px;font-size:13px}
+nav.side li{margin:3px 0}nav.side li.l3{padding-left:14px;font-size:13px}nav.side li.l4{padding-left:28px;font-size:13px}
 nav.side li a{color:var(--fg);display:block;padding:2px 6px;border-radius:4px}
 nav.side li a:hover{background:var(--line);text-decoration:none}
 nav.side li a.active{background:var(--line);font-weight:600}
@@ -609,6 +609,20 @@ def page(title, side, body, depth):
 """
 
 
+def side_toc(rel, toc):
+    """側欄目錄只放 ## 與 ###；單字測驗（review/vocab/）另外放 #### 的單字（2026-11-21 使用者指定），
+    標題「N. 單字（盒子…）：例句」只取「N. 單字」。"""
+    vocab = rel.parts[:2] == ("review", "vocab")
+    out = []
+    for lv, text, hid in toc:
+        if lv == 4:
+            if not vocab:
+                continue
+            text = text.split("（")[0].split("：")[0].strip()
+        out.append((lv, text, hid))
+    return out
+
+
 def side_nav(src_rel, toc, has_answers, has_boxes=False):
     """側欄：麵包屑、工具按鈕、本頁目錄。"""
     depth = len(src_rel.parts) - 1
@@ -782,6 +796,7 @@ def main():
         tokens = md.parse(src)
         mark_answer_boxes(tokens, rel, src.splitlines())
         title, toc = transform(tokens, rel, converted, md)
+        toc = side_toc(rel, toc)
         title = title or rel.stem
         titles[rel.as_posix()] = title
         if rel.name == "README.md" and rel.parts[0] not in domains and rel.parts[0] not in PRACTICE_DIRS:

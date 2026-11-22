@@ -2647,7 +2647,7 @@ add_uc:
 </blockquote>
 <ol>
 <li>
-<p>下面的程式想檢查「<code>c</code> 的每一位翻過來是不是 <code>0x0F</code>」。為什麼 <code>if</code> 永遠不成立？把 <code>c</code> 換成任何一個 <code>unsigned char</code> 的值，為什麼也都不會成立？gcc 的警告 <code>comparison of promoted bitwise complement of an unsigned value with constant</code> 裡的 promoted 指的是什麼？要怎麼改才對？</p>
+<p>下面的程式想檢查「<code>c</code> 的每一位翻過來是不是 <code>0x0F</code>」。預測：程式印出「相等」還是「不相等」？<code>~c</code> 的值是多少（寫十進位）？把 <code>c</code> 換成 <code>0x00</code>、<code>0xFF</code>，<code>~c</code> 各是多少（十進位）？（2026-11-21 依新題型改寫：原題是「為什麼 <code>if</code> 永遠不成立？把 <code>c</code> 換成任何一個 <code>unsigned char</code> 的值，為什麼也都不會成立？」）gcc 的警告 <code>comparison of promoted bitwise complement of an unsigned value with constant</code> 裡的 promoted 指的是什麼？要怎麼改才對？</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
 <span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
@@ -2667,10 +2667,10 @@ add_uc:
 <p><strong>1-1</strong>【<a href="#%E5%AF%A6%E9%A9%97sizeof%E5%8A%A0%E6%B3%95">第六節〈實驗：<code>sizeof</code>、<code>~</code>、<code>&lt;&lt;</code>、加法〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>c</code> 參加 <code>~</code> 運算前先<strong>整數提升</strong>成 <code>int</code>：<code>0x000000F0</code>。</li>
-<li><code>~</code> 翻的是 32 位，得到 <code>0xFFFFFF0F</code>（−241），不等於 <code>0x0F</code>。</li>
-<li>不管 <code>c</code> 是多少，提升後高 24 位都是 0、翻過來都是 1，結果一定是負數，所以<strong>永遠不成立</strong>。（2026-11-15 依使用者意見補問：原題的 <code>c</code> 固定是 <code>0xF0</code>，「換成任何值」題目沒明問，11-15 複習不扣這一點；題目改成明問「換成任何 <code>unsigned char</code> 的值為什麼也不成立」。）</li>
+<li>印「不相等」；<code>~c</code> ＝ −241。</li>
+<li><code>c</code> 換成 <code>0x00</code>、<code>0xFF</code>：<code>~c</code> 各是 −1、−256。</li>
 </ol>
+<p>（2026-11-21 依新題型改題，原本的核心關鍵改成說明：<code>c</code> 參加 <code>~</code> 運算前先<strong>整數提升</strong>成 <code>int</code>（<code>0x000000F0</code>）；<code>~</code> 翻的是 32 位，得到 <code>0xFFFFFF0F</code>（−241），不等於 <code>0x0F</code>；不管 <code>c</code> 是多少，提升後高 24 位都是 0、翻過來都是 1，結果一定是負數（−1～−256），所以<strong>永遠不成立</strong>。）</p>
 <p><strong>詳細說明</strong>：本機 <code>promote.c</code> 實測：<code>~c = -241 (0xffffff0f)</code>、<code>~c == 0x0F → 0</code>。比較前沒有「截回 8 位」這一步，截斷只發生在存回小型別或轉型時。</p>
 <p><strong>1-2</strong>【<a href="#%E5%85%AD%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E6%AF%94-int-%E5%B0%8F%E7%9A%84%E5%85%88%E8%AE%8A%E6%88%90-int">第六節〈整數提升：比 <code>int</code> 小的先變成 <code>int</code>〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
@@ -2765,7 +2765,7 @@ add_uc:
 </details>
 </li>
 <li>
-<p>下面的程式在本機沒有參數執行，<code>ushl(1, n)</code> 印出 <code>0x1</code>；但把同一個運算寫成常數 <code>1 &lt;&lt; 32</code>，編譯時有警告、印出 <code>0</code>。為什麼兩個結果不一樣？為什麼編譯器對 <code>ushl(1, n)</code> 沒有警告？要怎麼在測試時抓到它？下面五個運算，哪幾個是未定義行為（<code>int</code>、<code>unsigned int</code> 是 32 位元，<code>unsigned long</code> 是 64 位元）：<code>1 &lt;&lt; 31</code>、<code>1U &lt;&lt; 31</code>、<code>-1 &lt;&lt; 1</code>、<code>1U &lt;&lt; 40</code>、<code>1UL &lt;&lt; 40</code>？（2026-11-18 依新題型改寫：原題是「寫位元運算為什麼建議用無號型別（例如 kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>）？」）</p>
+<p>下面的程式在本機沒有參數執行，<code>ushl(1, n)</code> 印出 <code>0x1</code>；但把同一個運算寫成常數 <code>1 &lt;&lt; 32</code>，編譯時有警告、印出 <code>0</code>。預測：執行 <code>./q4 a</code>（<code>n</code> ＝ 33）和 <code>./q4 a b c d e</code>（<code>n</code> ＝ 37），第一行各印什麼？（2026-11-21 依新題型改寫：原題是「為什麼兩個結果不一樣？」）為什麼編譯器對 <code>ushl(1, n)</code> 沒有警告？要怎麼在測試時抓到它？下面五個運算，哪幾個是未定義行為（<code>int</code>、<code>unsigned int</code> 是 32 位元，<code>unsigned long</code> 是 64 位元）：<code>1 &lt;&lt; 31</code>、<code>1U &lt;&lt; 31</code>、<code>-1 &lt;&lt; 1</code>、<code>1U &lt;&lt; 40</code>、<code>1UL &lt;&lt; 40</code>？（2026-11-18 依新題型改寫：原題是「寫位元運算為什麼建議用無號型別（例如 kernel 的 <code>BIT(nr)</code> 用 <code>UL(1)</code>）？」）</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 
 <span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">ushl</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
@@ -2788,9 +2788,9 @@ add_uc:
 <p><strong>4-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E4%BD%8D%E7%A7%BB%E9%87%8F%E6%94%BE%E5%9C%A8%E8%AE%8A%E6%95%B8%E8%A3%A1%E7%B7%A8%E8%AD%AF%E5%99%A8%E6%B2%92%E8%BE%A6%E6%B3%95%E4%BA%8B%E5%85%88%E8%AD%A6%E5%91%8A">第五節〈實驗：位移量放在變數裡，編譯器沒辦法事先警告〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>位移量 ≥ 型別寬度（32）是<strong>未定義行為</strong>，標準沒規定答案。</li>
-<li><code>ushl(1, n)</code> 在執行時由 CPU 算：x86 的 32 位元位移只看位移量的最低 5 位，32 的最低 5 位是 0，等於沒移 → <code>0x1</code>；常數 <code>1 &lt;&lt; 32</code> 是編譯器在編譯時算的，算出 0。</li>
+<li><code>n</code> ＝ 33 印 <code>0x2</code>，<code>n</code> ＝ 37 印 <code>0x20</code>。</li>
 </ol>
+<p>（2026-11-21 依新題型改題，原本的核心關鍵改成說明：位移量 ≥ 型別寬度（32）是<strong>未定義行為</strong>，標準沒規定答案；<code>ushl(1, n)</code> 在執行時由 CPU 算：x86 的 32 位元位移只看位移量的最低 5 位（33 → 1、37 → 5、32 → 0），所以 32 等於沒移 → <code>0x1</code>；常數 <code>1 &lt;&lt; 32</code> 是編譯器在編譯時算的，算出 0。本機 <code>gcc q4.c</code> 與 <code>-O2</code> 實測 <code>./q4 a</code> 都印 <code>0x2</code>、<code>./q4 a b c d e</code> 印 <code>0x20</code>。）</p>
 <p><strong>詳細說明</strong>：同一個運算式，在哪裡算、結果就不一樣——這就是 UB。<code>ushl</code> 編出來是 <code>sall %cl, %eax</code>。</p>
 <p><strong>4-2</strong>【<a href="#%E5%AF%A6%E9%A9%97%E4%BD%8D%E7%A7%BB%E9%87%8F%E6%94%BE%E5%9C%A8%E8%AE%8A%E6%95%B8%E8%A3%A1%E7%B7%A8%E8%AD%AF%E5%99%A8%E6%B2%92%E8%BE%A6%E6%B3%95%E4%BA%8B%E5%85%88%E8%AD%A6%E5%91%8A">第五節〈實驗：位移量放在變數裡，編譯器沒辦法事先警告〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
@@ -2809,7 +2809,7 @@ add_uc:
 </details>
 </li>
 <li>
-<p>預測：16777215、16777216、16777217、16777218 四個整數各存進 <code>float</code>，再用 <code>printf(&quot;%.1f&quot;)</code> 印出來，各印出什麼？（2026-11-18 依新題型改寫）<code>0.1f</code> 印 20 位小數是 <code>0.10000000149011611938</code>，為什麼不是 0.1？kernel 為什麼在 x86 上用 <code>-mno-sse -mno-80387</code> 這類選項編譯，不讓 gcc 產生浮點指令？</p>
+<p>預測：16777215、16777216、16777217、16777218 四個整數各存進 <code>float</code>，再用 <code>printf(&quot;%.1f&quot;)</code> 印出來，各印出什麼？（2026-11-18 依新題型改寫）預測：用 <code>printf(&quot;%.20f\n&quot;, …)</code> 分別印 <code>0.5f</code>、<code>0.1f</code>、<code>0.75f</code>、<code>0.2f</code>，哪幾個印出來剛好是原值（小數點後除了原本的數字，後面全是 0）？kernel 在 x86 上用 <code>-mno-sse -mno-80387</code> 這類選項編譯，不讓 gcc 產生浮點指令：決定這件事的是哪一個事實？寫一句。（2026-11-21 依新題型改寫後兩問：原題是「<code>0.1f</code> 印 20 位小數是 <code>0.10000000149011611938</code>，為什麼不是 0.1？」「kernel 為什麼……不讓 gcc 產生浮點指令？」）</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>5-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>】</p>
@@ -2822,16 +2822,16 @@ add_uc:
 <p><strong>5-2</strong>【<a href="#%E5%AF%A6%E9%A9%97%E6%8A%8A-float-%E6%8B%86%E6%88%90%E4%B8%89%E6%AE%B5">第七節〈實驗：把 <code>float</code> 拆成三段〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>0.1 的二進位是<strong>無限循環</strong>小數（<code>0.000110011…</code>，<code>0011</code> 一直循環）。</li>
-<li>有效數字只有 23 位，存不下無限循環，只能<strong>捨入</strong>，存進去的是最接近的值（<code>0x3dcccccd</code>），比 0.1 大一點點。</li>
+<li>剛好是原值的是 <code>0.5f</code>、<code>0.75f</code>；<code>0.1f</code>、<code>0.2f</code> 不是。</li>
 </ol>
+<p>（2026-11-21 依新題型改題，原本的核心關鍵改成說明：0.5 ＝ 0.1₂、0.75 ＝ 0.11₂ 是有限位的二進位小數，存得下；0.1 的二進位是<strong>無限循環</strong>小數（<code>0.000110011…</code>，<code>0011</code> 一直循環），有效數字只有 23 位，存不下無限循環，只能<strong>捨入</strong>，存進去的是最接近的值（<code>0x3dcccccd</code>），比 0.1 大一點點。本機實測印出 <code>0.50000000000000000000</code>、<code>0.10000000149011611938</code>、<code>0.75000000000000000000</code>、<code>0.20000000298023223877</code>。）</p>
 <p><strong>詳細說明</strong>：所以 <code>0.1 + 0.2 == 0.3</code> 是假，比較浮點數要看差的絕對值是否小於容許誤差。<code>double</code> 的 0.1 也不精確，只是誤差在小數第 18 位。</p>
 <p><strong>5-3</strong>【<a href="#kernel-%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B8%8D%E7%94%A8%E6%B5%AE%E9%BB%9E%E6%95%B8">第七節〈kernel 為什麼不用浮點數〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li>浮點／向量暫存器屬於<strong>使用者行程</strong>的狀態；行程進入 kernel 時，kernel 為了快不會把這一大組暫存器存起來。</li>
-<li>kernel 自己一用就會蓋掉使用者行程的浮點值，所以叫 gcc 完全不要產生浮點指令。</li>
+<li>行程進入 kernel 時，kernel 不會把使用者行程的浮點／向量暫存器存起來，kernel 自己一用就會蓋掉使用者的浮點值。</li>
 </ol>
+<p>（2026-11-21 依新題型改題：原本分成「浮點暫存器屬於使用者行程、進 kernel 時為了快不存」與「kernel 一用就蓋掉，所以叫 gcc 完全不要產生浮點指令」兩點，合成一句。）</p>
 <p><strong>詳細說明</strong>：真的要用時包在 <code>kernel_fpu_begin()</code>／<code>kernel_fpu_end()</code> 之間（會先存使用者的浮點狀態，期間關搶占，不能用太久）；需要小數時改用定點數（乘上固定倍數存成整數）。對照：整數暫存器一樣是兩邊共用的硬體，但一進 kernel 就存進 <code>pt_regs</code>，所以 kernel 可以放心用；浮點狀態（本機 880 byte）不存，kernel 才不准碰，見<a href="#11-%E6%95%B4%E6%95%B8%E5%92%8C%E6%B5%AE%E9%BB%9E%E6%9A%AB%E5%AD%98%E5%99%A8%E9%83%BD%E6%98%AF%E5%85%A9%E9%82%8A%E5%85%B1%E7%94%A8%E7%9A%84%E7%A1%AC%E9%AB%94%E5%B7%AE%E5%88%A5%E5%9C%A8%E9%80%B2-kernel-%E6%99%82%E5%AD%98%E4%B8%8D%E5%AD%98">第十節第 11 章</a>。</p>
 </details>
 </li>
