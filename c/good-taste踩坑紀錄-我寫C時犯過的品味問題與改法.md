@@ -47,7 +47,7 @@
 | 2 | 同一段錯誤處理寫兩次 | 失敗時只記 `err`，最後印一次 | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | 1-1 |
 | 3 | 只有一個檔案時另走一條路（不印 `total`） | 規則是「超過一個才印總計」：迴圈後一個 `if` | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | 2-1 |
 | 4 | 「沒選選項」在印的時候才特判 | 解析完選項時就設成三欄全選 | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | 3-1 |
-| 5 | 欄與欄之間的空白用旗標追蹤 | `sep` 從 `""` 開始，印完一欄換成 `" "` | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | 3-1 |
+| 5 | 欄與欄之間的空白用旗標追蹤 | `sep` 從 `""` 開始，印完一欄換成 `" "` | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | 3-1、s1-10 4-1（再犯：`json` 逗號用 `first_success` 旗標） |
 | 6 | 六種型別寫成四個幾乎一樣的 `*_to_hex` | 一個迴圈＋每種型別一個小解析函式 | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | 4-1 第 1 輪 |
 | 7 | 錯誤訊息散在每個解析函式裡 | 解析函式只回傳錯誤種類，訊息集中成一張表、一個地方印 | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | 4-1 第 2 輪 |
 | 8 | 用 `""` 同時表示「檔名」和「讀 stdin、不印名字」 | 一個值只代表一件事：沒有名字用 `NULL` | [資料結構優先](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先) | 2-1 |
@@ -60,33 +60,35 @@
 | 15 | 同一行輸出拆在兩個函式裡印 | 一行只由一個地方印 | [簡單、直接、短](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#2-簡單直接短) | 4-1 第 4 輪 |
 | 16 | 印 byte 的函式：永遠回傳 0、參數型別逼呼叫端轉型 | 回傳 `void`；參數用 `const void *`，在函式裡轉一次 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 4-1 第 1 輪 |
 | 17 | 參數順序跟慣例相反：`(len, ptr)`、`(max, min)` | 照慣例：指標在前長度在後；範圍寫 `(min, max)` | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 4-1 第 4、5 輪 |
-| 18 | 只讀的字串參數沒加 `const`；傳值參數反而加 `const` | `const` 加在指標指向的東西上，不加在傳值的參數上 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 4-1 第 2～5 輪、s1-09 1-1 第 4 階段（再犯）、s1-09 2-1（再犯） |
+| 18 | 只讀的字串參數沒加 `const`；傳值參數反而加 `const` | `const` 加在指標指向的東西上，不加在傳值的參數上 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 4-1 第 2～5 輪、s1-09 1-1 第 4 階段（再犯）、s1-09 2-1（再犯）、s1-10 4-1（再犯） |
 | 19 | 先 `fopen` 再判斷參數是不是 `-` | 先決定 `fp` 是什麼，需要時才開 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | 1-1 |
 | 20 | 讀到一半出錯，部分的數字照樣加進 `total` | 先數進區域變數，成功才加到總計 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | 2-1 |
 | 21 | 失敗時還是寫了輸出參數 | 輸出參數只在成功時寫 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | 4-1 第 3 輪 |
 | 22 | `sizeof` 該用的地方寫死 8／4／2 | 用 `sizeof`：C 標準沒保證 `long` 是 8 byte | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | 4-1 第 1 輪 |
 | 23 | 抄範例裡沒作用的一行（`errno = saved;`） | 每一行都要說得出它在做什麼，說不出就刪 | [簡單、直接、短](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#2-簡單直接短) | 1-1 |
 | 24 | 改了函式的參數順序，呼叫端沒跟著改 | 改簽名先 `grep` 所有呼叫處；同型別的參數傳反編譯器不會警告，要靠測試 | — | 4-1 第 5 輪、s1-09 2-1 第 4 階段（再犯：參數 `v` 改名 `arg`，第 17、18、37 行沒改） |
-| 25 | 改完沒先編譯、看警告就交 | 用題目的 `-Wall -Wextra` 編一次，有警告先處理 | — | 4-1 第 3、5 輪、s1-09 1-1 第 4 階段（再犯）、s1-09 2-1 第 4 階段第 3 版（再犯：編譯失敗就交）、s1-09 1-1 第 4 階段第 3 版（再犯：`char *t` 的 3 個警告就交）、s1-09 1-1 第 4 階段第 5 版（再犯：`int i` 比 `sizeof` 的 `-Wsign-compare`） |
+| 25 | 改完沒先編譯、看警告就交 | 用題目的 `-Wall -Wextra` 編一次，有警告先處理 | — | 4-1 第 3、5 輪、s1-09 1-1 第 4 階段（再犯）、s1-09 2-1 第 4 階段第 3 版（再犯：編譯失敗就交）、s1-09 1-1 第 4 階段第 3 版（再犯：`char *t` 的 3 個警告就交）、s1-09 1-1 第 4 階段第 5 版（再犯：`int i` 比 `sizeof` 的 `-Wsign-compare`）、s1-10 4-1 第 2 版（再犯：`putchar("\n")` 的 `-Wint-conversion`）、s1-10 4-1 第 4 階段第 1 版（再犯：沒跑題目的 `json 12 255 1` 就交，第一行變 `[,`）、s1-10 4-1 第 4 階段第 4 版（再犯：`i >> 1` 的 `-Wunused-value`） |
 | 26 | 改寫時舊的程式碼沒刪乾淨（殘留的 `fprintf`） | 重構完逐個函式看一遍，「這件事現在誰負責」只有一個答案 | — | 4-1 第 3 輪、s1-09 2-1 第 4 階段（再犯：拿掉 `memcpy` 後 `<string.h>` 沒刪） |
 | 27 | 宣告了用不到的東西（`struct`、表格裡的死欄位） | 用不到就刪 | [不過度設計](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#4-不過度設計) | 3-1、4-1 第 3 輪 |
-| 28 | 名字看不出用途（`lwc`、`re`、`temp_ret`、`c_type`） | 名字說「它是什麼」：`show`、`out`、`err`、`name` | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 3-1、4-1 第 4 輪、s1-09 2-1（`v`、`l`）、s1-09 1-1 第 4 階段第 4 版（`special_c`、`set_n`） |
-| 29 | 排版：tab／空格混用、大括號位置不一致、超過 80 欄、註解掉的舊程式碼 | 交給 `clang-format`；舊程式碼交給版本控制 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 1-1、4-1 第 1 輪、s1-09 2-1 第 4 階段（`// int l = 39;`）、s1-09 1-1 第 4 階段第 7 版（`types[]` 一行 99 欄） |
+| 28 | 名字看不出用途（`lwc`、`re`、`temp_ret`、`c_type`） | 名字說「它是什麼」：`show`、`out`、`err`、`name` | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 3-1、4-1 第 4 輪、s1-09 2-1（`v`、`l`）、s1-09 1-1 第 4 階段第 4 版（`special_c`、`set_n`）、s1-10 4-1（`check_format`） |
+| 29 | 排版：tab／空格混用、大括號位置不一致、超過 80 欄、註解掉的舊程式碼 | 交給 `clang-format`；舊程式碼交給版本控制 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 1-1、4-1 第 1 輪、s1-09 2-1 第 4 階段（`// int l = 39;`）、s1-09 1-1 第 4 階段第 7 版（`types[]` 一行 99 欄）、s1-10 4-1（再犯：tab／空白混用） |
 | 30 | 「值 → 字元」寫成 8 個 `if`／`else if`，比對右移過的值、每支都重複同一句指定 | 用規格上的常數：`switch` 每個 `case` 直接 `return`，或 `{值, 字元}` 表＋迴圈 | [資料結構優先](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先) | s1-09 1-1、s1-09 1-1 第 4 階段第 2、4 版（再犯：拿掉 `?`；索引仍寫 `[010]`） |
 | 31 | 原地改寫輸入值（`mode = mode >> 9`），後面的常數都要心算扣掉位移 | 原始值不改，每次用規格上的遮罩從它取 | [簡單、直接、短](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#2-簡單直接短) | s1-09 1-1 |
 | 32 | 迴圈裡用 `j == 0` 特判某一組（其他人的 `t`／`T`） | 每組的差異放進表格欄位，迴圈沒有特例 | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | s1-09 1-1 |
 | 33 | 先寫一個字元再回頭覆蓋，索引用 `9 - 3 * j` 推；`'\0'` 另外寫（漏寫、寫錯格） | 每一格只寫一次：`*p++` 照輸出順序寫，最後 `*p = '\0'` | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | s1-09 1-1 第 1、2 輪、s1-09 2-1（再犯）、s1-09 1-1 第 4 階段第 2 版（再犯：`'\0'` 又漏了） |
-| 34 | 只在本檔用、不會改的查表陣列寫成一般全域變數 | 寫成 `static const` | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | s1-09 1-1 |
+| 34 | 只在本檔用、不會改的查表陣列寫成一般全域變數 | 寫成 `static const` | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | s1-09 1-1、s1-10 4-1（再犯：函式與操作表沒 `static`） |
 | 35 | `mode & mask == mask` 沒加括號（`==` 比 `&` 優先） | 測試位元直接寫 `if (mode & mask)`；要比對整個欄位才寫 `(mode & mask) == val`，括號一定加 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | s1-09 1-1 草稿 |
 | 36 | 迴圈裡 `if` 套 `if` 套 `if`，最內層才做事 | 條件用 `&&` 合併，或換掉迴圈的單位讓條件消失；巢狀不超過三層 | [簡單、直接、短](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#2-簡單直接短) | s1-09 1-1 草稿 |
 | 37 | 迴圈的單位選錯：逐個位元跑，再用 `j % 3 == 0` 挑出每組的 `x` | 輸出是「三組、每組三個字元」，迴圈就跑三組，每組依序寫 `r`、`w`、第 3 個字元 | [資料結構優先](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先) | s1-09 1-1 草稿 |
 | 38 | 同一組的資料拆成兩個平行陣列（`l_special[]`、`u_special[]`），靠同一個索引對齊 | 一組一列的 `struct` 陣列 | [資料結構優先](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先) | s1-09 1-1 第 4 階段 |
 | 39 | 多一個「找到了沒」的旗標變數（`first_one = -1`），其實目標變數本身的 0 就能表示 | 用目標變數自己的初值判斷，或換一個不需要狀態的算法（`x & -x`） | [消除特殊情況](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況) | s1-09 2-1 |
-| 40 | 用 `memcpy` 拷 `long` 的前 4 個 byte 當成轉成 32 位元 | 範圍檢查過就直接指定 `unsigned int x = val;`；`memcpy` 拷的是記憶體順序，跟位元組順序有關 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | s1-09 2-1 |
+| 40 | 用 `memcpy` 拷 `long` 的前 4 個 byte 當成轉成 32 位元 | 範圍檢查過就直接指定 `unsigned int x = val;`；`memcpy` 拷的是記憶體順序，跟位元組順序有關 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | s1-09 2-1、s1-10 4-1 第 1 版（再犯） |
 | 41 | 要一個位元樣式，卻借一個意思不相干的常數轉型得到（`(uint32_t)INT_MIN` 當「只有最高位是 1」） | 直接寫出要的東西：`1u << 31` 或 `0x80000000u` | [簡單、直接、短](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#2-簡單直接短) | s1-09 2-1 第 4 階段 |
 | 42 | 用了 C 函式庫的內部名字（`__S_ISUID`、`__S_IEXEC`），跟公開名字（`S_IRUSR`）混用 | 用公開的 `S_ISUID`、`S_IXUSR`；兩個底線開頭的名字是保留給實作的 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | s1-09 1-1 第 4 階段第 4 版 |
 | 43 | 同一個算式在 `if`、`else` 兩個分支各寫一次 | 分支前算一次存成變數，兩邊都用它 | [簡單、直接、短](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#2-簡單直接短) | s1-09 1-1 第 4 階段第 4 版 |
-| 44 | 用 `unsigned long` 代替 `size_t`（`sizeof` 比較的迴圈變數） | 大小、索引一律寫 `size_t`，不要寫死「這台機器上剛好一樣」的型別 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | s1-09 1-1 第 4 階段第 7 版 |
+| 44 | 用 `unsigned long` 代替 `size_t`（`sizeof` 比較的迴圈變數） | 大小、索引一律寫 `size_t`，不要寫死「這台機器上剛好一樣」的型別 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | s1-09 1-1 第 4 階段第 7 版、s1-10 4-1（再犯） |
+| 45 | 操作表的函式指標包下整件事（每個格式一個 handler），共用的解析迴圈抄進每一格 | 表裡只放因格式而不同的步驟（`begin`／`item`／`end`），迴圈寫一次、只透過函式指標輸出 | [資料結構優先](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先) | s1-10 4-1 |
+| 46 | 某個格式專用的狀態（`json_use_sep`）寫成全域變數，由 `main` 去設 | 狀態跟著用它的人走：當參數傳給 `item`（`sep`），或由 `report_one` 管；共用的迴圈不知道有哪些格式 | [資料結構優先](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先) | s1-10 4-1 第 4 階段第 1 版 |
 
 ---
 
@@ -145,6 +147,8 @@
   	putchar('\n');
   }
   ```
+
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2)（2026-11-23）：`json` 的逗號用 `first_success` 旗標＋`if/else`，結尾再用 `if (first_success)` 補換行；第 1 輪沒補（空 `json` 多一行）、第 2 輪補成 `putchar("\n")`，兩個 bug 都出在這裡。改法同一招：`sep` 從 `""` 開始、換行算進每個元素前面、結尾一律印 `\n]`。
 
 #### 坑 6：六種型別寫成四個幾乎一樣的函式
 
@@ -422,6 +426,40 @@ Linus 那句「好程式設計師擔心資料結構」在這幾題裡的意思�
 - **我的寫法**：只讀的字串參數寫 `char *val`；改的時候又把傳值參數也加上 `const`（`const int err_code`、`const long min`）。
 - **改法**：`const` 要加在**指標指向的東西**上（`const char *val`），那是對呼叫者的保證：你的字串不會被改。傳值參數本身加 `const` 對外沒有作用（函式拿到的是複本，連函式型別都不算進去），kernel 不這樣寫。
 
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2)（2026-11-23）：`char *keyname` 指向字串常數沒加 `const`；傳值的 `const int nums_count`、`const unsigned int i` 反而加了。
+
+#### 坑 45：操作表的函式指標包下整件事，共用的流程抄進每一格
+
+- **出處**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2)（`report`，2026-11-23 第 3 階段）。
+- **我的寫法**：`struct output_format { char *keyname; int (*handler)(const char *nums[], int nums_count); }`。`text_handler`、`csv_handler`、`json_handler` 各自跑一次「`get_num` → 出錯就 `ret |= r; continue;` → 印一行」的迴圈。
+- **為什麼不好**：三種格式真正不同的只有「開頭、每個數、結尾印什麼」。現在格式和處理流程綁在同一個函式指標裡，所以：
+  - 規格改一條（錯誤之後要停、訊息換字），三個地方都要改；
+  - 加一個格式就要多抄一份迴圈；
+  - 介面收字串陣列，`main` 還得寫 `(const char **)argv + 2` 轉型。
+
+  這跟[坑 6](#坑-6六種型別寫成四個幾乎一樣的函式) 是同一件事，只是重複的部分藏在函式指標後面，看起來已經「用了操作表」。
+- **改法**：表裡只放**會因格式而不同的那幾步**，跟 kernel 的 `file_operations` 一樣，共用的流程留在呼叫端、只寫一次：
+
+  ```c
+  struct output_format {
+  	const char *name;
+  	void (*begin)(void);
+  	void (*item)(unsigned int n, int ones, const char *sep);
+  	void (*end)(void);
+  };
+  ```
+
+  不需要的步驟填共用的空函式 `nop`，迴圈就不必檢查 `NULL`。迴圈寫一次：`of->begin();`，每個參數交給 `report_one()`（解析、出錯印訊息、成功呼叫 `of->item()`），最後 `of->end();`；`main` 只剩 `ret |= report_one(of, argv[i], &sep);`（[坑 13](#坑-13整個程式塞在-main)）。這樣加 `xml` 只要寫幾個小函式、在表裡加一列。
+
+#### 坑 46：某個格式專用的狀態寫成全域變數，由共用的迴圈去設
+
+- **出處**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2) 第 4 階段第 1 版（2026-11-23）。
+- **我的寫法**：`static int json_use_sep = 0;`。`main` 的迴圈在呼叫 `of->item(n)` **之前**寫 `if (!json_use_sep) json_use_sep = 1;`，`json_item` 再讀它決定要不要印逗號。
+- **為什麼不好**：
+  - 操作表的意義是讓共用的迴圈**不知道有哪些格式**，現在 `main` 卻要替 `json` 維護一個只有 `json` 用的變數，等於格式的細節又漏回迴圈裡。加 `xml` 時如果也要分隔符，就得再加一個全域變數、再改 `main`。
+  - 狀態和用它的地方離得遠，順序錯了也看不出來。這一版就是先設成 1 才呼叫 `item`，第一筆也印了逗號，有元素的 `json` 第一行全部變成 `[,`。
+- **改法**：分隔符是「每一筆要印什麼」的輸入，當參數傳給 `item`（`void (*item)(unsigned int n, int ones, const char *sep)`），由 `report_one` 在**印完之後**才把 `*sep` 換成 `","`；不用分隔符的格式忽略這個參數就好。
+
 ---
 
 ## 六、錯誤處理與正確性
@@ -510,6 +548,8 @@ Linus 那句「好程式設計師擔心資料結構」在這幾題裡的意思�
 - **為什麼不好**：`memcpy` 拷的是**記憶體裡的順序**，不是「低 32 位」。本機小端序，前 4 個 byte 剛好是低位，所以結果對；大端序的機器上前 4 個 byte 是高 32 位（全是 0），每個數都變 0（[第 2 課第三節〈位元組順序〉](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md#三位元組順序endianness)；未實測）。正確性取決於一個程式碼裡看不到的假設。
 - **改法**：範圍已經檢查過 0～`UINT_MAX`，直接 `unsigned int x = val;`——整數轉成無號型別是定義明確的（取模 2³²），跟位元組順序無關，也不必 `<string.h>`。`memcpy` 留給「要看同一段 byte 的另一種解讀」的場合（例如第 9 課第七節把 `float` 的位元拷進 `uint32_t`）。
 
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2) 第 1 版（2026-11-23）：`memcpy(np, &l, sizeof(*np))`，同一個寫法；第 2 版改成 `*np = l;`。
+
 #### 坑 24：改了參數順序，呼叫端沒跟著改
 
 - **出處**：[作業 4-1](../small-project/s1-08-wc-cat/README.md#4-1-寫好之後執行下面每一行貼上完整輸出含-exit再用最後兩行的-python-指令印出-floatdouble-的-9-和-01跟你的-memory-行逐-byte-比對規格strtol-等的用法見上方說明) 第 4 階段第 8、9 次驗證（2026-11-10）。
@@ -531,6 +571,10 @@ Linus 那句「好程式設計師擔心資料結構」在這幾題裡的意思�
 
 - **再犯**：s1-09 作業 1-1 第 4 階段第 3 版（2026-11-13）：把 `types[]` 的字元存進 `char *t`，`-Wall -Wextra` 報 3 個 `-Wint-conversion` 就交了；輸出剛好對，但 GCC 14 起這是錯誤、直接編不過。
 - **再犯**：s1-09 作業 1-1 第 4 階段第 5 版（2026-11-13）：迴圈條件改成 `i < sizeof(group) / sizeof(group[0])`，`i` 還是 `int`，`-Wsign-compare` 一個警告就交了；`sizeof` 是 `size_t`，迴圈變數跟著用 `size_t`。
+
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2) 第 2 版（2026-11-23）：`putchar("\n")` 有 `-Wint-conversion` 警告就交了；字串常數的值是位址，印出 byte `0x8F`，有元素的 `json` 全錯。
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2) 第 4 階段第 1 版（2026-11-23）：沒有先跑題目列的驗證指令就交，第 3 條 `./report json 12 255 1` 一跑就看得到第一行是 `[,`。
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2) 第 4 階段第 4 版（2026-11-23）：`for (; i; i >> 1)` 的 `-Wunused-value`（`statement with no effect`）就交了——右移的結果沒存回 `i`，非 0 的數無窮迴圈；同一版 `if (!get_num(...))` 把「0＝成功」讀反，`-O2` 還有 `'n' may be used uninitialized`。
 
 #### 坑 26：重構時舊的程式碼沒刪乾淨
 
@@ -557,6 +601,8 @@ Linus 那句「好程式設計師擔心資料結構」在這幾題裡的意思�
 
 - **再犯**：s1-09 作業 1-1 第 4 階段第 4 版（2026-11-13）：`struct special_c { long set_n; … }`——`set_n` 的 `n`、`_c` 字尾都沒說是什麼；改成 `groups[]`、欄位 `special`、`with_x`、`without_x`。
 
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2)（2026-11-23）：`check_format` 做的是「找」，叫 `find_format`。
+
 #### 坑 29：排版
 
 - **出處**：[作業 1-1](../small-project/s1-08-wc-cat/README.md#1-1-寫好-mycatc執行下面每一行貼上完整輸出含-exit再貼上同樣的指令把-mycat-換成-cat-的輸出逐行比對有沒有不一樣的地方錯誤訊息開頭的-mycatcat-不同是正常的最後一行用-cmp-確認-byte-完全一樣貼上結果筆記第七節cat依序把每個檔案的-byte-原樣寫到-stdout)（註解掉的除錯碼、`{` 位置）、[作業 4-1](../small-project/s1-08-wc-cat/README.md#4-1-寫好之後執行下面每一行貼上完整輸出含-exit再用最後兩行的-python-指令印出-floatdouble-的-9-和-01跟你的-memory-行逐-byte-比對規格strtol-等的用法見上方說明) 第 1 輪（tab 與空格混用、函式的 `{` 有的在同一行有的在下一行、6 行超過 80 欄、單一敘述的 `for` 加大括號）；第 5 輪還有 `printf(…,r->name` 逗號後少空白。
@@ -565,6 +611,9 @@ Linus 那句「好程式設計師擔心資料結構」在這幾題裡的意思�
 - **再犯**：s1-09 作業 2-1 第 4 階段（2026-11-13）：改成 `*p++` 之後，舊的 `// int l = 39;` 留著沒刪。
 - **再犯**：s1-09 作業 1-1 第 4 階段第 7 版（2026-11-13）：`types[]` 的初始化一行放 4 個，展開 tab 後 99 欄。
 - **再犯（輕微，未要求改）**：s1-09 作業 1-1 第 4 階段第 8 版（2026-11-13，判定符合 good taste 的那一版）：`types[]` 拆行後，同一行第一個元素後面用 tab、第二個後面用空白對齊。
+
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2)（2026-11-23）：第 91～93 行用空白縮排，其他行用 tab；宣告放在 `printf` 後面。
+- **再犯（輕微，未要求改）**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2) 第 4 階段第 5 版（2026-11-23，判定符合 good taste 的那一版）：`main` 的宣告寫在第一個 `if` 後面、單一敘述的 `for` 加了大括號。
 
 #### 坑 41：借一個不相干的常數轉型，得到想要的位元樣式
 
@@ -587,11 +636,15 @@ Linus 那句「好程式設計師擔心資料結構」在這幾題裡的意思�
 - **為什麼不好**：`sizeof` 的型別是 `size_t`；它在 x86-64 Linux 剛好是 `unsigned long`，在 32 位元平台是 `unsigned int`。寫 `unsigned long` 是把「這台機器上剛好一樣」寫死，而且型別名字沒說出「這是大小／索引」。
 - **改法**：`for (size_t i = 0; …)`；印的時候用 `%zu`。
 
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2)（2026-11-23）：`get_ones` 和找格式的迴圈都寫 `unsigned long`。
+
 #### 坑 34：只在本檔用、不會改的查表陣列寫成一般全域變數
 
 - **出處**：[s1-09 作業 1-1](../small-project/s1-09-bitops/README.md#1-1-寫好-fmodec規格筆記第三節取出一段欄位先位移再遮罩)
 - **我的寫法**：`char symbols[3] = { 'x', 'w', 'r' };`
 - **改法**：`static const char symbols[] = "xwr";`——`static` 讓它只在這個檔案看得到（不會跟別的檔案的同名符號衝突，見[第 6 課第五節〈檔案層級的 `static`：讓名字變成 `LOCAL`〉](./多檔案的C程式-標頭檔、static與extern、連結錯誤與make.md#檔案層級的-static讓名字變成-local)），`const` 讓不小心改到它變成編譯錯誤。
+
+- **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2)（2026-11-23）：`output_formats` 與所有函式都只在本檔用，沒有 `static`；表寫成 `[3]`，寫 `[]` 讓初始化列表決定長度。
 
 ---
 
@@ -862,5 +915,12 @@ static const struct {
 - **所以第 2 點的要求**：只剩「宣告移到迴圈第一行」；型別用 `bool` 最好，保留 `long` 也可以，不要為了「真假值」改成 `int` 卻沒加 `!!`。
 
 ---
+
+#### 2026-11-23：「放在 `main` 這件事我記得你以前跟我說不要」（坑 45、坑 13）
+
+- **起因**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2) 第 3 階段第 1 點寫「迴圈只寫一次，放在 `main`」，改法片段也把解析、印錯誤、`of->item()` 全寫在 `main` 的迴圈裡。
+- **結論：使用者對**。[坑 13](#坑-13整個程式塞在-main) 的規則是「處理一個項目」抽成函式、`main` 只剩迴圈；片段裡迴圈本體做了四件事，就是坑 13 的形狀。
+- **但第 1 點的主張不變**：要改的是「迴圈抄進表裡的每一格」，重點是迴圈**在表的外面、只寫一次**，放在 `main` 還是另一個函式是次要的。兩條規則不衝突：坑 45 管「迴圈放在操作表裡面還是外面」，坑 13 管「迴圈本體放在 `main` 裡還是抽出去」。
+- **修正後的形狀**：抽出 `static int report_one(const struct output_format *of, const char *arg, const char **sep)`。它解析一個參數，失敗就印訊息、回傳 1；成功就呼叫 `of->item()`、把 `*sep` 換成 `","`。`main` 剩下參數檢查、`find_format`、`of->begin()`、`for (…) ret |= report_one(of, argv[i], &sep);`、`of->end()`。實測零警告，24 條指令跟參考解答逐 byte 相同。參考解答原本也把迴圈本體寫在 `main`，同一天改成抽出 `report_one()` 的形狀（重新驗證 24 條不變）。
 
 > 新增坑或討論時：坑放進所屬的節、編號往後接，總表加一列；同一個坑再犯，在原條目補一行「再犯：出處」。

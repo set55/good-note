@@ -85,6 +85,20 @@ static int parse_uint(const char *s, unsigned int *out)
 	return 0;
 }
 
+/* 處理一個參數：成功就印一筆並清掉 *first，失敗回傳 1 */
+static int report_one(const struct format *fmt, const char *arg, int *first)
+{
+	unsigned int n;
+
+	if (parse_uint(arg, &n) < 0) {
+		fprintf(stderr, "report: '%s': not a valid unsigned int\n", arg);
+		return 1;
+	}
+	fmt->item(n, popcount(n), *first);
+	*first = 0;
+	return 0;
+}
+
 int main(int argc, char *argv[])
 {
 	const struct format *fmt;
@@ -102,17 +116,8 @@ int main(int argc, char *argv[])
 	}
 
 	fmt->begin();
-	for (int i = 2; i < argc; i++) {
-		unsigned int n;
-
-		if (parse_uint(argv[i], &n) < 0) {
-			fprintf(stderr, "report: '%s': not a valid unsigned int\n", argv[i]);
-			status = 1;
-			continue;
-		}
-		fmt->item(n, popcount(n), first);
-		first = 0;
-	}
+	for (int i = 2; i < argc; i++)
+		status |= report_one(fmt, argv[i], &first);
 	fmt->end();
 	return status;
 }

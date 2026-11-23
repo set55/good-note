@@ -16,6 +16,7 @@
 <ul>
 <li class="l2"><a href="#%E6%80%8E%E9%BA%BC%E8%AE%80">怎麼讀</a></li>
 <li class="l2"><a href="#c-%E8%AA%9E%E8%A8%80c">C 語言（c/）</a></li>
+<li class="l3"><a href="#2026-11-23">2026-11-23</a></li>
 <li class="l3"><a href="#2026-11-22">2026-11-22</a></li>
 <li class="l3"><a href="#2026-11-18">2026-11-18</a></li>
 <li class="l3"><a href="#2026-11-17">2026-11-17</a></li>
@@ -70,6 +71,85 @@
 </ul>
 <hr />
 <h2 id="c-語言c">C 語言（<code>c/</code>）</h2>
+<h3 id="2026-11-23">2026-11-23</h3>
+<table>
+<thead>
+<tr>
+<th>主題</th>
+<th>問題</th>
+<th>簡答</th>
+<th>去向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回傳值慣例</td>
+<td>用-1,難道所有函式都要跟 main的return值區別嗎?</td>
+<td>不是：每個函式的回傳值只照<strong>自己介面</strong>的慣例，不必刻意跟 <code>main</code> 不同；kernel coding style 第 16 節：動作名回傳 0／負的錯誤碼，述詞名回傳布林。<code>get_num</code> 回傳 1 不算錯，我原本那點是輕微建議；真正要顧的是呼叫端讀得對——這一版的 <code>if (!get_num(...))</code> 就把 0＝成功讀反了，<code>&lt; 0</code> 的寫法讀起來不會反</td>
+<td>已教過：<a href="../c/Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#%E4%B8%89kernel-coding-style-%E5%85%A8%E9%83%A8-22-%E7%AF%80%E9%80%9F%E6%9F%A5">準則速查第三節</a>第 16 列</td>
+</tr>
+<tr>
+<td><code>*sep</code> 為什麼可以</td>
+<td>你自己都說const char *x1 , <em>x1 = ... 不可以了, 但你卻說</em>sep可以?</td>
+<td>不矛盾，是兩個不同型別的 <code>sep</code>：<code>report_one</code> 的 <code>sep</code> 是 <code>const char **</code>，<code>*sep</code> 是 <code>main</code> 的那個 <code>const char *</code> 變數，<code>*sep = &quot;,&quot;</code> 等於 <code>x1 = …</code>（可以）；<code>**sep = ';'</code> 才是改字元（不行）。實測 <code>**pp = ';'</code> → <code>error: assignment of read-only location</code>。同名讓人混淆，<code>report_one</code> 的參數可改叫 <code>psep</code></td>
+<td>只在對話</td>
+</tr>
+<tr>
+<td><code>const char *sep</code></td>
+<td>爲什麼要用const char *sep?</td>
+<td><code>sep</code> 指向字串常數 <code>&quot;&quot;</code>／<code>&quot;,&quot;</code>，它們放在唯讀的 <code>.rodata</code>，寫進去會 segfault（實測 <code>char *sep = &quot;,&quot;; sep[0] = ';';</code> 編譯零警告、<code>exit=139</code>）；寫成 <code>const char *</code> 讓編譯器擋（<code>error: assignment of read-only location</code>）；<code>const</code> 管的是指向的字元，<code>sep</code> 本身仍可改指 <code>&quot;,&quot;</code>；<code>report_one</code> 收 <code>const char **</code> 是為了改 <code>main</code> 的那個 <code>sep</code></td>
+<td>已教過：<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#const-%E6%98%AF%E7%B7%A8%E8%AD%AF%E6%99%82%E7%9A%84%E6%AA%A2%E6%9F%A5%E7%A1%AC%E6%8B%BF%E6%8E%89%E6%9C%83%E6%80%8E%E6%A8%A3">第 10 課第六節〈<code>const</code> 是編譯時的檢查：硬拿掉會怎樣〉</a>的〈字串常數〉段</td>
+</tr>
+<tr>
+<td>品味：<code>sep</code> 怎麼改</td>
+<td>我改成report_one ,但我想看你直接改sep的部分,只要sep</td>
+<td>在使用者現在的 <code>report.c</code> 上只改 <code>sep</code>（6 處）：<code>item</code> 多一個 <code>const char *sep</code> 參數、<code>text_item</code>／<code>csv_item</code> 寫 <code>(void)sep;</code>、<code>json_item</code> 刪掉區域的 <code>sep = &quot;&quot;</code>、<code>report_one</code> 收 <code>const char **sep</code>，<code>item</code> 之後才 <code>*sep = &quot;,&quot;</code>、<code>main</code> 宣告 <code>sep = &quot;&quot;</code> 並傳 <code>&amp;sep</code>；實測 24 條與參考解答相同。沒動使用者的檔案</td>
+<td>只在對話</td>
+</tr>
+<tr>
+<td>品味：為什麼抽 <code>report_one</code></td>
+<td>爲什麼要抽成report_one</td>
+<td>主因：「處理一個參數」裡有一條要成對的規則——<strong>成功印完才換 <code>sep</code>、失敗就不印也不換</strong>——抽成函式後這條規則待在同一個地方，用 <code>return</code> 表達成敗，不靠 <code>continue</code>；<code>main</code> 只剩「每個參數做一次、收集結束狀態」（坑 13、準則速查「只做一件事要看站在哪一層」）。誠實的界線：程式這麼小，留在 <code>main</code> 不算大錯，是輕重問題</td>
+<td>已教過：<a href="../c/good-taste%E8%B8%A9%E5%9D%91%E7%B4%80%E9%8C%84-%E6%88%91%E5%AF%ABC%E6%99%82%E7%8A%AF%E9%81%8E%E7%9A%84%E5%93%81%E5%91%B3%E5%95%8F%E9%A1%8C%E8%88%87%E6%94%B9%E6%B3%95.html#%E5%9D%91-13%E6%95%B4%E5%80%8B%E7%A8%8B%E5%BC%8F%E5%A1%9E%E5%9C%A8-main">踩坑紀錄坑 13</a>、<a href="../c/Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#2-%E7%B0%A1%E5%96%AE%E7%9B%B4%E6%8E%A5%E7%9F%AD">準則速查〈簡單、直接、短〉</a></td>
+</tr>
+<tr>
+<td>品味：<code>json</code> 換行放哪</td>
+<td>（引用第 2 點）但這樣最後]前面也要有\n 你這樣寫不就沒有了</td>
+<td>有：<code>json_end</code> 印的是 <code>&quot;\n]&quot;</code>，換行印在 <code>]</code> 前面；規則是每個換行都印在<strong>下一樣東西前面</strong>（第一筆、逗號後的下一筆、<code>]</code>），所以空的時候自然是 <code>[</code>、<code>]</code> 兩行；實測 <code>cat -A</code> 三種情況都對</td>
+<td>只在對話（第 2 點的補充說明）</td>
+</tr>
+<tr>
+<td>品味：坑 13 的意思</td>
+<td>你不是要我不要寫在main嗎?以前</td>
+<td>坑 13 說的是「不要把整個程式塞在 <code>main</code>」，改法正是「<code>main</code> 只剩迴圈」（<code>ret |= cat_one(argv[i]);</code>）；要搬出去的是迴圈<strong>本體</strong>，迴圈本身留在 <code>main</code>。連迴圈都搬出去只會多一層轉手（原本的 <code>report_num</code>）</td>
+<td>已教過：<a href="../c/good-taste%E8%B8%A9%E5%9D%91%E7%B4%80%E9%8C%84-%E6%88%91%E5%AF%ABC%E6%99%82%E7%8A%AF%E9%81%8E%E7%9A%84%E5%93%81%E5%91%B3%E5%95%8F%E9%A1%8C%E8%88%87%E6%94%B9%E6%B3%95.html#%E5%9D%91-13%E6%95%B4%E5%80%8B%E7%A8%8B%E5%BC%8F%E5%A1%9E%E5%9C%A8-main">踩坑紀錄坑 13</a></td>
+</tr>
+<tr>
+<td>品味：迴圈寫在哪</td>
+<td>1. 迴圈你想寫到哪?</td>
+<td>寫在 <code>main</code>，但迴圈本體只有一行 <code>ret |= report_one(of, argv[i], &amp;sep);</code>；每個參數要做的事放在 <code>report_one()</code>；操作表的函式（<code>*_begin</code>／<code>*_item</code>／<code>*_end</code>）裡都沒有迴圈，只印一段</td>
+<td>已教過：<a href="../small-project/s1-10-struct-fnptr/README.html#4-1-%E5%AF%AB%E5%A5%BD-reportc%E8%A6%8F%E6%A0%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80%E6%93%8D%E4%BD%9C%E8%A1%A8%E8%A3%9D%E6%BB%BF%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E7%9A%84-struct%E6%95%B8-1-%E7%9A%84%E5%80%8B%E6%95%B8%E8%A6%8B%E7%AC%AC-9-%E8%AA%B2%E4%BD%9C%E6%A5%AD-2">4-1 批改</a>第 1 點</td>
+</tr>
+<tr>
+<td>品味：4-1 要改哪些</td>
+<td>告訴我品味要改那些?</td>
+<td>重列 6 點：操作表只放 <code>begin</code>／<code>item</code>／<code>end</code>、迴圈在表外寫一次並抽出 <code>report_one</code>；<code>json</code> 逗號改 <code>sep</code>；<code>static</code>／<code>const</code>；<code>size_t</code>；<code>get_ones</code>、回傳值、<code>find_format</code>；排版</td>
+<td>已教過：<a href="../small-project/s1-10-struct-fnptr/README.html#4-1-%E5%AF%AB%E5%A5%BD-reportc%E8%A6%8F%E6%A0%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80%E6%93%8D%E4%BD%9C%E8%A1%A8%E8%A3%9D%E6%BB%BF%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E7%9A%84-struct%E6%95%B8-1-%E7%9A%84%E5%80%8B%E6%95%B8%E8%A6%8B%E7%AC%AC-9-%E8%AA%B2%E4%BD%9C%E6%A5%AD-2">4-1 批改</a></td>
+</tr>
+<tr>
+<td>品味：迴圈放哪</td>
+<td>放在main這件事我記得你以前跟我說不要</td>
+<td>使用者對：我給的片段把解析、印錯誤、<code>of-&gt;item()</code> 全寫在 <code>main</code> 的迴圈裡，違反坑 13（<code>main</code> 只剩迴圈）；改成抽出 <code>report_one()</code>，<code>main</code> 只剩 <code>ret |= report_one(of, argv[i], &amp;sep);</code>。第 1 點的主張不變：迴圈要在操作表<strong>外面</strong>、只寫一次（坑 45），跟坑 13 不衝突</td>
+<td>寫進筆記：<a href="../c/good-taste%E8%B8%A9%E5%9D%91%E7%B4%80%E9%8C%84-%E6%88%91%E5%AF%ABC%E6%99%82%E7%8A%AF%E9%81%8E%E7%9A%84%E5%93%81%E5%91%B3%E5%95%8F%E9%A1%8C%E8%88%87%E6%94%B9%E6%B3%95.html#%E4%B9%9D%E8%A8%8E%E8%AB%96%E7%B4%80%E9%8C%84">踩坑紀錄〈討論紀錄〉</a>；<a href="../small-project/s1-10-struct-fnptr/README.html#4-1-%E5%AF%AB%E5%A5%BD-reportc%E8%A6%8F%E6%A0%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80%E6%93%8D%E4%BD%9C%E8%A1%A8%E8%A3%9D%E6%BB%BF%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99%E7%9A%84-struct%E6%95%B8-1-%E7%9A%84%E5%80%8B%E6%95%B8%E8%A6%8B%E7%AC%AC-9-%E8%AA%B2%E4%BD%9C%E6%A5%AD-2">4-1 批改</a>的片段已修正</td>
+</tr>
+<tr>
+<td>kernel 命名</td>
+<td>告訴我kernel對於函式 變數 全域變數等命名方式</td>
+<td>官方 <code>coding-style.rst</code> 管 5 件事：全部小寫加底線、區域變數短（<code>i</code>、<code>tmp</code>）、全域的要描述性（<code>count_active_users()</code>）、常數巨集與 <code>enum</code> 大寫、<code>goto</code> 標籤照做的事取名（<code>out_free_buffer:</code>）；動作名回傳錯誤碼、述詞名回傳 <code>bool</code>；不對 <code>struct</code> 用 <code>typedef</code>。原始碼裡的慣例（文件沒寫）：子系統前綴（<code>pci_</code>、<code>ext4_</code>）、<code>static</code> 讓檔內名字不外流、<code>__</code> 前綴是「低一層、少檢查」的版本（<code>__f_setown</code>／<code>f_setown</code>）、<code>_locked</code> 結尾＝呼叫者已拿鎖、<code>struct</code> 欄位帶縮寫前綴（<code>i_size</code>、<code>d_op</code>）、操作表叫 <code>*_operations</code>／<code>*_ops</code></td>
+<td>已教過一部分：<a href="../c/Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#%E4%B8%89kernel-coding-style-%E5%85%A8%E9%83%A8-22-%E7%AF%80%E9%80%9F%E6%9F%A5">準則速查第三節</a> 第 4、5、7、12、16 節；原始碼慣例寫進<a href="../c/Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#1-%E5%91%BD%E5%90%8D%E5%AE%98%E6%96%B9%E8%A6%8F%E5%89%87%E4%B9%8B%E5%A4%96kernel-%E5%8E%9F%E5%A7%8B%E7%A2%BC%E8%A3%A1%E7%9A%84%E6%85%A3%E4%BE%8B">準則速查第七節第 1 章</a>（使用者同意，不出題）</td>
+</tr>
+</tbody>
+</table>
 <h3 id="2026-11-22">2026-11-22</h3>
 <table>
 <thead>

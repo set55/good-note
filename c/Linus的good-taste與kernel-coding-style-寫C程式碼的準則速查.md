@@ -22,6 +22,7 @@
 - [四、工具：哪些交給機器檢查](#四工具哪些交給機器檢查)
 - [五、批改時的檢查清單](#五批改時的檢查清單)
 - [六、本課的最終版 `mywc.c`](#六本課的最終版-mywcc)
+- [七、課後討論](#七課後討論)
 
 ---
 
@@ -209,6 +210,8 @@ struct counts {
 
 **查原文**：kernel 原始碼樹的 `Documentation/process/coding-style.rst`，或線上版 <https://www.kernel.org/doc/html/latest/process/coding-style.html>。開頭第一段 Linus 就說了：先把 GNU coding standards 印出來，**不要讀**，燒掉——kernel 的風格跟 GNU 的不一樣。
 
+> 課後討論：[第七節第 1 章〈命名：官方規則之外，kernel 原始碼裡的慣例〉](#1-命名官方規則之外kernel-原始碼裡的慣例)（第 4 節 Naming 的延伸）
+
 ---
 
 ## 四、工具：哪些交給機器檢查
@@ -346,3 +349,47 @@ gcc -Wall -Wextra mywc.c -o mywc
 ```
 
 對照六條準則：沒有特殊情況（準則 1）；錯誤只有一個出口、主線從上往下讀（準則 2）；`NULL` 只代表「不印名字」、給人看的名字另外處理（準則 3）；沒有多餘的函式（準則 4）；回傳值、`errno`、`fclose`、`NULL` 都顧到（準則 5）；kernel 排版（準則 6）。唯一還可以考慮的是把三個計數綁成 `struct counts`（準則 3），值不值得留到第 3 題再判斷。
+
+## 七、課後討論
+
+追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。這篇是放原則的參考筆記，課後討論不出自我測驗。
+
+- [第 1 章](#1-命名官方規則之外kernel-原始碼裡的慣例)：命名：官方規則之外，kernel 原始碼裡的慣例
+
+### 1. 命名：官方規則之外，kernel 原始碼裡的慣例
+
+> 2026-11-23 課後提問：「告訴我kernel對於函式 變數 全域變數等命名方式」
+> 正文出處：[第三節〈kernel coding style 全部 22 節速查〉](#三kernel-coding-style-全部-22-節速查)的第 4 節 Naming、第 5 節 Typedefs、第 7 節 Centralized exiting、第 12 節 Macros、第 16 節 Function return values and names 那幾列
+
+#### 官方文件寫的（正文第三節已列，這裡整理成一張表）
+
+| 對象 | 規則 | 例子 |
+|---|---|---|
+| 所有名字 | 全部小寫、底線分字；不用大小寫混合（`CountUsers`）、不用匈牙利命名法（`iCount`、`szName`） | `count_active_users` |
+| 區域變數 | 短而直接 | `i`、`tmp`、`ret`、`p` |
+| 全域函式、全域變數 | 有描述性，看名字就知道做什麼 | `count_active_users()`，不是 `cntusr()` |
+| 常數巨集、`enum` 成員 | 全部大寫 | `MAX_ERRNO`、`DCACHE_OP_HASH` |
+| 像函式的巨集 | 可以小寫，但最好改成 `static inline` 函式 | — |
+| `goto` 標籤 | 照它做的事取名 | `out_free_buffer:`，不要 `err1:` |
+| 函式名與回傳值 | 名字是**動作**的回傳錯誤碼（0／`-Exxx`）；名字是**判斷**的回傳 `bool` | `add_work()` 回 `int`；`pci_is_bridge()` 回 `bool` |
+| `typedef` | 不替 `struct`、指標取別名 | 寫 `struct inode *`，不寫 `inode_t` |
+
+#### 原始碼裡的慣例（文件沒寫）
+
+下面的例子都是 2026-11-23 在本機 Ubuntu 的 kernel 標頭檔套件（`/usr/src/linux-hwe-7.0-headers-7.0.0-43/include/linux/`）用 `grep` 找到的，行號是那個版本的。
+
+| 慣例 | 意思 | 例子（檔案：行號） |
+|---|---|---|
+| 子系統前綴 | 全域的名字以所屬子系統開頭；C 沒有命名空間（namespace），整個 kernel 的全域名字共用一個空間，前綴就是手工的命名空間 | `pci_is_bridge()`（`pci.h`:769）、`ext4_`、`tcp_`、`vfs_` |
+| 檔案內部一律 `static` | 沒加 `static` 的名字會變成 `GLOBAL` 符號、可能跟別的檔案撞名（[多檔筆記第四節](./多檔案的C程式-標頭檔、static與extern、連結錯誤與make.md#四符號表o-之間靠名字接起來)）；加了 `static`，名字就可以短 | `static int show(...)` 這種短名字只會出現在檔案內部 |
+| 全域變數很少 | 真的要全域的，帶前綴、在標頭檔用 `extern` 宣告；少數歷史很久的例外名字很短 | `extern unsigned long volatile ... jiffies;`（`jiffies.h`:86） |
+| `__` 開頭 | 「低一層」的版本：通常少做檢查或不拿鎖，呼叫的人自己負責 | `__f_setown()`／`f_setown()`（`fs.h`:1392、1393）、`__msecs_to_jiffies()`（`jiffies.h`:490） |
+| `_locked` 結尾 | 通常表示呼叫前已經拿著鎖 | `bpf_set_dentry_xattr_locked()`（`bpf_lsm.h`:53） |
+| `is_locked` 結尾 | 不一樣：這是**判斷**「有沒有上鎖」，回傳真假 | `bit_spin_is_locked()`（`bit_spinlock.h`:105） |
+| `struct` 欄位的縮寫前綴 | 欄位名帶所屬 `struct` 的縮寫，`grep i_size` 不會撈到別的 `struct` 的 `size`；舊慣例，新的 `struct` 不一定照做 | `inode` 的 `i_size`（`fs.h`:799）、`dentry` 的 `d_op`（`dcache.h`:108）、`file` 的 `f_pos` |
+| 操作表 | `<物件>_operations` 或 `<物件>_ops` | `file_operations`、`seq_operations`、`regulator_ops`（[LWN 導讀第 3 週第三節第 2 段](../lwn/LWN導讀-03-Object-oriented-design-patterns-in-the-kernel-part-1-kernel用C寫物件導向-操作表放哪裡與NULL函式指標.md#第-2-段method-dispatch最單純的操作表)） |
+
+**`__` 開頭在使用者空間不要用**：C 標準把 `__` 開頭（以及 `_` 加大寫字母開頭）的名字保留給「實作」——編譯器和標準函式庫。kernel 不連 libc，自己就是實作，所以可以用；你寫的使用者空間程式（課程作業）用了，可能跟 glibc 或 gcc 內部的名字撞到。
+
+**寫作業時怎麼套用**：照第一張表就好；第二張表是讀 kernel 原始碼時用來猜名字意思的——看到 `__foo()` 先想「這是少了檢查或鎖的版本，真正的入口是 `foo()`」，看到 `foo_locked()` 先去找呼叫它的地方拿了哪把鎖。
+
