@@ -779,6 +779,11 @@ def build_index(domains, converted, md, courses):
 
 
 def main():
+    # 先重算 learning/複習排程.md 的〈統計：每天到期幾題〉（排程表改了，統計跟著改）
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import review_stats
+    review_stats.update()
+
     files = note_files()
     converted = {f.as_posix() for f in files}
     md = make_md()
