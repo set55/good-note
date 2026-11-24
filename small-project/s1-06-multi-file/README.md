@@ -42,6 +42,7 @@
 | [`examples/symbols/`](./examples/symbols/) | [`sym.c`](./examples/symbols/sym.c)、[`other.c`](./examples/symbols/other.c) | [第一節](../../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#一本課在做什麼編譯器一次只看一個-c)〈上面說的「符號」到底是什麼〉（2026-10-20 提問） | 函式、全域變數、`extern` 變成符號，區域變數不是；機器碼的洞上標的是符號名 |
 | [`examples/quiz-noinclude/`](./examples/quiz-noinclude/) | [`mathx.h`](./examples/quiz-noinclude/mathx.h)、[`mathx.c`](./examples/quiz-noinclude/mathx.c)、[`main.c`](./examples/quiz-noinclude/main.c) | [自我測驗](../../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#自我測驗)第 2 題參考答案（2026-10-22 批改時補） | 定義改成 `int` 又沒引入自己的標頭檔：編譯、連結都過，執行印 1410065408 |
 | [`examples/quiz-extern-only/`](./examples/quiz-extern-only/) | [`hits.h`](./examples/quiz-extern-only/hits.h)、[`hits.c`](./examples/quiz-extern-only/hits.c)、[`hits_main.c`](./examples/quiz-extern-only/hits_main.c) | [自我測驗](../../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#自我測驗)第 4 題參考答案（2026-10-22 批改時補） | 標頭檔改成 `extern` 卻沒有任何 `.c` 寫定義 → `undefined reference to 'hits'` |
+| [`examples/call-data/`](./examples/call-data/) | [`use.c`](./examples/call-data/use.c)、[`data.c`](./examples/call-data/data.c) | [第十節〈課後討論〉第 1 章](../../html/c/多檔案的C程式-標頭檔、static與extern、連結錯誤與make.html#1-連結器把函式呼叫接到變數上執行時跳進-data-會怎樣)（2026-11-23 提問） | 函式呼叫被接到變數上：連結成功，先印 `start`，跳進 `.data`（`RW`、不可執行）被 `SIGSEGV` 殺掉 |
 
 ---
 

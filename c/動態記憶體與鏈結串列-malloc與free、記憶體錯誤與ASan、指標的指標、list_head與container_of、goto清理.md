@@ -1,0 +1,1724 @@
+# 執行時才知道要多少記憶體怎麼辦？—— `malloc`／`free`、五種記憶體錯誤與 ASan、指標的指標、kernel 的 `list_head` 與 `container_of`、`goto` 集中清理
+
+> 課程：[Linux 與系統程式系統化學習](../learning/課程目錄.md#linux-與系統程式系統化學習)｜第 ① 站第 11 課
+> 日期：2026-11-24
+> 情境：第 ① 站「C 補完」（第 9～12 課）的第三課。教材 CS:APP 9.9（動態記憶體配置，只到 API 與配置器的基本版面）、9.11（常見的記憶體錯誤）；kernel 的 `include/linux/list.h`、`include/linux/container_of.h`；`Documentation/process/coding-style.rst` 第 7 節。kernel 裡幾乎每個物件都是動態配置、串在串列上的（行程、開啟的檔案、網路連線），而且每個函式都要在錯誤時把拿到的資源一樣一樣還回去；這一課把這三件事在使用者空間先做一次。
+> 對應檔案：範例原始碼在 [`small-project/s1-11-malloc-list/examples/`](../small-project/s1-11-malloc-list/examples/)（進 git）；`container_of`、`list_add`、`list_del` 引自本機 `/usr/src/linux-hwe-7.0-headers-7.0.0-43/include/linux/`（kernel 標頭檔，系統檔案，不進 git）。
+> 適用範圍：Ubuntu 24.04、x86-64、gcc 13.3、glibc 2.39。`malloc` 的區塊大小、`0x21` 這種標頭值是 glibc 的實作細節，換一套 `malloc`（musl、jemalloc）就不同；API 的行為（失敗回傳 `NULL`、`free(NULL)` 沒事）是 C 標準規定的。
+
+**一句話結論：`malloc` 從堆積（heap）切一塊給你，內容是上一個用過的人留下的垃圾，用完要 `free` 還回去——還早了（use-after-free）、還兩次（double free）、忘了還（leak）、寫超過（overflow）、沒給初值就讀（uninitialized），是 C 的五種記憶體錯誤，平常跑不一定出事，用 `-fsanitize=address` 才抓得到。改呼叫者的指標要傳「指標的指標」，`**pp` 讓刪除串列節點不必特判第一個。kernel 的串列反過來把 `struct list_head` 嵌在物件裡，用 `container_of`（成員位址減掉 `offsetof`）從串列節點退回整個物件，一個物件可以同時掛在好幾條串列上。函式拿了好幾樣資源時，錯誤路徑用 `goto` 跳到結尾，依「拿的相反順序」一樣一樣還。**
+
+---
+
+## 目錄
+
+- [一、本課在做什麼：大小要到執行時才知道](#一本課在做什麼大小要到執行時才知道)
+- [二、`malloc`、`calloc`、`realloc`、`free`](#二malloccallocreallocfree)
+- [三、五種記憶體錯誤，用 ASan 抓](#三五種記憶體錯誤用-asan-抓)
+- [四、指標的指標：要改呼叫者的指標](#四指標的指標要改呼叫者的指標)
+- [五、單向鏈結串列：Linus 的 `**pp`](#五單向鏈結串列linus-的-pp)
+- [六、kernel 的串列：`list_head` 與 `container_of`](#六kernel-的串列list_head-與-container_of)
+- [七、`goto` 集中清理資源](#七goto-集中清理資源)
+- [八、本課用到的工具、選項與完整清單](#八本課用到的工具選項與完整清單)
+- [九、動手作業](#九動手作業)
+- [自我測驗](#自我測驗)
+
+---
+
+## 一、本課在做什麼：大小要到執行時才知道
+
+到第 10 課為止，我們的資料都有固定大小：區域變數放在堆疊（stack），函式回傳就消失；全域變數放在 `.data`／`.bss`，大小在編譯時就定好。可是很多東西要到執行時才知道要多少：
+
+- `wc` 讀一個檔案，不知道有幾行；shell 讀一行指令，不知道多長；
+- kernel 每 `fork` 一次就要一個新的 `struct task_struct`，每 `open` 一次就要一個新的 `struct file`，用完就要還，數量隨時在變。
+
+這一課回答四個問題：
+
+1. **執行時怎麼要一塊記憶體、怎麼還？** `malloc` 家族，以及 glibc 實際怎麼切（第二節）。
+2. **用錯會怎樣？** 五種記憶體錯誤：平常可能安靜地錯、晚很久才當掉，用 AddressSanitizer（ASan，位址消毒器）當場抓（第三節）。
+3. **怎麼把動態配置的物件串起來？** 指標的指標（第四節）、單向串列與 Linus 的 `**pp`（第五節）、kernel 的嵌入式串列 `list_head` 與 `container_of`（第六節）。
+4. **拿了好幾樣資源，中途失敗怎麼還乾淨？** `goto` 集中清理（第七節）。
+
+主線位置：[第 3 課〈C 不檢查邊界〉](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#五c-不檢查邊界越界的三種下場)看過堆疊上的越界；這一課換到堆積上。[第 10 課〈`offsetof` 反過來用〉](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#offsetof-反過來用下一課的-container_of)預告過的 `container_of`，在第六節正式登場。堆積底下怎麼向 kernel 要分頁（`brk`、`mmap`）、虛擬記憶體怎麼運作，是第 ③ 站的內容，這裡只看一眼系統呼叫。
+
+---
+
+## 二、`malloc`、`calloc`、`realloc`、`free`
+
+### 文法：四個函式
+
+`man 3 malloc` 這一頁一共 5 個函式（下表 4 個，加上 glibc 2.26 起的 `reallocarray`），標頭檔都是 `<stdlib.h>`：
+
+| 函式 | 做什麼 | 失敗時 | 內容 |
+|---|---|---|---|
+| `void *malloc(size_t size)` | 要 `size` byte | 回傳 `NULL` | **不初始化**（上一個用過的人留下的東西） |
+| `void *calloc(size_t n, size_t size)` | 要 `n` 個、每個 `size` byte | 回傳 `NULL`；**`n * size` 溢位也回傳 `NULL`** | 全部清成 0 |
+| `void *realloc(void *p, size_t size)` | 把 `p` 那塊改成 `size` byte，**可能搬到別的位址**，舊內容複製過去 | 回傳 `NULL`，**原本那塊還在、還是你的** | 舊的部分保留，多出來的不初始化 |
+| `void free(void *p)` | 把 `p` 那塊還回去 | — | `free(NULL)` 什麼都不做 |
+| `void *reallocarray(void *p, size_t n, size_t size)` | 等於 `realloc(p, n * size)`，但會檢查乘法溢位 | 回傳 `NULL` | 同 `realloc` |
+
+幾個規則：
+
+- 回傳型別是 `void *`，在 C 裡會自動轉成任何物件指標，**不用（也不該）寫轉型**：`int *p = malloc(n * sizeof(*p));`。寫 `sizeof(*p)` 而不是 `sizeof(int)`，以後 `p` 換型別時不用跟著改——寫成 `sizeof(p)` 就是錯的（那是指標的大小 8，作業第 1 題會看到）。
+- `malloc` 回傳的位址對齊到 16（x86-64 glibc），任何型別都能放。
+- `realloc(NULL, n)` 等於 `malloc(n)`。
+- 只有 `malloc`／`calloc`／`realloc` 給的位址可以交給 `free`，而且只能交一次。
+
+### 實驗：一塊實際佔多少
+
+`heap.c`（檔案：[`heap.c`](../small-project/s1-11-malloc-list/examples/heap/heap.c)）連要三塊，印出位址、`malloc_usable_size`（glibc 專有，`<malloc.h>`，回傳這塊實際可以用幾 byte），再偷看每塊**前面** 8 byte：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <malloc.h>
+
+int main(void)
+{
+	char *a = malloc(10);
+	char *b = malloc(10);
+	char *c = malloc(100);
+
+	printf("a = %p\nb = %p\nc = %p\n", (void *)a, (void *)b, (void *)c);
+	printf("b - a = %td, c - b = %td\n", b - a, c - b);
+	printf("usable: a = %zu, c = %zu\n",
+	       malloc_usable_size(a), malloc_usable_size(c));
+	printf("a 前面 8 byte = %#zx\n", ((size_t *)a)[-1]);
+	printf("c 前面 8 byte = %#zx\n", ((size_t *)c)[-1]);
+
+	free(a);
+	free(b);
+	free(c);
+	free(NULL);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra heap.c -o heap && ./heap
+a = 0x5c9252f182a0
+b = 0x5c9252f182c0
+c = 0x5c9252f182e0
+b - a = 32, c - b = 32
+usable: a = 24, c = 104
+a 前面 8 byte = 0x21
+c 前面 8 byte = 0x71
+```
+
+- 要 10 byte，下一塊卻在 32 byte 之後：glibc 把堆積切成**區塊（chunk）**，每塊開頭有 8 byte 的**標頭**記著這塊多大，區塊大小是「要的 byte＋8」往上補到 16 的倍數，最小 32。10＋8＝18 → 32；100＋8＝108 → 112。
+- 標頭的值：`a` 前面是 `0x21`＝32＋1，`c` 前面是 `0x71`＝112＋1。大小一定是 16 的倍數，最低的幾個位元用不到，glibc 拿最低位元當旗標 `PREV_INUSE`（前一塊正在使用）。
+- 可用大小 24 而不是 10：區塊 32 扣掉自己的 8 byte 標頭剩 24（下一塊開頭還有 8 byte 欄位，只在這塊被 `free` 之後才用，所以使用中可以借來放資料）。**但你只能用你要的 10 byte**，多出來的是實作細節。
+- 第一塊在 `…2a0` 不在 `…000`：堆積開頭 `0x290` byte 是 glibc 自己的管理資料（每條執行緒的快取 tcache）。
+- 這張版面說明了為什麼越界寫入的後果常常**晚很久才出現**：寫超過你那一塊，蓋到的是**下一塊的標頭**，程式當下照跑，等到 `free` 或下一次 `malloc` 去讀那個標頭，glibc 才發現不對，那時已經離犯錯的那行很遠了（第三節）。
+
+```text
+              a                        b                        c
+  ┌────────┬────────────────────────┬────────┬───────────────┬────────┬──────────────
+  │ 0x21   │ a 的 24 byte           │ 0x21   │ b 的 24 byte  │ 0x71   │ c 的 104 byte
+  └────────┴────────────────────────┴────────┴───────────────┴────────┴──────────────
+  …298     …2a0                     …2b8     …2c0            …2d8     …2e0
+  ◀────── a 的區塊 32 byte ────────▶◀──── b 的區塊 32 ───────▶◀── c 的區塊 112 ──
+```
+
+上圖的位址是上面那次執行的值（只寫最後三位）；`malloc` 回傳的位址指向標頭**後面**。
+
+### 實驗：`malloc` 不清 0、`calloc` 清 0、`realloc` 會搬家
+
+`alloc.c`（檔案：[`alloc.c`](../small-project/s1-11-malloc-list/examples/heap/alloc.c)）：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+
+static void show(const char *tag, const int *p, int n)
+{
+	printf("%-8s", tag);
+	for (int i = 0; i < n; i++)
+		printf(" %d", p[i]);
+	printf("\n");
+}
+
+int main(void)
+{
+	int *p = malloc(8 * sizeof(*p));
+	if (!p)
+		return 1;
+	for (int i = 0; i < 8; i++)
+		p[i] = 100 + i;
+	show("p", p, 8);
+	free(p);
+
+	int *q = malloc(8 * sizeof(*q));	/* 同樣大小，再要一次 */
+	if (!q)
+		return 1;
+	printf("q == 舊的 p ? %s\n", q == p ? "是" : "不是");
+	show("q", q, 8);
+
+	int *z = calloc(8, sizeof(*z));
+	if (!z)
+		return 1;
+	show("z", z, 8);
+
+	/* realloc：長大，內容保留，位址可能換 */
+	int *old = q;
+	int *tmp = realloc(q, 100000 * sizeof(*q));
+	if (!tmp) {
+		free(q);
+		return 1;
+	}
+	q = tmp;
+	printf("realloc 後位址%s\n", q == old ? "沒變" : "換了");
+	show("q", q, 8);
+
+	/* calloc 會檢查乘法溢位，malloc(n * size) 不會 */
+	size_t n = SIZE_MAX / 4 + 2;
+	printf("n * 4 = %zu\n", n * 4);
+	void *x = calloc(n, 4);
+	printf("calloc(n, 4) = %p\n", x);
+
+	free(q);
+	free(z);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra alloc.c -o alloc && ./alloc
+p        100 101 102 103 104 105 106 107
+q == 舊的 p ? 是
+q        1390007189 6 0 0 104 105 106 107
+z        0 0 0 0 0 0 0 0
+realloc 後位址換了
+q        1390007189 6 0 0 104 105 106 107
+n * 4 = 4
+calloc(n, 4) = (nil)
+```
+
+- **`malloc` 不清 0**：`free(p)` 之後馬上要同樣大小，拿到的就是同一塊（`q == p`），後半的 `104 105 106 107` 是 `p` 留下的。「作業系統給的新分頁都是 0」只對**第一次**從 kernel 拿來的記憶體成立；`free` 掉的區塊不會還給 kernel，而是留在 glibc 手上給下一個人用。
+- 前 16 byte 被改掉了：`free` 時 glibc 把這塊放進 tcache 的串列，在使用者區的開頭寫進「下一塊的位址」（8 byte，經過一個簡單的編碼保護，所以看起來是亂數 `1390007189 6`）和一個 8 byte 的檢查值；`malloc` 再拿出來時把檢查值清成 0（`0 0`）。**`free` 掉的記憶體會被配置器拿去當自己的資料用**——這是 use-after-free 會搞壞配置器的原因（第三節）。
+- **`calloc` 全部是 0**。
+- **`realloc` 換了位址**：要 400000 byte 原地長不下，搬到別處、前面的內容複製過去（`q` 前 8 個一樣）。所以 `realloc` 之後**舊指標不能再用**，而且一定要這樣寫：
+
+  ```c
+  int *tmp = realloc(q, newsize);
+  if (!tmp) {
+  	/* q 還有效，自己決定要 free 還是繼續用 */
+  }
+  q = tmp;
+  ```
+
+  寫成 `q = realloc(q, newsize);` 的話，失敗時 `q` 被蓋成 `NULL`，原本那塊再也找不到——洩漏（作業第 1 題）。
+- **`calloc` 檢查乘法溢位**：`n * 4` 在 64 位元無號整數上回繞成 4（[第 2 課第八節〈溢位〉](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md#八溢位無號回繞有號是未定義行為)），`malloc(n * 4)` 會開心地給你 4 byte，接著你以為有 `n` 個元素、一路寫下去就越界了；`calloc(n, 4)` 發現乘起來超過 `SIZE_MAX`，回傳 `NULL`。kernel 有同樣的設計：`kcalloc()`、`kmalloc_array()`、`array_size()` 都會檢查。
+
+### 大塊的直接跟 kernel 要：`brk` 與 `mmap`
+
+`big.c`（檔案：[`big.c`](../small-project/s1-11-malloc-list/examples/heap/big.c)）要一小塊、一大塊，用 `strace` 看它呼叫了哪些系統呼叫：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void)
+{
+	char *small = malloc(1000);
+	char *big = malloc(200000);
+
+	printf("small = %p\nbig   = %p\n", (void *)small, (void *)big);
+	free(big);
+	free(small);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra big.c -o big && strace -e trace=brk,mmap,munmap ./big
+（載入器與 libc 自己的 mmap 省略）
+brk(NULL)                               = 0x5622e049c000
+brk(0x5622e04bd000)                     = 0x5622e04bd000
+mmap(NULL, 200704, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x773bffbcf000
+munmap(0x773bffbcf000, 200704)          = 0
+small = 0x5622e049c2a0
+big   = 0x773bffbcf010
++++ exited with 0 +++
+```
+
+- 第一次 `malloc` 時，glibc 用 `brk` 把堆積的尾端往上推 `0x21000`（132 KiB），之後的小區塊都從這一大片切，不必每次進 kernel。`small` 就在這片的 `+0x2a0`。
+- 200000 byte 超過門檻（預設 128 KiB，`M_MMAP_THRESHOLD`），glibc 直接用 `mmap` 要一段新的分頁（200000＋16 byte 標頭，補到 4096 的倍數＝200704），`big` 在那段的 `+0x10`；`free(big)` 立刻 `munmap` 還給 kernel。
+- 小區塊 `free` 之後**不會**還給 kernel，只是回到 glibc 的空閒串列——這就是 `alloc.c` 裡 `q` 拿到舊資料的原因。`brk`／`mmap`、分頁、為什麼新分頁一定是 0，是第 ③ 站的內容。
+
+---
+
+## 三、五種記憶體錯誤，用 ASan 抓
+
+CS:APP 9.11 列了十種常見的記憶體錯誤；跟動態配置直接相關、kernel 的 bug 報告裡最常見的是這五種：
+
+| 錯誤 | 做了什麼 | 不開 ASan 跑起來 | ASan 的報告 |
+|---|---|---|---|
+| 洩漏（memory leak） | 要了沒還 | 完全正常 | `LeakSanitizer: detected memory leaks` |
+| 釋放後使用（use-after-free，UAF） | `free` 之後還讀寫 | 讀到垃圾、照跑 | `heap-use-after-free` |
+| 重複釋放（double free） | 同一塊 `free` 兩次 | glibc 有時抓得到（`abort`），有時抓不到 | `attempting double-free` |
+| 越界（heap buffer overflow） | 寫或讀超過要的大小 | 常常照跑、結果正確 | `heap-buffer-overflow` |
+| 未初始化（uninitialized read） | 沒給值就讀 | 看運氣 | **抓不到**（要用別的工具） |
+
+**ASan 怎麼用**：編譯和連結都加 `-fsanitize=address`，再加 `-g` 讓報告有行號。它在每個記憶體存取前插一段檢查，對照一份「影子記憶體（shadow memory）」：程式的每 8 byte 對應 1 byte 的影子，記著這 8 byte 能不能碰。每塊 `malloc` 的前後多放一段不能碰的**紅區（redzone）**；`free` 掉的區塊不馬上給別人，先放進**隔離區（quarantine）**、標成不能碰。所以越界碰到紅區、UAF 碰到隔離區，都會當場被抓，而且報告裡有「在哪裡配置、在哪裡釋放」。代價是程式變慢約 2 倍、記憶體用量變大，只在測試時開。發現錯誤時 ASan 印報告、結束狀態 1。
+
+下面每個實驗都跑兩次：一般編譯、加 ASan。ASan 報告裡呼叫堆疊的 libc 那幾行（`__libc_start_call_main`、`_start`）與路徑前綴省略，其他照原樣。
+
+### ① 洩漏：`leak.c`
+
+`leak.c`（檔案：[`leak.c`](../small-project/s1-11-malloc-list/examples/errors/leak.c)）：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char *dup_upper(const char *s)
+{
+	size_t n = strlen(s);
+	char *p = malloc(n + 1);
+
+	if (!p)
+		return NULL;
+	for (size_t i = 0; i <= n; i++)
+		p[i] = (s[i] >= 'a' && s[i] <= 'z') ? s[i] - 32 : s[i];
+	return p;
+}
+
+int main(void)
+{
+	char *a = dup_upper("hello");
+	char *b = dup_upper("world");
+
+	printf("%s %s\n", a, b);
+	free(a);			/* 忘了 free(b) */
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra -g leak.c -o leak && ./leak; echo "exit=$?"
+HELLO WORLD
+exit=0
+```
+
+```text
+$ gcc -Wall -Wextra -g -fsanitize=address leak.c -o leak_asan && ./leak_asan; echo "exit=$?"
+HELLO WORLD
+
+=================================================================
+==21604==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 6 byte(s) in 1 object(s) allocated from:
+    #0 0x775050cfd9c7 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0x5b505a8e8298 in dup_upper …/errors/leak.c:8
+    #2 0x5b505a8e8464 in main …/errors/leak.c:20
+
+SUMMARY: AddressSanitizer: 6 byte(s) leaked in 1 allocation(s).
+exit=1
+```
+
+- 一般執行完全正常：程式結束時 kernel 把整個行程的記憶體收回，洩漏看不出來。問題在**跑很久的程式**（伺服器、kernel 本身）：每次洩漏一點，越用越多。kernel 沒有「結束時收回」這回事，洩漏的記憶體一直到關機都拿不回來。
+- 洩漏檢查（LeakSanitizer，LSan）在程式**結束時**掃一遍：還有哪些區塊沒人指著。報告寫的是**配置的地方**（`leak.c:8`，從 `main` 第 20 行呼叫）——它不知道你「應該在哪裡 `free`」，那要自己想。6 byte 就是 `"WORLD"` 加 `'\0'`。
+- 「Direct leak」是指沒有任何指標指著這塊；「Indirect leak」是只被另一塊洩漏的記憶體指著（例如串列的頭洩漏了，後面的節點都算 indirect）。
+- **一個陷阱：LSan 報告洩漏時，`stdout` 如果接到管線或檔案，緩衝區裡還沒寫出去的輸出會不見**（`./leak_asan > out.txt` 之後 `out.txt` 是 0 byte，本機實測）。LSan 在結束的收尾階段做檢查，發現洩漏就直接用 `_exit` 結束，`stdout` 的緩衝區沒機會寫出去（`stdout` 的緩衝見 [第 8 課第五節〈輸出順序為什麼會變〉](./寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.md#輸出順序為什麼會變stdout-有緩衝stderr-沒有)）。直接在終端機跑（行緩衝）就看得到。
+
+### ② 釋放後使用：`uaf.c`
+
+`uaf.c`（檔案：[`uaf.c`](../small-project/s1-11-malloc-list/examples/errors/uaf.c)）：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+struct node {
+	int val;
+	struct node *next;
+};
+
+int main(void)
+{
+	struct node *n = malloc(sizeof(*n));
+
+	if (!n)
+		return 1;
+	n->val = 42;
+	n->next = NULL;
+	free(n);
+	printf("val = %d\n", n->val);	/* free 之後還在用 */
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra -g uaf.c -o uaf && ./uaf; echo "exit=$?"
+uaf.c: In function ‘main’:
+uaf.c:18:9: warning: pointer ‘n’ used after ‘free’ [-Wuse-after-free]
+   18 |         printf("val = %d\n", n->val);   /* free 之後還在用 */
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+uaf.c:17:9: note: call to ‘free’ here
+   17 |         free(n);
+      |         ^~~~~~~
+val = 503047060
+exit=0
+```
+
+```text
+$ gcc -Wall -Wextra -g -fsanitize=address uaf.c -o uaf_asan && ./uaf_asan; echo "exit=$?"
+（同樣的編譯警告省略）
+=================================================================
+==21618==ERROR: AddressSanitizer: heap-use-after-free on address 0x502000000010 at pc 0x564f65404339 bp 0x7ffdce43eaf0 sp 0x7ffdce43eae0
+READ of size 4 at 0x502000000010 thread T0
+    #0 0x564f65404338 in main …/errors/uaf.c:18
+
+0x502000000010 is located 0 bytes inside of 16-byte region [0x502000000010,0x502000000020)
+freed by thread T0 here:
+    #0 0x7286d08fc4d8 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
+    #1 0x564f65404309 in main …/errors/uaf.c:17
+
+previously allocated by thread T0 here:
+    #0 0x7286d08fd9c7 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0x564f6540427e in main …/errors/uaf.c:11
+
+SUMMARY: AddressSanitizer: heap-use-after-free …/errors/uaf.c:18 in main
+Shadow bytes around the buggy address:
+（前面 5 行都是 00，省略）
+=>0x502000000000: fa fa[fd]fd fa fa fa fa fa fa fa fa fa fa fa fa
+exit=1
+```
+
+- 一般執行印出 `503047060` 而不是 42：`free` 時 glibc 在這塊開頭寫了 tcache 的「下一塊」編碼值（第二節〈`malloc` 不清 0〉），`val` 剛好在開頭。如果這時別人 `malloc` 拿到同一塊、寫了自己的資料，你讀到的就是別人的資料；更糟的是**寫入**——你會蓋掉別人的資料或配置器的串列。kernel 的 UAF 是最常見的安全漏洞類型之一。
+- gcc 12 起有 `-Wuse-after-free`（包含在 `-Wall`），這種「同一個函式裡、看得出來」的可以在編譯時抓到；指標經過別的函式、存在 `struct` 裡就看不到了，要靠 ASan。
+- ASan 報告三段：**哪裡讀**（第 18 行，讀 4 byte）、**在哪裡 `free` 的**（第 17 行）、**在哪裡 `malloc` 的**（第 11 行）。
+- 影子位元組：`fd` 是「已釋放」（Freed heap region），`fa` 是紅區（Heap left redzone）；`[ ]` 括起來的是出事的那 8 byte。`16-byte region` 是 `struct node` 的大小（`int` 4＋padding 4＋指標 8，[第 10 課〈對齊規則〉](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#對齊規則每個欄位放在自己大小的倍數上)）。
+
+### ③ 重複釋放：`dfree.c`
+
+`dfree.c`（檔案：[`dfree.c`](../small-project/s1-11-malloc-list/examples/errors/dfree.c)）：
+
+```c
+#include <stdlib.h>
+
+int main(void)
+{
+	char *p = malloc(32);
+	char *alias = p;
+
+	free(p);
+	free(alias);			/* 同一塊 free 兩次 */
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra -g dfree.c -o dfree && ./dfree; echo "exit=$?"
+（-Wuse-after-free 警告：pointer ‘alias’ used after ‘free’，省略）
+free(): double free detected in tcache 2
+exit=134
+```
+
+```text
+$ gcc -Wall -Wextra -g -fsanitize=address dfree.c -o dfree_asan && ./dfree_asan; echo "exit=$?"
+=================================================================
+==21641==ERROR: AddressSanitizer: attempting double-free on 0x503000000040 in thread T0:
+    #0 0x7cb88b6fc4d8 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
+    #1 0x607710b421e2 in main …/errors/dfree.c:9
+
+0x503000000040 is located 0 bytes inside of 32-byte region [0x503000000040,0x503000000060)
+freed by thread T0 here:
+    #1 0x607710b421d6 in main …/errors/dfree.c:8
+
+previously allocated by thread T0 here:
+    #1 0x607710b421be in main …/errors/dfree.c:5
+
+SUMMARY: AddressSanitizer: double-free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52 in free
+==21641==ABORTING
+exit=1
+```
+
+- 一般執行這次被抓到了：glibc 的 `free` 會檢查「這塊是不是已經在 tcache 裡」（就是第二節看到的那個檢查值），是的話印 `free(): double free detected in tcache 2` 並呼叫 `abort()`，行程被 `SIGABRT`（6）殺掉，結束狀態 128＋6＝134（[第 3 課〈結束狀態 139 和 134 是什麼〉](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#結束狀態-139-和-134-是什麼)）。但 glibc 只檢查得到最簡單的情況；中間隔了別的 `free`、`malloc`，就可能抓不到，結果是**同一塊被配給兩個人**。
+- 用 `alias` 是故意的：真實的 double free 幾乎都是「兩個指標指著同一塊，兩邊各以為自己負責 `free`」。把 `p` 設成 `NULL` 擋不住 `alias`。解法是講清楚**誰擁有這塊記憶體**（誰負責 `free`），kernel 用參考計數（`kref`）處理「好幾個人共用」的情況。
+
+### ④ 越界：`overflow.c`
+
+`overflow.c`（檔案：[`overflow.c`](../small-project/s1-11-malloc-list/examples/errors/overflow.c)）：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void)
+{
+	const char *src = "hello";
+	char *p = malloc(strlen(src));	/* 少算了結尾的 '\0' */
+
+	if (!p)
+		return 1;
+	strcpy(p, src);
+	printf("%s\n", p);
+	free(p);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra -g overflow.c -o overflow && ./overflow; echo "exit=$?"
+hello
+exit=0
+```
+
+```text
+$ gcc -Wall -Wextra -g -fsanitize=address overflow.c -o overflow_asan && ./overflow_asan; echo "exit=$?"
+=================================================================
+==21654==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x502000000015 at pc 0x78d7d92a7923 bp 0x7ffc99e6a2c0 sp 0x7ffc99e69a68
+WRITE of size 6 at 0x502000000015 thread T0
+    #0 0x78d7d92a7922 in strcpy ../../../../src/libsanitizer/asan/asan_interceptors.cpp:563
+    #1 0x5ca75843a298 in main …/errors/overflow.c:12
+
+0x502000000015 is located 0 bytes after 5-byte region [0x502000000010,0x502000000015)
+allocated by thread T0 here:
+    #0 0x78d7d92fd9c7 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0x5ca75843a273 in main …/errors/overflow.c:8
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow ../../../../src/libsanitizer/asan/asan_interceptors.cpp:563 in strcpy
+Shadow bytes around the buggy address:
+（前面 5 行都是 00，省略）
+=>0x502000000000: fa fa[05]fa fa fa fa fa fa fa fa fa fa fa fa fa
+（後面都是 fa，省略）
+exit=1
+```
+
+- 一般執行**結果完全正確**：要 5 byte，glibc 實際給 24 byte（第二節），多寫的 `'\0'` 落在可用範圍內，什麼事都沒有。這就是越界最可怕的地方：測試都過，換個大小（剛好 24、25 byte）或換一套 `malloc` 才出事。
+- ASan 不管 glibc 實際給多少，**只認你要的 5 byte**：影子位元組 `05` 表示「這 8 byte 只有前 5 個可以碰」，第 6 個 byte（`0x…15`）就是越界。報告說 `strcpy` 想寫 6 byte，位置是「5-byte region 之後 0 byte」。
+- 這也是 `strlen` 和陣列大小差 1 的老問題（[第 3 課第四節〈字串〉](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#四字串以-0-結尾的-char-陣列)）。
+
+### ⑤ 未初始化：`uninit.c`
+
+`uninit.c`（檔案：[`uninit.c`](../small-project/s1-11-malloc-list/examples/errors/uninit.c)）：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void)
+{
+	int *sum = malloc(sizeof(*sum));	/* 沒給初值 */
+
+	if (!sum)
+		return 1;
+	for (int i = 1; i <= 3; i++)
+		*sum += i;
+	printf("sum = %d\n", *sum);
+	free(sum);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra -g uninit.c -o uninit && ./uninit; echo "exit=$?"
+sum = 6
+exit=0
+```
+
+```text
+$ gcc -Wall -Wextra -g -fsanitize=address uninit.c -o uninit_asan && ./uninit_asan; echo "exit=$?"
+sum = -1094795580
+exit=0
+```
+
+- 一般執行「剛好」是 6：這是程式第一次 `malloc`，拿到的是 kernel 剛給的、全是 0 的分頁。只要前面有人用過再 `free`（第二節的 `q`），就會是垃圾。
+- ASan **沒有報錯**，結束狀態 0。ASan 只檢查「這個位址能不能碰」，不追蹤「這個值有沒有被寫過」。它做的是把新配置的記憶體填滿 `0xbe`，讓問題比較容易被看出來：`-1094795580` 就是 `0xbebebebe`＋6。
+- 抓未初始化的工具：
+  - gcc 的 `-Wmaybe-uninitialized`（`-Wall` 包含，但要 `-O1` 以上才有資料流分析）：`gcc -O2 -Wall` 編這支會警告 `‘*sum’ may be used uninitialized`（本機實測）；
+  - gcc 的靜態分析 `-fanalyzer`：`warning: use of uninitialized value ‘*sum’ [CWE-457]`（本機實測）；
+  - MemorySanitizer（`-fsanitize=memory`）：只有 clang 有；
+  - Valgrind 的 memcheck：不用重新編譯、直接 `valgrind ./uninit`，五種錯誤都抓得到（未初始化要等那個值**影響了分支或輸出**才報）。**本機沒有安裝，未實測**（`sudo apt install valgrind`）。
+
+### 五種錯誤的共同點
+
+除了洩漏，另外四種都是**未定義行為**：C 標準不規定會發生什麼，所以「一般執行結果正確」證明不了什麼。kernel 自己也有同樣的工具：KASAN（kernel 版的 ASan）、kmemleak（洩漏）、KMSAN（未初始化），測試 kernel 都會開；syzbot 這類模糊測試（fuzzing）每天回報的 bug 大多是這幾類。
+
+---
+
+## 四、指標的指標：要改呼叫者的指標
+
+C 的參數都是**傳值**：函式拿到的是呼叫者那個值的**複本**。要讓函式改呼叫者的 `int`，就傳 `int *`；同樣的道理，要讓函式改呼叫者的**指標**，就要傳「指向那個指標的指標」。
+
+最常見的場合是串列的頭：在最前面插一個節點，`main` 的 `head` 就要改成指向新節點。`remove.c`（第五節完整原始碼）裡的 `push_front`：
+
+```c
+static int push_front(struct node **headp, int val)
+{
+	struct node *n = malloc(sizeof(*n));
+
+	if (!n)
+		return -1;
+	n->val = val;
+	n->next = *headp;	/* 新節點接在原本的第一個前面 */
+	*headp = n;		/* 改的是 main 的 head */
+	return 0;
+}
+```
+
+呼叫寫 `push_front(&head, v)`。三個名字分清楚：
+
+| 寫法 | 型別 | 是什麼 |
+|---|---|---|
+| `headp` | `struct node **` | `main` 的 `head` 這個**變數的位址** |
+| `*headp` | `struct node *` | `main` 的 `head` 的**值**：第一個節點的位址 |
+| `**headp` | `struct node` | 第一個節點本身 |
+
+```text
+  main 的堆疊                          堆積
+  ┌──────────────┐   *headp       ┌─────┬──────┐     ┌─────┬──────┐
+  │ head ────────┼───────────────▶│ 1   │ next ┼────▶│ 2   │ NULL │
+  └──────────────┘                └─────┴──────┘     └─────┴──────┘
+        ▲
+        │ headp（push_front 的參數）
+```
+
+如果參數寫成 `struct node *head`，`head = n;` 改的是 `push_front` 自己的那份複本，函式一回傳就沒了，`main` 的 `head` 還是原本的值，新節點也沒人指著——洩漏。
+
+kernel 裡指標的指標隨處可見：`int (*probe)(…, struct foo **out)` 這類「把配置好的物件交回給呼叫者」的介面，以及下一節的串列操作。
+
+---
+
+## 五、單向鏈結串列：Linus 的 `**pp`
+
+[Linus 的 good taste 第 1 條〈消除特殊情況〉](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#1-消除特殊情況)用的經典例子，就是「從單向串列刪掉一個節點」。`remove.c`（檔案：[`remove.c`](../small-project/s1-11-malloc-list/examples/pp/remove.c)）寫了兩個版本：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+struct node {
+	int val;
+	struct node *next;
+};
+
+/* 指標的指標：改的是呼叫者的那個指標變數 */
+static int push_front(struct node **headp, int val)
+{
+	struct node *n = malloc(sizeof(*n));
+
+	if (!n)
+		return -1;
+	n->val = val;
+	n->next = *headp;
+	*headp = n;
+	return 0;
+}
+
+/* 版本一：要特判「刪的是第一個」 */
+static void remove_special(struct node **headp, int val)
+{
+	struct node *prev = NULL;
+	struct node *cur = *headp;
+
+	while (cur && cur->val != val) {
+		prev = cur;
+		cur = cur->next;
+	}
+	if (!cur)
+		return;
+	if (!prev)
+		*headp = cur->next;	/* 刪的是第一個 */
+	else
+		prev->next = cur->next;
+	free(cur);
+}
+
+/* 版本二：pp 指向「指向目前節點的那個指標」，第一個節點不必特判 */
+static void remove_pp(struct node **headp, int val)
+{
+	struct node **pp = headp;
+
+	while (*pp && (*pp)->val != val)
+		pp = &(*pp)->next;
+	if (*pp) {
+		struct node *victim = *pp;
+
+		*pp = victim->next;
+		free(victim);
+	}
+}
+
+static void print(const char *tag, const struct node *n)
+{
+	printf("%-16s", tag);
+	for (; n; n = n->next)
+		printf(" %d", n->val);
+	printf("\n");
+}
+
+static void free_all(struct node *n)
+{
+	while (n) {
+		struct node *next = n->next;
+
+		free(n);
+		n = next;
+	}
+}
+
+int main(void)
+{
+	struct node *head = NULL;
+
+	for (int v = 5; v >= 1; v--)
+		if (push_front(&head, v))
+			return 1;
+	print("start", head);
+	remove_special(&head, 1);
+	print("special del 1", head);
+	remove_special(&head, 4);
+	print("special del 4", head);
+	remove_pp(&head, 2);
+	print("pp del 2", head);
+	remove_pp(&head, 5);
+	print("pp del 5", head);
+	remove_pp(&head, 9);
+	print("pp del 9", head);
+	free_all(head);
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra -g -fsanitize=address,undefined remove.c -o remove && ./remove; echo "exit=$?"
+start            1 2 3 4 5
+special del 1    2 3 4 5
+special del 4    2 3 5
+pp del 2         3 5
+pp del 5         3
+pp del 9         3
+exit=0
+```
+
+兩個版本結果一樣（刪第一個、刪中間、刪最後一個、刪不存在的都對），ASan 和 UBSan 都沒報錯。差別在想法：
+
+- **版本一**想的是「節點」：找到要刪的 `cur`，把**前一個節點**的 `next` 改掉。但第一個節點沒有前一個節點，指著它的是 `head` 這個變數，所以要 `if (!prev)` 特判。
+- **版本二**想的是「指著節點的那個指標」：要刪一個節點，就是把**指著它的那個指標**改成指向它的下一個。第一個節點是被 `head` 指著，其他節點是被前一個節點的 `next` 指著——**兩者都是 `struct node *` 型別的一格記憶體**，`pp` 就指向那一格。`*pp = victim->next;` 對兩種情況都成立，特殊情況消失了。
+
+`pp` 怎麼走（刪 4，串列 `1 2 3 4 5`）：
+
+```text
+  開始  pp = &head ──────────▶ head ─▶ [1|next] ─▶ [2|next] ─▶ [3|next] ─▶ [4|next] ─▶ [5|NULL]
+  第 1 圈 pp = &(1 的 next)                ▲
+  第 2 圈 pp = &(2 的 next)                            ▲
+  第 3 圈 pp = &(3 的 next)：*pp 是 4，停                           ▲
+  *pp = victim->next：3 的 next 改成指向 5，free(4)
+```
+
+`while` 的那行 `pp = &(*pp)->next;` 由內往外讀：`*pp` 是目前節點的位址，`(*pp)->next` 是它的 `next` 欄位，`&` 取那個欄位的位址。`->` 比 `&` 優先，所以不用再加括號。
+
+`-O2` 的組合語言（`gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none remove.c`，只看 `remove_pp`；`.p2align` 對齊指示詞省略）：
+
+```asm
+remove_pp:
+	movq	%rdi, %rax            # %rax = pp = headp
+	movq	(%rdi), %rdi          # %rdi = *pp（目前節點）
+	testq	%rdi, %rdi
+	jne	.L19                  # 不是 NULL 就去比較
+	ret
+.L21:
+	leaq	8(%rdi), %rax         # pp = &cur->next（next 在偏移 8）
+	movq	8(%rdi), %rdi         # cur = cur->next
+	testq	%rdi, %rdi
+	je	.L18                  # 走到底了
+.L19:
+	cmpl	%esi, (%rdi)          # cur->val 跟 val 比
+	jne	.L21
+	movq	8(%rdi), %rdx         # victim->next
+	movq	%rdx, (%rax)          # *pp = victim->next
+	jmp	free@PLT              # 尾呼叫 free(victim)
+.L18:
+	ret
+```
+
+`pp` 就是 `%rax` 裡的一個位址，`pp = &(*pp)->next` 只是一條 `leaq 8(%rdi), %rax`——「指標的指標」在機器上沒有什麼特別，就是存著另一格記憶體的位址。
+
+---
+
+## 六、kernel 的串列：`list_head` 與 `container_of`
+
+### 兩種串法
+
+第五節的 `struct node` 把資料（`val`）和串列的指標（`next`）寫在同一個型別裡：要串 `struct task` 就要寫一個 `struct task_node`，要串 `struct file` 再寫一個，每種串列的插入、刪除都要重寫一次。通用的寫法有兩種：
+
+| 寫法 | 長相 | 問題 |
+|---|---|---|
+| 節點指向資料 | `struct node { void *data; struct node *next; };` | 每個物件要**多配置一個節點**；從物件找不到自己的節點；`void *` 沒有型別檢查 |
+| **把節點嵌在資料裡（intrusive list，嵌入式串列）** | `struct task { …; struct list_head all; };` | 沒有額外配置；一個物件可以嵌好幾個節點，**同時掛在好幾條串列上** |
+
+kernel 用的是第二種：`struct list_head` 只有兩個指標，不知道自己嵌在什麼東西裡。
+
+```c
+struct list_head {
+	struct list_head *next, *prev;
+};
+```
+
+（本機 `include/linux/types.h` 第 204 行。）
+
+### 環狀雙向、帶一個頭
+
+kernel 的串列有三個特點：
+
+1. **雙向**：有 `prev`，從任何一個節點都能直接把自己拿掉，不用像單向串列從頭找前一個。
+2. **環狀**：最後一個的 `next` 指回頭，頭的 `prev` 指向最後一個。
+3. **有一個不放資料的頭（sentinel，哨兵）**：串列本身就是一個獨立的 `struct list_head`。**空串列是「頭指向自己」**，不是 `NULL`。
+
+```text
+  空串列                      三個節點
+  ┌──────────┐               ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐
+  │ head     │               │ head     │───▶│ A.all    │───▶│ B.all    │───▶│ C.all    │──┐
+  │ next ─┐  │               │          │◀───│          │◀───│          │◀───│          │  │
+  │ prev ─┤  │               └──────────┘    └──────────┘    └──────────┘    └──────────┘  │
+  └───────┴──┘                  ▲  ▲ C.all.next 指回 head；head.prev 指向 C.all          │
+   都指回自己                     │  └──────────────────────────────────────────────────────┘
+```
+
+這三點加起來，就是第五節「消除特殊情況」的另一個答案：插入、刪除時，前後一定有節點（最差也是頭自己），**完全沒有 `NULL` 要檢查**。kernel 的 `list_add` 與 `list_add_tail` 是同一個函式，只是給的前後鄰居不同（本機 `include/linux/list.h`，`__list_add_valid` 是開了除錯選項才有作用的檢查）：
+
+```c
+static __always_inline void __list_add(struct list_head *new,
+				       struct list_head *prev,
+				       struct list_head *next)
+{
+	if (!__list_add_valid(new, prev, next))
+		return;
+
+	next->prev = new;
+	new->next = next;
+	new->prev = prev;
+	WRITE_ONCE(prev->next, new);
+}
+
+static __always_inline void list_add(struct list_head *new,
+				     struct list_head *head)
+{
+	__list_add(new, head, head->next);
+}
+
+static inline void list_add_tail(struct list_head *new, struct list_head *head)
+{
+	__list_add(new, head->prev, head);
+}
+```
+
+`list_add` 插在頭的後面（變成第一個，當堆疊用）；`list_add_tail` 插在頭的前面，在環狀串列裡就是**最後一個**（當佇列用）。`WRITE_ONCE` 是[第 10 課〈`volatile`〉](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#volatile每一次讀寫都要真的去碰記憶體)提過的那個，給不拿鎖就讀串列的人（RCU）看的。
+
+### `container_of`：從成員退回整個 `struct`
+
+走訪串列時拿到的是 `struct list_head *`——指向某個 `struct task` **裡面的 `all` 欄位**。要拿到整個 `struct task`，就把位址往回退「`all` 在 `struct task` 裡的偏移」：
+
+```c
+#define container_of(ptr, type, member) \
+	((type *)((char *)(ptr) - offsetof(type, member)))
+```
+
+- `(char *)(ptr)`：先轉成 `char *`，減法才是以 byte 為單位（[第 3 課第二節〈指標運算〉](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#二指標運算p--1-走一個元素不是一個-byte)：`struct list_head *` 減 1 會退 16 byte）。
+- `offsetof(type, member)`：成員在 `struct` 裡的偏移，編譯時就知道的常數（[第 10 課〈`offsetof` 反過來用〉](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#offsetof-反過來用下一課的-container_of)）。
+- 最後轉成 `type *`。
+
+kernel 的真正定義（本機 `include/linux/container_of.h` 第 19～24 行）多了一個型別檢查：
+
+```c
+#define container_of(ptr, type, member) ({				\
+	void *__mptr = (void *)(ptr);					\
+	static_assert(__same_type(*(ptr), ((type *)0)->member) ||	\
+		      __same_type(*(ptr), void),			\
+		      "pointer type mismatch in container_of()");	\
+	((type *)(__mptr - offsetof(type, member))); })
+```
+
+- `({ … })` 是 GNU C 的**敘述運算式（statement expression）**：大括號裡可以寫好幾個敘述，最後一個運算式的值是整體的值。
+- `static_assert(__same_type(…))`：編譯時檢查 `ptr` 的型別跟 `type` 的 `member` 一樣，傳錯成員會**編譯錯誤**，不會安靜地算出錯的位址。
+- `__mptr - offsetof(…)`：對 `void *` 做加減是 GNU 擴充（當成 1 byte 為單位），kernel 到處都這樣用。這幾個 GNU 擴充是第 12 課的內容。
+
+### 實驗：`mylist.h` 與 `tasks.c`
+
+kernel 的 `list.h` 依賴一堆 kernel 內部的標頭檔，不能直接在使用者程式 `#include`。`mylist.h`（檔案：[`mylist.h`](../small-project/s1-11-malloc-list/examples/klist/mylist.h)）照它的介面自己寫一份簡化版：
+
+```c
+/* mylist.h：照 kernel include/linux/list.h 的介面自己寫的簡化版（拿掉除錯檢查與 WRITE_ONCE） */
+#ifndef MYLIST_H
+#define MYLIST_H
+
+#include <stddef.h>
+
+struct list_head {
+	struct list_head *next, *prev;
+};
+
+#define LIST_HEAD_INIT(name) { &(name), &(name) }
+#define LIST_HEAD(name) struct list_head name = LIST_HEAD_INIT(name)
+
+/* 從成員的位址退回整個 struct 的位址 */
+#define container_of(ptr, type, member) \
+	((type *)((char *)(ptr) - offsetof(type, member)))
+
+#define list_entry(ptr, type, member) container_of(ptr, type, member)
+
+static inline void INIT_LIST_HEAD(struct list_head *list)
+{
+	list->next = list;
+	list->prev = list;
+}
+
+static inline void __list_add(struct list_head *new,
+			      struct list_head *prev, struct list_head *next)
+{
+	next->prev = new;
+	new->next = next;
+	new->prev = prev;
+	prev->next = new;
+}
+
+/* 插在 head 後面（當堆疊用） */
+static inline void list_add(struct list_head *new, struct list_head *head)
+{
+	__list_add(new, head, head->next);
+}
+
+/* 插在 head 前面，也就是串列尾巴（當佇列用） */
+static inline void list_add_tail(struct list_head *new, struct list_head *head)
+{
+	__list_add(new, head->prev, head);
+}
+
+static inline void list_del(struct list_head *entry)
+{
+	entry->next->prev = entry->prev;
+	entry->prev->next = entry->next;
+	entry->next = NULL;
+	entry->prev = NULL;
+}
+
+static inline int list_empty(const struct list_head *head)
+{
+	return head->next == head;
+}
+
+#define list_for_each(pos, head) \
+	for (pos = (head)->next; pos != (head); pos = pos->next)
+
+#define list_for_each_entry(pos, head, member)				\
+	for (pos = list_entry((head)->next, typeof(*pos), member);	\
+	     &pos->member != (head);					\
+	     pos = list_entry(pos->member.next, typeof(*pos), member))
+
+/* 邊走邊刪：先把下一個存進 n */
+#define list_for_each_entry_safe(pos, n, head, member)			\
+	for (pos = list_entry((head)->next, typeof(*pos), member),	\
+	     n = list_entry(pos->member.next, typeof(*pos), member);	\
+	     &pos->member != (head);					\
+	     pos = n, n = list_entry(n->member.next, typeof(*n), member))
+
+#endif
+```
+
+幾個要看的地方：
+
+- `LIST_HEAD(name)` 宣告一個頭，初值 `{ &(name), &(name) }`：`next`、`prev` 都指向自己，空串列。
+- `list_del` 把前後鄰居接起來，再把自己的兩個指標設成 `NULL`；kernel 的 `list_del` 設成 `LIST_POISON1`、`LIST_POISON2`（`0x100`、`0x122` 加上一個偏移，本機 `include/linux/poison.h`），刪掉之後還誤用的話，oops 訊息裡看到 `0x…100` 就知道是這種 bug。
+- `list_for_each_entry(pos, head, member)` 讓 `pos` 直接是物件的指標：從 `head->next` 開始，每一步都用 `list_entry`（就是 `container_of`）退回物件；走到「`pos` 裡的節點就是頭」時停。`typeof(*pos)` 是 GNU 擴充，取得 `pos` 指向的型別，所以不用另外傳型別。注意它算出來的最後一個 `pos` 是**拿頭去退**的，指向頭前面某處的無效位址——只能拿來比 `&pos->member`，不能讀欄位。
+- `list_for_each_entry_safe` 多一個 `n`：先把下一個存起來，迴圈裡就可以把 `pos` 刪掉、`free` 掉（下面〈邊走邊 `free`〉）。
+
+`tasks.c`（檔案：[`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c)）：每個 `struct task` 嵌兩個節點，同時掛在「全部」和「可執行」兩條串列上：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "mylist.h"
+
+struct task {
+	int pid;
+	char name[12];
+	struct list_head all;		/* 掛在「全部的 task」串列上 */
+	struct list_head run;		/* 掛在「可執行」串列上 */
+};
+
+static LIST_HEAD(all_tasks);
+static LIST_HEAD(run_queue);
+
+static struct task *task_new(int pid, const char *name)
+{
+	struct task *t = malloc(sizeof(*t));
+
+	if (!t)
+		return NULL;
+	t->pid = pid;
+	snprintf(t->name, sizeof(t->name), "%s", name);
+	list_add_tail(&t->all, &all_tasks);
+	INIT_LIST_HEAD(&t->run);
+	return t;
+}
+
+int main(void)
+{
+	static const char *names[] = { "init", "sshd", "bash", "vim" };
+	struct task *t, *n;
+
+	printf("offsetof(all) = %zu, offsetof(run) = %zu, sizeof = %zu\n",
+	       offsetof(struct task, all), offsetof(struct task, run),
+	       sizeof(struct task));
+
+	for (int i = 0; i < 4; i++)
+		if (!task_new(i + 1, names[i]))
+			return 1;
+
+	/* pid 2、4 可執行 */
+	list_for_each_entry(t, &all_tasks, all)
+		if (t->pid % 2 == 0)
+			list_add_tail(&t->run, &run_queue);
+
+	t = list_entry(all_tasks.next, struct task, all);
+	printf("第一個 task = %p，&t->all = %p，差 %td\n",
+	       (void *)t, (void *)&t->all, (char *)&t->all - (char *)t);
+
+	printf("all:");
+	list_for_each_entry(t, &all_tasks, all)
+		printf(" %d:%s", t->pid, t->name);
+	printf("\nrun:");
+	list_for_each_entry(t, &run_queue, run)
+		printf(" %d:%s", t->pid, t->name);
+	printf("\n");
+
+	/* 全部釋放：邊走邊刪要用 _safe */
+	list_for_each_entry_safe(t, n, &all_tasks, all) {
+		list_del(&t->all);
+		free(t);
+	}
+	printf("all 空了？%s\n", list_empty(&all_tasks) ? "是" : "不是");
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra -g -fsanitize=address,undefined tasks.c -o tasks && ./tasks; echo "exit=$?"
+offsetof(all) = 16, offsetof(run) = 32, sizeof = 48
+第一個 task = 0x504000000010，&t->all = 0x504000000020，差 16
+all: 1:init 2:sshd 3:bash 4:vim
+run: 2:sshd 4:vim
+all 空了？是
+exit=0
+```
+
+- 版面：`pid` 0～3、`name` 4～15、`all` 16～31、`run` 32～47，共 48 byte。
+- 串列上存的是 `&t->all`（`…020`），`list_entry` 減 16 退回 `t`（`…010`）。
+- `sshd` 和 `vim` **同時**在兩條串列上，只配置了一次。從 `all_tasks` 走時用成員名 `all`，從 `run_queue` 走時用 `run`——成員名決定要減多少。kernel 的 `struct task_struct` 裡有十幾個 `list_head`（`tasks`、`children`、`sibling`……），同一個行程同時在全部行程、父行程的子行程、執行佇列等好幾條串列上。
+- 釋放時沒有從 `run_queue` 拿下來：反正全部都要 `free`，`run_queue` 之後也沒有再用。如果只刪其中一個 task，就要兩條串列都拿掉（作業第 5 題）。
+
+### `container_of` 編出來是一條減法
+
+`to_task.c`（檔案：[`to_task.c`](../small-project/s1-11-malloc-list/examples/klist/to_task.c)）：
+
+```c
+#include "mylist.h"
+
+struct task {
+	int pid;
+	char name[12];
+	struct list_head all;
+	struct list_head run;
+};
+
+struct task *from_all(struct list_head *p)
+{
+	return container_of(p, struct task, all);
+}
+
+struct task *from_run(struct list_head *p)
+{
+	return container_of(p, struct task, run);
+}
+```
+
+```text
+$ gcc -O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none to_task.c -o -
+（指示詞省略）
+from_all:
+	leaq	-16(%rdi), %rax
+	ret
+from_run:
+	leaq	-32(%rdi), %rax
+	ret
+```
+
+- 整個 `container_of` 就是一條 `leaq -偏移(%rdi), %rax`：`%rax = p - 16`（`lea` 拿來做加減，[第 4 課](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md)）。沒有查表、沒有執行時的成本，偏移在編譯時就算好了。
+- 反過來，如果把 `all` 放在 `struct` 的第一個欄位，偏移是 0，`container_of` 連減法都不用（只剩 `movq %rdi, %rax`）。
+
+### 邊走邊 `free`：為什麼要 `_safe`
+
+`unsafe.c`（檔案：[`unsafe.c`](../small-project/s1-11-malloc-list/examples/klist/unsafe.c)）用普通的 `list_for_each_entry` 一邊走一邊 `free`：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include "mylist.h"
+
+struct item {
+	int val;
+	struct list_head node;
+};
+
+int main(void)
+{
+	LIST_HEAD(head);
+	struct item *it;
+
+	for (int i = 1; i <= 3; i++) {
+		it = malloc(sizeof(*it));
+		if (!it)
+			return 1;
+		it->val = i;
+		list_add_tail(&it->node, &head);
+	}
+
+	/* 錯：沒有用 _safe，free 之後 for 的第三段還要讀 it->node.next */
+	list_for_each_entry(it, &head, node) {
+		printf("free %d\n", it->val);
+		free(it);
+	}
+	return 0;
+}
+```
+
+```text
+$ gcc -Wall -Wextra unsafe.c -o unsafe && ./unsafe; echo "exit=$?"
+In file included from unsafe.c:3:
+unsafe.c: In function ‘main’:
+mylist.h:66:42: warning: pointer ‘it’ used after ‘free’ [-Wuse-after-free]
+（巨集展開的 note 省略）
+free 1
+exit=139
+```
+
+```text
+$ gcc -Wall -Wextra -g -fsanitize=address unsafe.c -o unsafe_asan && ./unsafe_asan
+（同樣的警告省略）
+free 1
+=================================================================
+==21794==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000048 at pc 0x614910cef631 bp 0x7ffec7cbb6b0 sp 0x7ffec7cbb6a0
+READ of size 8 at 0x503000000048 thread T0
+    #0 0x614910cef630 in main …/klist/unsafe.c:24
+
+freed by thread T0 here:
+    #0 0x7b07ab0fc4d8 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
+    #1 0x614910cef608 in main …/klist/unsafe.c:26
+（以下省略）
+```
+
+- `for` 的第三段是 `pos = list_entry(pos->member.next, …)`：**`free(it)` 之後**才執行，讀的是已經還回去的 `it->node.next`。ASan 報在第 24 行（`for` 那行），讀 8 byte（一個指標）。
+- 一般執行印出 `free 1` 之後 segfault（139）：第一圈 `free` 完，要走到第二個節點時就當了。（在終端機跑才看得到 `free 1`；`stdout` 接到管線時是全緩衝，當掉時還沒寫出去，什麼都看不到。）為什麼會當：`struct item` 的 `node` 在偏移 8，`node.next` 剛好落在 glibc `free` 時寫進去的那 8 byte 檢查值上（第二節〈`malloc` 不清 0〉），讀出來是一個亂數位址。
+- `list_for_each_entry_safe(pos, n, …)` 在進迴圈體**之前**就把下一個存進 `n`，迴圈體裡 `free(pos)` 不影響下一步。規則：**迴圈裡會刪除或釋放目前這個節點，就用 `_safe`**。
+
+---
+
+## 七、`goto` 集中清理資源
+
+### 問題：拿了三樣東西，第二樣失敗了
+
+一個函式依序拿好幾樣資源（開檔、配置記憶體、再開一個檔），任何一步失敗，都要把**前面已經拿到的**還回去，而且只能還那些。`early_return.c`（檔案：[`early_return.c`](../small-project/s1-11-malloc-list/examples/cleanup/early_return.c)）是「每個錯誤直接 `return`」的寫法：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <fcntl.h>
+#include <unistd.h>
+
+#define BUFSZ 4096
+
+/* 錯誤版：每個錯誤都直接 return，前面拿到的資源沒還 */
+static int copy_file(const char *src, const char *dst)
+{
+	int in, out;
+	char *buf;
+	ssize_t n;
+
+	in = open(src, O_RDONLY);
+	if (in < 0) {
+		perror(src);
+		return -1;
+	}
+	buf = malloc(BUFSZ);
+	if (!buf) {
+		perror("malloc");
+		return -1;		/* 漏了 close(in) */
+	}
+	out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (out < 0) {
+		perror(dst);
+		return -1;		/* 漏了 free(buf)、close(in) */
+	}
+	while ((n = read(in, buf, BUFSZ)) > 0)
+		if (write(out, buf, n) != n)
+			return -1;	/* 漏了三樣 */
+	close(out);
+	free(buf);
+	close(in);
+	return n < 0 ? -1 : 0;
+}
+
+int main(int argc, char *argv[])
+{
+	if (argc != 3) {
+		fprintf(stderr, "usage: %s src dst\n", argv[0]);
+		return 2;
+	}
+	return copy_file(argv[1], argv[2]) ? 1 : 0;
+}
+```
+
+要每個 `return` 前面補上正確的那幾個 `close`／`free`，就得在四個地方寫四份不同的清理；以後中間多拿一樣資源，每個出口都要記得改。這正是 bug 的溫床。
+
+### 寫法：標籤依「拿的相反順序」排在函式尾端
+
+`copy.c`（檔案：[`copy.c`](../small-project/s1-11-malloc-list/examples/cleanup/copy.c)）：
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <fcntl.h>
+#include <unistd.h>
+
+#define BUFSZ 4096
+
+/* 把 src 複製到 dst；成功回傳 0，失敗回傳 -1 */
+static int copy_file(const char *src, const char *dst)
+{
+	int ret = -1;
+	int in, out;
+	char *buf;
+	ssize_t n;
+
+	in = open(src, O_RDONLY);
+	if (in < 0) {
+		perror(src);
+		goto out;
+	}
+	buf = malloc(BUFSZ);
+	if (!buf) {
+		perror("malloc");
+		goto out_close_in;
+	}
+	out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (out < 0) {
+		perror(dst);
+		goto out_free;
+	}
+	while ((n = read(in, buf, BUFSZ)) > 0) {
+		if (write(out, buf, n) != n) {
+			perror("write");
+			goto out_close_out;
+		}
+	}
+	if (n < 0) {
+		perror("read");
+		goto out_close_out;
+	}
+	ret = 0;
+
+out_close_out:
+	close(out);
+out_free:
+	free(buf);
+out_close_in:
+	close(in);
+out:
+	return ret;
+}
+
+int main(int argc, char *argv[])
+{
+	if (argc != 3) {
+		fprintf(stderr, "usage: %s src dst\n", argv[0]);
+		return 2;
+	}
+	return copy_file(argv[1], argv[2]) ? 1 : 0;
+}
+```
+
+規則只有三條：
+
+1. **標籤的順序跟拿資源的順序相反**：最後拿的（`out`）最先還，像疊盤子。
+2. **失敗時跳到「還前一樣東西」的標籤**：`malloc` 失敗時，已經拿到的只有 `in`，就跳 `out_close_in`；開 `dst` 失敗時已經拿到 `in`、`buf`，跳 `out_free`，然後一路**往下掉（fall through）**，把 `buf`、`in` 依序還掉。
+3. **成功的路也走同一個出口**：`ret = 0;` 之後直接往下掉，三樣都還，回傳 `ret`。整個函式只有一個 `return`。
+
+```mermaid
+flowchart TD
+    A["open(src)"] -->|失敗| Z["out: return ret"]
+    A -->|成功| B["malloc(BUFSZ)"]
+    B -->|失敗| E["out_close_in: close(in)"]
+    B -->|成功| C["open(dst)"]
+    C -->|失敗| D["out_free: free(buf)"]
+    C -->|成功| L["read／write 迴圈"]
+    L -->|write 或 read 失敗| F["out_close_out: close(out)"]
+    L -->|成功：ret = 0| F
+    F --> D --> E --> Z
+```
+
+圖要看的是右下那一串：所有路最後都落在同一條「往下掉」的清理鏈上，差別只在從哪一格進去。
+
+### 實驗：兩個版本在「`dst` 打不開」時
+
+```text
+$ printf 'hello\nworld\n' > in.txt
+$ gcc -Wall -Wextra -g -fsanitize=address copy.c -o copy
+$ gcc -Wall -Wextra -g -fsanitize=address early_return.c -o early
+$ ./copy in.txt nodir/out.txt; echo "exit=$?"
+nodir/out.txt: No such file or directory
+exit=1
+```
+
+```text
+$ ./early in.txt nodir/out.txt; echo "exit=$?"
+nodir/out.txt: No such file or directory
+
+=================================================================
+==21855==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 4096 byte(s) in 1 object(s) allocated from:
+    #0 0x7e4695cfd9c7 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0x5f86a501431b in copy_file …/cleanup/early_return.c:20
+
+SUMMARY: AddressSanitizer: 4096 byte(s) leaked in 1 allocation(s).
+exit=1
+```
+
+- `goto` 版本沒有洩漏；直接 `return` 的版本洩漏了 `buf` 的 4096 byte。
+- 正常情況（`./copy in.txt out.txt`）兩個版本都成功、結束狀態 0、`out.txt` 內容一樣（本機實測），差別只在錯誤路徑——**平常測試走不到的地方，就是 bug 藏的地方**。
+
+LSan 只管記憶體，沒還的檔案描述子（fd）它看不到。不開 ASan 重新編譯，用 `strace` 看（載入器自己的 `openat`／`close` 省略）：
+
+```text
+$ gcc -Wall -Wextra copy.c -o copy0 && gcc -Wall -Wextra early_return.c -o early0
+$ strace -e trace=openat,close ./copy0 in.txt nodir/out.txt
+openat(AT_FDCWD, "in.txt", O_RDONLY)    = 3
+openat(AT_FDCWD, "nodir/out.txt", O_WRONLY|O_CREAT|O_TRUNC, 0644) = -1 ENOENT (No such file or directory)
+close(4)                                = 0
+nodir/out.txt: No such file or directory
+close(3)                                = 0
++++ exited with 1 +++
+```
+
+```text
+$ strace -e trace=openat,close ./early0 in.txt nodir/out.txt
+openat(AT_FDCWD, "in.txt", O_RDONLY)    = 3
+openat(AT_FDCWD, "nodir/out.txt", O_WRONLY|O_CREAT|O_TRUNC, 0644) = -1 ENOENT (No such file or directory)
+close(4)                                = 0
+nodir/out.txt: No such file or directory
++++ exited with 1 +++
+```
+
+- `copy0` 最後有 `close(3)`（`in`）；`early0` 沒有，fd 3 一直開到行程結束才被 kernel 收回。在跑很久的程式裡，每次失敗漏一個 fd，最後就會 `open` 失敗、`EMFILE`（Too many open files）。
+- 兩邊都有的 `close(4)` 不是我們的：那是 `perror` 自己 `dup` 了一份 fd 2 再關掉（[第 8 課課後討論第 6 章](./寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.md#6-perror-為什麼有時寫到-fd-3dup2-與-fd-2-的開檔模式)）。
+
+### kernel 的規定
+
+`Documentation/process/coding-style.rst` 第 7 節〈Centralized exiting of functions〉（[準則速查〈kernel coding style 全部 22 節速查〉](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#三kernel-coding-style-全部-22-節速查)）：
+
+- 有好幾個出口、又要做共同的清理時，用 `goto` 跳到函式尾端；不需要清理的就直接 `return`。
+- **標籤名說它做什麼**（`out_free_buffer:`、`err_close_in:`），不要 `err1:`、`err2:`——中間插一個新資源時，數字編號全部要重排。
+- 小心「one err bug」：所有錯誤都跳同一個 `err:`，在那裡 `kfree(foo->bar)`，可是有些路徑上 `foo` 還是 `NULL`。標籤分開、各還各的就沒這個問題。
+
+為什麼 `goto` 在這裡可以用：大家反對的是到處亂跳、往回跳、跳進迴圈的 `goto`；這裡的 `goto` **只往前跳、只跳到函式尾端的清理區**，讀的人看到 `goto out_free` 就知道「這裡失敗了，接下來只是收拾」，主線從上往下一路讀完，沒有越包越深的 `if`／`else`。kernel 的驅動程式 `probe` 函式幾乎都長這樣。
+
+---
+
+## 八、本課用到的工具、選項與完整清單
+
+### `gcc`：本課用到的選項
+
+這裡只列本課用到的 8 個；`gcc` 的選項有上千個，完整清單見 `man gcc`。
+
+| 選項 | 做什麼 | 本課在哪 |
+|---|---|---|
+| `-fsanitize=address` | 開 ASan：越界、釋放後使用、重複釋放，並包含洩漏檢查（LSan）。編譯和連結都要加 | 第三節 |
+| `-fsanitize=undefined` | 開 UBSan（未定義行為消毒器）：有號溢位、位移超過寬度等（[第 9 課](./位元運算與型別轉換-遮罩、位移的陷阱、整數提升與浮點數.md)用過）；可以跟 `address` 一起寫成 `-fsanitize=address,undefined` | 第五、六節 |
+| `-fsanitize=leak` | 只開 LSan，不開 ASan（比較快）；本課沒單獨用 | 第三節的說明 |
+| `-g` | 放除錯資訊，ASan 報告才有檔名與行號 | 第三節 |
+| `-Wuse-after-free` | `free` 之後在同一個函式裡又用到那個指標時警告；`-Wall` 包含（gcc 12 起） | 第三節 `uaf.c`、第六節 `unsafe.c` |
+| `-Wmaybe-uninitialized` | 可能沒初始化就用時警告；`-Wall` 包含，要 `-O1` 以上才有效 | 第三節 `uninit.c` |
+| `-fanalyzer` | gcc 的靜態分析，追蹤每條路徑上的記憶體狀態；慢，會有誤報 | 第三節 `uninit.c` |
+| `-O2 -S -fno-asynchronous-unwind-tables -fcf-protection=none` | 看組合語言（[第 10 課第八節](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#八本課用到的工具選項與完整清單)） | 第五、六節 |
+
+`-fsanitize=` 還能接 `thread`（資料競爭）、`kernel-address`（KASAN 用）、`shadow-call-stack` 等十幾種，完整清單見 `man gcc` 的 `-fsanitize=` 一段。
+
+### ASan 的執行時選項
+
+ASan 的行為用環境變數 `ASAN_OPTIONS` 調，格式 `名稱=值:名稱=值`。本機的 ASan 一共有 **132 個**選項（`ASAN_OPTIONS=help=1 ./任何開了ASan的程式` 會全部列出，含說明與目前的值），太多不逐項列，這裡只列本課與作業會碰到的 4 個：
+
+| 選項 | 做什麼 |
+|---|---|
+| `detect_leaks=0` | 關掉結束時的洩漏檢查（預設 1） |
+| `allocator_may_return_null=1` | 要太大的記憶體時讓 `malloc` 回傳 `NULL`（預設 0：ASan 直接報錯結束），用來測「配置失敗」的路徑 |
+| `halt_on_error=0` | 發現錯誤後繼續跑（要編譯時加 `-fsanitize-recover=address` 才有效） |
+| `help=1` | 列出全部選項 |
+
+LSan 另有 `LSAN_OPTIONS`（例如 `suppressions=檔案`，忽略已知的洩漏）。
+
+### 標頭檔與函式
+
+| 名稱 | 標頭檔 | 本課用途 |
+|---|---|---|
+| `malloc`、`calloc`、`realloc`、`free`、`reallocarray` | `<stdlib.h>` | 第二節；`man 3 malloc` 一頁就是這 5 個 |
+| `malloc_usable_size` | `<malloc.h>` | glibc 專有，查一塊實際可用幾 byte（只能拿來觀察，程式不該依賴它） |
+| `strdup` | `<string.h>` | 複製一個字串到新 `malloc` 的空間，用完要 `free`（測驗會用到） |
+| `offsetof` | `<stddef.h>` | `container_of` 的核心（[第 10 課](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#offsetof-反過來用下一課的-container_of)） |
+| `open`、`read`、`write`、`close` | `<fcntl.h>`、`<unistd.h>` | 第七節；第 ② 站第 4 課細講 |
+
+### kernel 的串列 API
+
+本課 `mylist.h` 寫了 11 個（`LIST_HEAD_INIT`、`LIST_HEAD`、`INIT_LIST_HEAD`、`container_of`、`list_entry`、`list_add`、`list_add_tail`、`list_del`、`list_empty`、`list_for_each`、`list_for_each_entry`、`list_for_each_entry_safe`，加上內部用的 `__list_add`）。kernel 的 `include/linux/list.h` 有上百個（`list_move`、`list_splice`、`list_first_entry`、`list_for_each_entry_reverse`、`list_del_init`、`list_is_last`……，還有單向頭的雜湊串列 `hlist_*`），完整清單直接讀 `list.h`，每個都有註解。
+
+### Valgrind
+
+不用重新編譯、在執行時檢查的記憶體工具；`valgrind --leak-check=full ./程式`。比 ASan 慢 10～50 倍，但抓得到未初始化。**本機沒有安裝，本課沒有實測**。
+
+---
+
+## 九、動手作業
+
+作業在 [`small-project/s1-11-malloc-list/README.md`](../small-project/s1-11-malloc-list/README.md)：抓出四段程式的記憶體錯誤、算 `container_of` 要退多少與它的組合語言、預測一個寫錯的 `**pp` 刪除會把串列弄成怎樣、找出 `goto` 標籤排錯順序時漏還的資源，最後用嵌入式串列與 `container_of` 寫一支任務排程的小程式 `tasks`。
+
+---
+
+## 自我測驗
+
+> 參考答案寫在每題下面，HTML 版預設收起；作答時先不要打開，寫完再對答案。作答寫在 [`small-project/s1-11-malloc-list/quiz.md`](../small-project/s1-11-malloc-list/quiz.md)。
+>
+> 照新題型出題（`CLAUDE.md` 筆記撰寫規範第 10 點〈題型〉）：大多數小題只問**結果**（值、那一行、反例），寫幾個值或一兩行就好；每個大題最多一個小題問「決定它的是哪一個機制」，寫一句就好。
+
+1. `malloc` 家族。
+   ```c
+   #include <stdio.h>
+   #include <stdlib.h>
+   #include <malloc.h>
+
+   int main(void)
+   {
+   	char *a = malloc(24);
+   	char *b = malloc(25);
+   	char *c = malloc(1);
+
+   	printf("b - a = %td, c - b = %td\n", b - a, c - b);
+   	free(a);
+   	free(b);
+   	free(c);
+   	return 0;
+   }
+   ```
+   (1) 【預測題】預測：在本機（glibc，程式一開始的三次配置）執行，`b - a`、`c - b` 各是多少？(2) 【預測題】對或錯？「`malloc` 拿到的記憶體一定是 0，因為 kernel 給的新分頁都清成 0。」錯的話給一個反例（寫出會拿到非 0 內容的幾行程式）。(3) 【預測題】預測：`size_t n = SIZE_MAX / 4 + 2;` 之後，`malloc(n * 4)` 實際要了幾 byte？`calloc(n, 4)` 回傳什麼？
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **1-1**【[第二節〈實驗：一塊實際佔多少〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#實驗一塊實際佔多少)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `b - a` 是 32。
+   > 2. `c - b` 是 48。
+   >
+   > **詳細說明**：區塊大小是「要的 byte＋8 byte 標頭」補到 16 的倍數、最小 32。24＋8＝32 剛好；25＋8＝33 → 48；1 → 32。所以 `a` 的區塊 32、`b` 的區塊 48（本機實測 32、48；`malloc_usable_size` 是 24、40、24）。要 24 和要 25 只差 1 byte，區塊卻差 16。
+   >
+   > **1-2**【[第二節〈`malloc` 不清 0、`calloc` 清 0、`realloc` 會搬家〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#實驗malloc-不清-0calloc-清-0realloc-會搬家)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 錯。
+   > 2. 反例：先 `malloc`、寫入值、`free`，再 `malloc` 同樣大小，拿到同一塊，裡面是上次留下的值（或 glibc 寫進去的串列指標）。
+   >
+   > **詳細說明**：「新分頁是 0」只對第一次從 kernel 拿來的記憶體成立。`free` 掉的小區塊不會還給 kernel，留在 glibc 的空閒串列給下一次 `malloc` 用。`alloc.c` 實測 `q == p`，`q` 的後 4 個是 `p` 留下的 `104 105 106 107`，前 16 byte 是 glibc 在 `free` 時寫進去的 tcache 指標與檢查值。要 0 就用 `calloc`。
+   >
+   > **1-3**【[第二節〈`malloc` 不清 0、`calloc` 清 0、`realloc` 會搬家〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#實驗malloc-不清-0calloc-清-0realloc-會搬家)最後一點】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `malloc(n * 4)` 只要了 4 byte（`n * 4` 無號回繞成 4）。
+   > 2. `calloc(n, 4)` 回傳 `NULL`。
+   >
+   > **詳細說明**：`size_t` 是無號 64 位元，`(SIZE_MAX / 4 + 2) * 4` 超過 `SIZE_MAX`，模 2⁶⁴ 剩 4（本機實測 `n * 4 = 4`）。`calloc` 自己做乘法並檢查溢位，乘不下就失敗。這種 bug 的危險在於 `malloc` **成功**了，程式以為有 `n` 個元素，接著就越界寫入。kernel 用 `kcalloc`、`kmalloc_array`、`array_size()` 防這件事。
+
+2. 記憶體錯誤。
+   (1) 【預測題】預測：下面三段各自放進 `int main(void) { … return 0; }`（`#include` 了 `<stdio.h>`、`<stdlib.h>`、`<string.h>`），用 `gcc -g -fsanitize=address` 編譯執行，ASan 報告第一行 `ERROR: AddressSanitizer:` 後面接的錯誤種類各是什麼？
+   ```c
+   /* A */
+   char *s = strdup("abc");
+   if (!s)
+   	return 1;
+   free(s);
+   putchar(s[0]);
+   ```
+   ```c
+   /* B */
+   int *a = malloc(40);
+   int *b = a;
+   free(a);
+   a = NULL;
+   free(b);
+   ```
+   ```c
+   /* C */
+   char *p = malloc(8);
+   if (!p)
+   	return 1;
+   memset(p, 0, 9);
+   free(p);
+   ```
+   (2) 【預測題】對或錯？「程式用 `-fsanitize=address` 跑過、ASan 沒有報任何錯，就代表程式沒有讀到未初始化的記憶體。」錯的話給一個反例。(3) 【回想題】`dfree.c`（同一塊 `free` 兩次）不開 ASan 執行，印出 `free(): double free detected in tcache 2`，結束狀態 134。決定「程式自己停下來、而且是 134」的是哪一個機制？寫一句。
+   ```c
+   #include <stdlib.h>
+
+   int main(void)
+   {
+   	char *p = malloc(32);
+   	char *alias = p;
+
+   	free(p);
+   	free(alias);
+   	return 0;
+   }
+   ```
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **2-1**【[第三節](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#三五種記憶體錯誤用-asan-抓)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. A：`heap-use-after-free`。
+   > 2. B：`attempting double-free`（double-free）。
+   > 3. C：`heap-buffer-overflow`。
+   >
+   > **詳細說明**：A 的 `strdup` 內部用 `malloc`，`free(s)` 之後讀 `s[0]` 就是釋放後使用。B 把 `a` 設成 `NULL` 擋不住 `b`：兩個指標指著同一塊，`free(b)` 還是第二次。C 要 8 byte、寫 9 byte，第 9 個落在紅區（本機三段實測都是這三種；gcc `-Wall` 也會對 A、B 發 `-Wuse-after-free`）。
+   >
+   > **2-2**【[第三節〈⑤ 未初始化〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#⑤-未初始化uninitc)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 錯。
+   > 2. 反例：`int *sum = malloc(sizeof(*sum));` 之後直接 `*sum += i;`（沒給初值就讀），ASan 不報錯。
+   >
+   > **詳細說明**：ASan 只檢查「這個位址能不能碰」，不追蹤「值有沒有被寫過」；它把新配置的記憶體填成 `0xbe`，`uninit.c` 印出 `-1094795580`（`0xbebebebe`＋6），結束狀態 0。抓未初始化要用 `-O2 -Wall` 的 `-Wmaybe-uninitialized`、`-fanalyzer`、clang 的 MemorySanitizer 或 Valgrind。
+   >
+   > **2-3**【[第三節〈③ 重複釋放〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#③-重複釋放dfreec)】
+   >
+   > **核心關鍵**（答到這點就算對）：
+   >
+   > 1. glibc 的 `free` 自己檢查到這塊已經在 tcache 裡，呼叫 `abort()`，行程被 `SIGABRT`（6）殺掉，128＋6＝134。
+   >
+   > **詳細說明**：這個檢查靠的是 `free` 時寫在區塊裡的檢查值，只抓得到「剛 `free` 過又馬上 `free`」這種簡單情況；中間隔了別的配置與釋放就可能抓不到，結果是同一塊被配給兩個人。ASan 則每次都抓得到（結束狀態 1）。
+
+3. 指標的指標與 `**pp`。
+   ```c
+   #include <stdio.h>
+   #include <stdlib.h>
+
+   static void make_buf(char *p)
+   {
+   	p = malloc(16);
+   }
+
+   int main(void)
+   {
+   	char *buf = NULL;
+
+   	make_buf(buf);
+   	printf("buf %s\n", buf ? "有了" : "還是 NULL");
+   	free(buf);
+   	return 0;
+   }
+   ```
+   第五節的 `remove_pp`：
+   ```c
+   struct node {
+   	int val;
+   	struct node *next;
+   };
+
+   static void remove_pp(struct node **headp, int val)
+   {
+   	struct node **pp = headp;
+
+   	while (*pp && (*pp)->val != val)
+   		pp = &(*pp)->next;
+   	if (*pp) {
+   		struct node *victim = *pp;
+
+   		*pp = victim->next;
+   		free(victim);
+   	}
+   }
+   ```
+   (1) 【預測題】預測：`make_buf` 這支程式在終端機執行，印出哪一行？用 `-fsanitize=address` 編譯，ASan 會報哪一種錯？(2) 【預測題】預測：`main` 的 `head` 指向串列 `1 2 3`，呼叫 `remove_pp(&head, 1)`，`while` 結束時 `pp` 指向哪一格記憶體？改成呼叫 `remove_pp(&head, 3)` 呢？(3) 【回想題】第五節的 `remove_special` 要 `if (!prev)` 特判刪第一個，`remove_pp` 不用。決定這件事的是哪一個機制？寫一句。
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **3-1**【[第四節](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#四指標的指標要改呼叫者的指標)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 印出 `buf 還是 NULL`。
+   > 2. ASan（LeakSanitizer）報記憶體洩漏（16 byte）。
+   >
+   > **詳細說明**：參數是傳值，`p = malloc(16);` 改的是 `make_buf` 自己的複本，`main` 的 `buf` 還是 `NULL`；那 16 byte 沒有任何指標指著，洩漏（本機實測 `Direct leak of 16 byte(s)`）。`free(NULL)` 什麼都不做。gcc 還會警告 `parameter ‘p’ set but not used`。改法是傳 `char **p`、寫 `*p = malloc(16);`、呼叫 `make_buf(&buf)`。另外注意：ASan 報洩漏時，`stdout` 接到管線或檔案的話那行輸出會不見（第三節〈① 洩漏〉）。
+   >
+   > **3-2**【[第五節](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#五單向鏈結串列linus-的-pp)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 刪 1：`pp` 指向 `main` 的 `head` 這個變數（`pp == headp`，迴圈一次都沒跑）。
+   > 2. 刪 3：`pp` 指向節點 2 的 `next` 欄位。
+   >
+   > **詳細說明**：`pp` 一直指著「指向目前節點的那個指標」。節點 1 是被 `head` 指著，所以刪 1 時 `*pp = victim->next` 改的就是 `main` 的 `head`；節點 3 是被節點 2 的 `next` 指著，`*pp = victim->next`（`NULL`）把節點 2 的 `next` 改成 `NULL`。
+   >
+   > **3-3**【[第五節](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#五單向鏈結串列linus-的-pp)】
+   >
+   > **核心關鍵**（答到這點就算對）：
+   >
+   > 1. `pp` 指向的是「指向目前節點的那個指標」，而第一個節點由 `head` 指著、其他節點由前一個節點的 `next` 指著，兩者都是 `struct node *`，所以 `*pp = victim->next` 對第一個和其他節點都一樣成立。
+   >
+   > **詳細說明**：`remove_special` 想的是「改前一個**節點**的 `next`」，第一個節點沒有前一個節點，只好特判；`remove_pp` 想的是「改指著它的那一格」，那一格不管是 `head` 變數還是某個 `next` 欄位，型別都一樣。這是 Linus good taste 第 1 條〈消除特殊情況〉的經典例子。
+
+4. `list_head` 與 `container_of`。
+   ```c
+   struct list_head {
+   	struct list_head *next, *prev;
+   };
+
+   #define container_of(ptr, type, member) \
+   	((type *)((char *)(ptr) - offsetof(type, member)))
+
+   struct conn {
+   	int fd;
+   	char peer[30];
+   	struct list_head node;
+   	long bytes;
+   };
+
+   struct conn *to_conn(struct list_head *p)
+   {
+   	return container_of(p, struct conn, node);
+   }
+   ```
+   (1) 【預測題】預測：`offsetof(struct conn, node)` 是多少？`to_conn((struct list_head *)0x7f0000001238)` 回傳的位址是多少？`to_conn` 用 `-O2` 編譯，組合語言是哪兩行？(2) 【預測題】抓錯：下面想把串列上的每個 `item` 拿下來並釋放，用 ASan 跑會報 `heap-use-after-free`。指出錯的那一行，寫出改好的那一行（可以多宣告一個變數）。
+   ```c
+   struct item {
+   	int val;
+   	struct list_head node;
+   };
+
+   static void drop_all(struct list_head *head)
+   {
+   	struct item *it;
+
+   	list_for_each_entry(it, head, node) {
+   		list_del(&it->node);
+   		free(it);
+   	}
+   }
+   ```
+   （`list_for_each_entry`、`list_for_each_entry_safe`、`list_del` 是第六節 `mylist.h` 的定義。）(3) 【預測題】對或錯？「用 `LIST_HEAD(head);` 宣告的空串列，`head.next` 是 `NULL`。」錯的話寫出它實際的值。
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **4-1**【[第六節〈`container_of`：從成員退回整個 `struct`〉、〈`container_of` 編出來是一條減法〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#container_of-編出來是一條減法)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `offsetof` 是 40。
+   > 2. 回傳 `0x7f0000001210`（`0x…1238` 減 40）。
+   > 3. `leaq -40(%rdi), %rax` 接 `ret`。
+   >
+   > **詳細說明**：`fd` 0～3、`peer` 4～33，`node` 裡是指標、要對齊 8，34 往上補到 40；`node` 40～55、`bytes` 56～63，`sizeof` 64（本機實測 `node=40`、`0x7f0000001210`、`leaq -40(%rdi), %rax`）。`0x1238 - 0x28 = 0x1210`。
+   >
+   > **4-2**【[第六節〈邊走邊 `free`：為什麼要 `_safe`〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#邊走邊-free為什麼要-_safe)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 錯在 `list_for_each_entry(it, head, node)`：`free(it)` 之後，`for` 的第三段還要讀 `it->node.next`。
+   > 2. 改成 `list_for_each_entry_safe(it, n, head, node)`（多宣告 `struct item *n;`）。
+   >
+   > **詳細說明**：`_safe` 版在進迴圈體之前就把下一個存進 `n`。這裡 `list_del` 也會把 `it->node.next` 設成 `NULL`（kernel 是毒值），所以就算不 `free`，沒用 `_safe` 也走不下去。
+   >
+   > **4-3**【[第六節〈環狀雙向、帶一個頭〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#環狀雙向帶一個頭)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 錯。
+   > 2. `head.next` 和 `head.prev` 都是 `&head`（指向自己）。
+   >
+   > **詳細說明**：`LIST_HEAD(name)` 展開成 `struct list_head name = { &(name), &(name) }`。空串列是「頭指向自己」，所以 `list_empty` 比的是 `head->next == head`；也因為沒有 `NULL`，插入、刪除不必特判空串列或頭尾。
+
+5. `goto` 集中清理。第七節的 `copy_file`（`copy.c`）：
+   ```c
+   static int copy_file(const char *src, const char *dst)
+   {
+   	int ret = -1;
+   	int in, out;
+   	char *buf;
+   	ssize_t n;
+
+   	in = open(src, O_RDONLY);
+   	if (in < 0) {
+   		perror(src);
+   		goto out;
+   	}
+   	buf = malloc(BUFSZ);
+   	if (!buf) {
+   		perror("malloc");
+   		goto out_close_in;
+   	}
+   	out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+   	if (out < 0) {
+   		perror(dst);
+   		goto out_free;
+   	}
+   	while ((n = read(in, buf, BUFSZ)) > 0) {
+   		if (write(out, buf, n) != n) {
+   			perror("write");
+   			goto out_close_out;
+   		}
+   	}
+   	if (n < 0) {
+   		perror("read");
+   		goto out_close_out;
+   	}
+   	ret = 0;
+
+   out_close_out:
+   	close(out);
+   out_free:
+   	free(buf);
+   out_close_in:
+   	close(in);
+   out:
+   	return ret;
+   }
+   ```
+   (1) 【預測題】預測：`in` 開成功、`malloc` 成功、`open(dst, …)` 失敗。從 `perror(dst)` 之後，依序執行了哪幾行？回傳值是多少？(2) 【預測題】抓錯：有人把 `malloc` 失敗那裡的 `goto out_close_in;` 寫成 `goto out_close_out;`。`malloc` 失敗時，哪一行出事、出什麼事？
+
+   > **參考答案**（核心關鍵＋詳細說明）
+   >
+   > **5-1**【[第七節〈寫法：標籤依「拿的相反順序」排在函式尾端〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#寫法標籤依拿的相反順序排在函式尾端)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. `goto out_free` → `free(buf);` → `close(in);` → `return ret;`（`close(out)` 不執行）。
+   > 2. 回傳 −1。
+   >
+   > **詳細說明**：跳進 `out_free` 之後一路往下掉，把開 `dst` 之前拿到的 `buf`、`in` 依相反順序還掉；`ret` 一開始是 −1，只有成功的路才改成 0。本機 `strace` 實測這個情況有 `close(3)`。
+   >
+   > **5-2**【[第七節](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#七goto-集中清理資源)】
+   >
+   > **核心關鍵**（答到這幾點就算對）：
+   >
+   > 1. 出事的是 `close(out);`：`out` 還沒被設定（未初始化），關的是一個隨機的 fd 編號——可能關掉別人正在用的檔案。
+   >
+   > **詳細說明**：之後 `free(buf)`（`NULL`，沒事）、`close(in)`，所以 `in` 有還；問題只在多關了一個不屬於這段程式的 fd。本機 `gcc -Wall -Wextra -O2` 會警告 `‘out’ may be used uninitialized`，`-O0` 只警告 `label ‘out_close_in’ defined but not used`。這就是「失敗時跳到還**前一樣**東西的標籤」這條規則的原因：跳太後面會還到還沒拿的東西，跳太前面會漏還。

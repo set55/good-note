@@ -8,6 +8,7 @@
 > 相關：[學了就忘-如何把知識轉成長期記憶.md](./學了就忘-如何把知識轉成長期記憶.md)（每一站怎麼讀、怎麼複習）
 > 2026-11-09 重新規劃：六站之間插入 C 語言補完、Rust 入門（R 段）、git 與 Python（T 段）、驅動開發（D 段），K0 提早到第 ② 站之後；
 > 全課程的逐課內容見[第九節](#九全課程逐課規劃2026-11-09-重新規劃)，討論經過見[課程重新規劃紀錄](./課程重新規劃紀錄-第一站收尾時的全面審視.md)
+> 2026-11-24 使用者調整：R 段（Rust）從第 ① 站之後移到**第 ⑥ 站之後、E 段之前**，第 ②～⑥ 站的專案只做 C 版，Rust 版集中在 R 段逐一重寫（R 段從 4 課變 9 課），見第九節〈R 段〉
 
 **一句話結論：不要「從頭重學 Linux」，而是換一條主線——用「一支程式從寫出來到跑起來、跟別人通訊」
 這條路，依序學編譯與記憶體 → 行程 → 執行緒與同步 → 檔案與 I/O → 網路。這條線同時就是 CS 基礎、
@@ -80,6 +81,7 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 ⑥ 之後，你既有的 ip rule／nftables／TPROXY 筆記就是「⑦ 核心怎麼處理封包」這一站，已經走了一大段。
 
 > 2026-11-09 更新：六站的順序不變，但之間插入了幾段：① 之後是 Rust 入門（R 段），② 之後是 git、Python（T 段）與 K0，⑥ 之後是驅動開發（D 段）再進 K1。
+> 2026-11-24 更新：R 段移到 ⑥ 之後、E 段之前；K1 已在 2026-11-09 提早到 K0 之後。
 > 完整順序、依賴關係圖與逐課內容見[第九節](#九全課程逐課規劃2026-11-09-重新規劃)。
 
 ---
@@ -109,7 +111,7 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 | 語言 | 什麼時候 | 理由 |
 |---|---|---|
 | **C** | 主線全程 | Linux 的系統呼叫介面就是 C 函式；`man 2 fork` 的範例是 C；CS:APP 與 TLPI 都是 C。用 C 才看得到「核心交給你的是什麼」——沒有執行期（runtime）幫你藏起來 |
-| **Rust** | 每一站做完 C 版之後，用 Rust **重寫同一個專案** | 對照最有效：C 版的 use-after-free、資料競爭，在 Rust 會變成**編譯錯誤**。你會具體理解所有權（ownership）與 `Send`／`Sync` 在防什麼，而不是背規則 |
+| **Rust** | 第 ⑥ 站之後的 R 段（2026-11-24 起；原本是每一站做完 C 版就重寫）：先學基礎，再把 ①～⑥ 的專案**逐一用 Rust 重寫** | 對照最有效：C 版的 use-after-free、資料競爭，在 Rust 會變成**編譯錯誤**。你會具體理解所有權（ownership）與 `Send`／`Sync` 在防什麼，而不是背規則 |
 | **C++** | 延後，除非工作需要 | C++ 跟 C、Rust 的重疊太大，三個一起學只會三個都淺。主線要的「看得到底層」C 已經給了，「安全的抽象」Rust 已經給了 |
 
 ---
@@ -124,7 +126,7 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 3. **做**：這一站的專案，C 版。
 4. **寫筆記**：照本筆記庫的規範（根因、文法、自我測驗），放進對應領域資料夾。
 5. **提取**：隔幾天、隔一週回頭做自我測驗（方法見 [學了就忘](./學了就忘-如何把知識轉成長期記憶.md)）。
-6. **重寫**：Rust 版，筆記補一段「C 與 Rust 的差別」。
+6. **重寫**：Rust 版，筆記補一段「C 與 Rust 的差別」。2026-11-24 起，第 ②～⑥ 站先跳過這一步，Rust 版集中在第 ⑥ 站之後的 R 段做（第九節〈R 段〉）。
 
 **問題驅動的學習不用停。** 路由器、K8s 上遇到的問題照樣追到底，只是寫完筆記後多做一步：
 在下面的地圖上標記它屬於哪一站。
@@ -133,21 +135,56 @@ Linux 系統呼叫、C 語言的交集。每一站用 C 寫一個小專案、用
 
 ## 六、舊筆記在地圖上的位置與缺口
 
-`linux/` 目前的筆記，依主線重新歸位（只列相關的）：
+> 2026-11-24 依新路線（第九節）重排：原本只分到「站」，改成對到**第幾課**，並把 `docker/`、`kubernetes/`、`openwrt/`、`nginx/` 也排進來。
+> 這些是上課前遇到問題才寫的筆記，**不代表已經學會**（課程以系統化課程的筆記與測驗為準）；它們的用處是：上到那一課時，拿來對照「當初卡在哪、現在懂了什麼」。
+> 已經在課程裡用過、metadata 有 `> 課程：` 的延伸筆記（例如〈GNU是什麼〉〈分號與結束狀態〉）列在[課程目錄](./課程目錄.md)，這裡不重複。
 
-| 站 | 已經有的 | 缺口（主線學到時補） |
+**一句話結論：舊筆記幾乎都集中在 ②（shell、fd、終端機）和 ⑥K-1（netfilter、路由、透明代理）；③ 記憶體、④ 並行完全空白，K0 的模組與 DKMS 有三篇排查經驗可以接。**
+
+### 對到課程的舊筆記
+
+| 課 | 相關的舊筆記 | 上到這課時看什麼 |
 |---|---|---|
-| ① 程式與編譯 | [bin與sbin的差別](../linux/bin與sbin的差別-以及怎麼正確找到執行檔.md)（`PATH`） | C 語言本身、編譯與連結、ELF、動態函式庫 |
-| ② 行程 | [fd是什麼](../linux/fd是什麼-行程的檔案描述符表.md)、[輸出重新導向與dev-null](../linux/輸出重新導向與dev-null.md)、[PTY是什麼](../linux/PTY是什麼-終端機模擬器與虛擬終端.md)、[從終端機啟動GUI程式並脫離終端機](../linux/從終端機啟動GUI程式並脫離終端機.md)、[root執行腳本也Permission-denied](../linux/root執行腳本也Permission-denied-缺執行位元.md)（`execve`）、shell 系列（[條件判斷](../linux/shell條件判斷測試.md)、[for](../linux/shell的for迴圈語法.md)、[case](../linux/shell的case語法-樣式比對與分支.md)、[錢字號展開](../linux/錢字號展開的四種形式-bad-substitution的根因.md)）、[journalctl看服務日誌](../linux/journalctl看服務日誌.md) | **`fork`／`exec`／`wait` 本身**、signal、行程狀態與排程、systemd 與開機流程 |
-| ③ 虛擬記憶體 | （無） | 整站都是缺口 |
-| ④ 執行緒與同步 | （無） | 整站都是缺口 |
-| ⑤ 檔案與 I/O | 同上 root 那篇的 `chmod` 部分、[procfs與conntrack遺失問題](../linux/procfs與conntrack遺失問題.md)（`/proc`） | inode、掛載、緩衝、`epoll` |
-| ⑥ 網路（socket 與 TCP） | [socket是什麼](../linux/socket是什麼-從核心看連線的端點.md)、[什麼是backlog](../linux/什麼是backlog-TCP交握背後的兩個佇列.md)、[netstat與ss](../linux/netstat怎麼用-以及該改用ss的理由.md) | 自己寫過 socket 程式、TCP 狀態機、並行模型 |
-| ⑦ 核心怎麼處理封包 | [iptables與nftables](../linux/iptables與nftables怎麼用.md)、[nft完整用法](../linux/nft完整用法-從命令到規則語法.md)、[多張nft表的執行順序](../linux/多張nft表的執行順序與ip-rule的位置.md)、[ip-rule與ip-route](../linux/ip-rule與ip-route完整指南.md)、[TPROXY與REDIRECT](../linux/TPROXY與REDIRECT的差別與原理.md)、[sysctl](../linux/sysctl是什麼-核心參數的讀寫與持久化.md)、[DHCP](../linux/DHCP完整流程與封包逐位元組解剖.md) | 已經走得很深——這一站是你目前最強的 |
-| 核心周邊 | [核心模組檢查](../linux/核心模組檢查.md)、[dpkg與dkms的關係](../linux/dpkg與dkms的關係.md)、[NVIDIA-DKMS](../linux/NVIDIA-DKMS核心升級失敗排查.md) | 核心與使用者空間的邊界（系統呼叫怎麼進核心） |
+| ② 第 3 課 `execve` 與程式載入 | [root執行腳本也Permission-denied](../linux/root執行腳本也Permission-denied-缺執行位元.md)、[bin與sbin的差別](../linux/bin與sbin的差別-以及怎麼正確找到執行檔.md) | `execve` 回傳 `EACCES` 的檢查在 kernel 哪裡；shell 用 `PATH` 找到檔案之後才呼叫 `execve` |
+| ② 第 4 課 fd 與重新導向 | [fd是什麼](../linux/fd是什麼-行程的檔案描述符表.md)、[輸出重新導向與dev-null](../linux/輸出重新導向與dev-null.md) | `2>&1` 就是 `dup2(1, 2)`；fd 表、開啟檔案表、inode 三層 |
+| ② 第 5 課 管線 | [把檔案內容複製到剪貼簿](../linux/把檔案內容複製到剪貼簿.md) | `cat f \| xclip` 中間的 `pipe` |
+| ② 第 7 課 signal（二）與工作控制 | [PTY是什麼](../linux/PTY是什麼-終端機模擬器與虛擬終端.md)、[從終端機啟動GUI程式並脫離終端機](../linux/從終端機啟動GUI程式並脫離終端機.md)、tmux 三篇（[切換 window](../linux/tmux切換window的方法.md)、[重命名 session](../linux/tmux重命名session.md)、[用目錄名命名 session](../linux/用當前目錄名命名tmux-session.md)） | `nohup`／`setsid`／`&` 差在 session 與控制終端；關掉終端機為什麼會送 `SIGHUP`；tmux 的 session 為什麼關掉終端機還活著 |
+| ② 第 9 課 Bash 腳本 | [shell條件判斷](../linux/shell條件判斷測試.md)、[for](../linux/shell的for迴圈語法.md)、[case](../linux/shell的case語法-樣式比對與分支.md)、[錢字號展開](../linux/錢字號展開的四種形式-bad-substitution的根因.md)、[sed怎麼用](../linux/sed怎麼用-逐行處理的串流編輯器與插入指定行.md) | 這幾篇是語法；第 9 課把每個語法對回行程、管線、signal |
+| K0-2 第一個核心模組 | [核心模組檢查](../linux/核心模組檢查.md)、[dpkg與dkms的關係](../linux/dpkg與dkms的關係.md)、[NVIDIA-DKMS](../linux/NVIDIA-DKMS核心升級失敗排查.md)、[openvpn-dco-dkms](../linux/openvpn-dco-dkms核心升級編譯失敗-核心內部API改了.md) | 自己寫過模組之後，回頭看 DKMS 每次升級 kernel 都要重編的原因：模組綁定 kernel 版本與內部 API |
+| K0-3 ARM64 與開機流程 | [GRUB開機選單](../linux/GRUB開機選單字太小-設定檔在哪與換大字體.md)、[自己寫systemd-service](../linux/自己寫systemd-service-讓程式能用systemctl-start啟動.md)、[journalctl](../linux/journalctl看服務日誌.md) | bootloader → kernel → init（systemd）這條線上，GRUB 與 systemd 各在哪一段 |
+| K1 上游工作流程 | [Linus是怎樣的工程師](../linux/Linus是怎樣的工程師-務實、品味、資料結構與不破壞使用者空間.md)、同上 [openvpn-dco-dkms](../linux/openvpn-dco-dkms核心升級編譯失敗-核心內部API改了.md) | 「不破壞使用者空間」與「kernel 內部 API 隨時會改」是同一個政策的兩面 |
+| ⑤ 第 1 課 inode 與權限 | 同上 [root執行腳本也Permission-denied](../linux/root執行腳本也Permission-denied-缺執行位元.md)（`chmod` 那段） | 權限位元存在 inode 裡（也接第 9 課的位元運算） |
+| ⑤ 第 3～4 課 檔案系統與儲存裝置 | [查硬碟資訊與使用狀況](../linux/查硬碟資訊與使用狀況-從硬體到檔案分五層看lsblk、df、du與SMART.md) | 那篇的五層（硬體、分割區、檔案系統、目錄、檔案）對到 superblock、inode、掛載 |
+| ⑥ 第 1 課 socket API | [socket是什麼](../linux/socket是什麼-從核心看連線的端點.md) | 自己寫一次 `socket`／`bind`／`listen`／`accept` |
+| ⑥ 第 2 課 TCP 交握與 backlog | [什麼是backlog](../linux/什麼是backlog-TCP交握背後的兩個佇列.md)、[netstat與ss](../linux/netstat怎麼用-以及該改用ss的理由.md) | 用自己的 echo server 把兩個佇列塞滿，`ss -lnt` 的 `Recv-Q`／`Send-Q` 實際看一次 |
+| ⑥K-1 kernel 的封包路徑與 netfilter | `linux/`：[iptables與nftables](../linux/iptables與nftables怎麼用.md)、[nft完整用法](../linux/nft完整用法-從命令到規則語法.md)、[多張nft表的執行順序](../linux/多張nft表的執行順序與ip-rule的位置.md)、[ip-rule與ip-route](../linux/ip-rule與ip-route完整指南.md)、[查詢轉發表與路由表](../linux/查詢轉發表與路由表.md)、[TPROXY與REDIRECT](../linux/TPROXY與REDIRECT的差別與原理.md)、[sysctl](../linux/sysctl是什麼-核心參數的讀寫與持久化.md)、[procfs與conntrack](../linux/procfs與conntrack遺失問題.md)、[代理與VPN](../linux/代理與VPN的根本差別-為什麼需要sniffing.md)、[clash-verge](../linux/clash-verge怎麼用-流量要先進得去核心.md)、[讓整個系統走SOCKS5代理](../linux/讓整個系統走SOCKS5代理.md)；`openwrt/`：[nftables與uci](../openwrt/nftables與uci是什麼-兩層設定的分工.md)、[讀懂fw4的nft規則](../openwrt/讀懂fw4的nft規則.md)、[LuCI能設定TPROXY嗎](../openwrt/LuCI能設定TPROXY嗎-fw4的uci抽象邊界.md)、[dokodemo-door](../openwrt/用dokodemo-door做TPROXY透明代理.md)、[TPROXY設定腳本](../openwrt/TPROXY設定腳本參數化與可重複執行.md)、[路由器上的透明代理](../openwrt/路由器上的透明代理-為什麼不是TUN模式.md)；`kubernetes/`：[Service與封包路徑](../kubernetes/Service與封包路徑-ClusterIP怎麼走到Pod.md) | 你最熟的一塊：這些規則都掛在 netfilter 的 hook 上，⑥K-1 用 `ftrace` 追一個封包經過哪些 hook，把它們串成一張圖 |
+| ⑥K-2 TCP 的實作 | 同上〈什麼是backlog〉 | 兩個佇列在 `struct sock` 裡的樣子 |
+| E3 Buildroot／Yocto | [OpenWrt上沒有readelf](../openwrt/OpenWrt上沒有readelf怎麼觀察ELF檔-BusyBox與proc的替代方法.md)、[OpenWrt的服務管理](../openwrt/OpenWrt的服務管理-service與procd.md) | OpenWrt 本身就是一套嵌入式 Linux 發行版：BusyBox 的 rootfs、procd 當 init |
+| D2 跟使用者空間溝通 | 同上〈procfs與conntrack〉、〈sysctl〉 | procfs、sysctl 是驅動與子系統開給使用者空間的介面，D2 自己做一個 |
+| D11 kernel 除錯 | [排查方法論](../linux/排查方法論.md) | 那篇的「先找東西該在的地方」套到 oops、`ftrace` |
 
-**這張表說明了「零散感」的來源**：⑦ 很深，但它依賴的 ②③④⑥ 有大塊空白。
-從 ① 開始往下走，會一站一站把 ⑦ 底下的地基補起來。
+### 課程沒有直接對到的舊筆記
+
+不在任何一課的主題裡，照舊當查詢用，不排進課程：
+
+- 套件管理：[apt的來源設定](../linux/apt的來源設定與簽章驗證-NO_PUBKEY是本機金鑰沒跟上.md)、[dpkg完整使用指南](../linux/dpkg完整使用指南.md)、[從dpkg反推套件的啟動命令](../linux/從dpkg反推套件的啟動命令.md)
+- 網路維運：[DHCP完整流程](../linux/DHCP完整流程與封包逐位元組解剖.md)、[確認網路介面是否使用DHCP](../linux/確認網路介面是否使用DHCP.md)、[查詢目前使用的DNS伺服器](../linux/查詢目前使用的DNS伺服器.md)、[mtr](../linux/mtr改用TCP或UDP探測.md)、[RIR](../linux/RIR是什麼-IANA與ARIN-APNIC的分工.md)、[查ASN](../linux/查ASN屬於哪家公司.md)、[查詢請求經過哪些AS](../linux/查詢請求經過哪些AS與ISP.md)、[特殊用途IP](../linux/特殊用途IP位址區塊.md)、[SSH走代理](../linux/SSH走代理設定.md)、[scp](../linux/scp用法與OpenSSH9的協定變動.md)；`nginx/` 的〈讀懂V2Ray前面的nginx設定〉
+- 桌面：[視窗最大化快捷鍵](../linux/視窗最大化快捷鍵-GNOME鍵位的三層來源.md)
+- 容器：`docker/` 2 篇、`kubernetes/` 其餘 5 篇。**容器底下的 namespace 與 cgroup 目前沒有排進任何一課**，是課程的一個缺口；要補的話最順的位置是 ②K（行程）與 ③K（記憶體）之後，到時再跟使用者確認。
+
+### 缺口
+
+| 站 | 缺口 |
+|---|---|
+| ①（已上完 11 課） | 已經由第 ① 站補上 |
+| ② | `fork`／`exec`／`wait` 本身、signal、行程狀態與排程 |
+| ③ 記憶體、④ 並行 | 整站都沒有舊筆記 |
+| ⑤ | inode、緩衝、`epoll` |
+| ⑥ | 自己寫過 socket 程式、TCP 狀態機、並行模型 |
+| 容器 | namespace、cgroup（課程沒排，見上） |
+
+**這張表說明了「零散感」的來源**：⑥K-1（netfilter）很深，但它依賴的 ②③④⑥ 有大塊空白。
+從 ① 開始往下走，會一站一站把它底下的地基補起來。
 
 > 2026-11-09 檢討：上表第 ① 站的缺口寫了「C 語言本身」，但當初排的第 ① 站 9 課沒有一課在教它（`struct`、位元運算、`malloc`、函式指標都沒排），
 > 到第 ① 站快結束才發現。補在第 ① 站第 9～12 課；為了不再漏，[第十節](#十教材章節對照表)把教材每一章都對到某一課或標明跳過。
@@ -211,7 +248,7 @@ kernel 原始碼根目錄的 `MAINTAINERS` 檔，每個子系統一段，裡面�
 
 Rust 支援從 6.1 版起進入主線，由 Rust for Linux 專案推動，目前主要用在新的驅動與抽象層。
 **kernel 的主體仍然是 C**，要當任何子系統的維護者都必須能讀寫 C。Rust 是加分與未來的方向：
-第一段「C 寫一次、Rust 重寫一次」的習慣，正好對應 kernel 裡「C 的子系統、Rust 的抽象層」這個現況。
+第一段「C 寫一次、Rust 重寫一次」（2026-11-24 起集中在 ⑥ 之後的 R 段）的習慣，正好對應 kernel 裡「C 的子系統、Rust 的抽象層」這個現況。
 
 ---
 
@@ -253,7 +290,6 @@ K3 要選一個子系統。選的原則是：**你已經在用、已經有問題
 |---|---|---|
 | ① 第 1～8 課 | 8 | 已上（2026-09-22～10-31） |
 | ① 第 9～12 課 | 4 | C 語言補完 |
-| R 段 | 4 | Rust 入門，最後一課 Rust 重寫 `wc` |
 | ② | 9＋專案 | 行程與例外控制流（含 Bash 腳本）；專案：迷你 shell |
 | T 段 | 3 | git、Python 兩課 |
 | K0 | 3 | 自己編 kernel、第一個模組、ARM64 與開機流程 |
@@ -266,6 +302,7 @@ K3 要選一個子系統。選的原則是：**你已經在用、已經有問題
 | ⑤ | 5＋專案 | 檔案與 I/O；專案：`ls -l` |
 | ⑤K | 2 | kernel 那一側：VFS、區塊 I/O 層 |
 | ⑥ | 3＋2＋專案 | 網路（3 課）＋kernel 那一側（⑥K 2 課：`sk_buff`、TCP 在 kernel 裡）；專案：echo server |
+| R 段 | 9 | Rust 入門 3 課＋把 ①～⑥ 的專案逐一用 Rust 重寫 6 課（2026-11-24 從 ① 之後移到這裡） |
 | E 段 | 4 | 嵌入式平台：ARM64 架構、在實體板子上開機、Buildroot／Yocto、讀 datasheet |
 | D 段 | 13＋專案 | 驅動開發；專案：開發板上的 I2C 驅動 |
 | AN 段 | 2 | Android 底層（排在最後） |
@@ -273,7 +310,7 @@ K3 要選一個子系統。選的原則是：**你已經在用、已經有問題
 | K3／K4 | 以年計 | 選一個子系統深耕（第八節） |
 
 平行軌道 A（資料結構與演算法）從第 ① 站第 12 課學完的那一週開始（每週二、週五）；平行軌道 B（面試準備）從第 ④ 站開始；
-平行軌道 C（上游 patch，即原本的 K2）從 K1 上完開始；平行軌道 D（社群閱讀：每週讀 LWN）**現在就開始**。每站的專案都是 C 版做完再做 Rust 版。
+平行軌道 C（上游 patch，即原本的 K2）從 K1 上完開始；平行軌道 D（社群閱讀：每週讀 LWN）**現在就開始**。第 ②～⑥ 站的專案只做 C 版，Rust 版集中在 ⑥ 之後的 R 段重寫（2026-11-24 使用者調整）。
 
 使用者 2026-11-09 決定**紮實基礎最優先**，不縮減每課的份量；目標只鎖定大廠（使用者：「不成功，便成仁」）。照約每週 1 課估，全部約兩年。
 
@@ -283,8 +320,7 @@ K3 要選一個子系統。選的原則是：**你已經在用、已經有問題
 
 ```mermaid
 flowchart TD
-    C1["① 程式怎麼變成能跑的東西<br/>（含 C 語言補完）"] --> R["Rust 入門"]
-    C1 --> P2["② 行程與例外控制流"]
+    C1["① 程式怎麼變成能跑的東西<br/>（含 C 語言補完）"] --> P2["② 行程與例外控制流"]
     P2 --> T["T 段：git、Python"]
     T --> K0["K0 自己編 kernel"]
     P2 --> M3["③ 記憶體"]
@@ -292,7 +328,8 @@ flowchart TD
     C4 --> F5["⑤ 檔案與 I/O"]
     F5 --> N6["⑥ 網路"]
     K0 --> K1["K1 上游流程<br/>→ 軌道 C 每月一個 patch"]
-    N6 --> E["E 段：嵌入式平台"]
+    N6 --> R["R 段：Rust 入門＋重寫 ①～⑥ 的專案"]
+    R --> E["E 段：嵌入式平台"]
     K0 --> E
     E --> D["D 段：驅動開發"]
     M3 --> D
@@ -311,6 +348,7 @@ flowchart TD
 - **K1 提早到 K0 之後**（2026-11-09 使用者同意）：上游流程只需要會編 kernel 和用 git，不需要等驅動；越早開始送小 patch，貢獻紀錄越早開始累積（maintainer 看的是長期紀錄），也越早熟悉社群。
 - **E 段排在 D 段前面**：寫板子上的驅動之前，要先懂 ARM64 的中斷與 MMU（需要 ③）、能在實體板子上把 kernel 開起來（需要 K0）。
 - **K0 可以早**：K0 只是編 kernel、開機、載入模組，只需要 ① 和 ②。提早做還有一個學習上的好處：③④⑤ 站可以在自己編的 kernel 裡加 `printk`、看 `/proc`，直接觀察 kernel 那一側。
+- **R 段排在 ⑥ 之後**（2026-11-24 使用者調整）：R 段後半要用 Rust 重寫 ①～⑥ 的專案，等六站的 C 版都做完再集中重寫，每一課都有寫好的 C 版可以逐行對照；Rust 也不是 E、D 段的前提（D13 Rust for Linux 在 D 段最後），所以放在 ⑥ 與 E 之間。
 - **⑥ 不是 D 的前提**（除了網卡驅動），排在 ⑤ 後面是因為它要用到 ④（並行伺服器）和 ⑤（`epoll`）；它在 D 之前或之後都順。建議排在 D 之前：⑥K-1（kernel 的封包路徑）剛好是進 kernel 內部的過渡，也讓 D 段可以順帶講網卡驅動。
 
 所以結論是**回到舊路線的順序（① → ⑥ 再進 kernel）**，把 K0、K1 提早到 ② 後面，⑥ 之後接 E 段、D 段；Android 與 C++ 排在最後（使用者 2026-11-09 決定）。
@@ -330,19 +368,7 @@ LDD3 指 *Linux Device Drivers* 第 3 版（觀念參考，細節以現行 kerne
 | 11 | **動態記憶體與鏈結串列**：`malloc`／`calloc`／`realloc`／`free`；記憶體錯誤五種（洩漏、use-after-free、double free、越界、未初始化）用 ASan／LeakSanitizer／Valgrind 抓；指標的指標；單向鏈結串列（Linus 的 `**pp` 刪節點）；kernel 的嵌入式串列 `list_head` 與 `container_of`；`goto` 集中清理資源 | CS:APP 9.9（只到 API）、9.11；Linux `include/linux/list.h` | 用 `container_of` 寫嵌入式串列 |
 | 12 | **前處理器與安全的 C**：巨集的陷阱（括號、重複求值、`do { } while (0)`、`#`／`##`）、GNU 擴充（`typeof`、statement expression、`__attribute__`）、`#ifdef` 條件編譯（kernel 的 `CONFIG_`）、標頭檔裡的 `static inline`；字串函式的陷阱（`strcpy`／`strncpy`／`strscpy`／`snprintf`／`memcpy`）；緩衝區溢位攻擊與防禦（canary、ASLR、NX） | CS:APP 3.10；kernel `coding-style.rst` 第 12 節 | 讀懂並改寫 kernel 風格的巨集；溢位實驗 |
 
-舊規劃的第 9 課「Rust 重寫 `wc`」改成 R 段第 4 課。
-
-#### R 段：Rust 入門（第 ① 站之後）
-
-使用者 2026-11-09 決定保留 Rust：每站 C 版專案做完後用 Rust 重寫，筆記補一段「C 與 Rust 的差別」（第五節的固定節奏照舊）。
-R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用到的新觀念。
-
-| 課 | 主題與內容 | 教材 |
-|---|---|---|
-| R1 | `cargo`、基本語法、所有權與 move | *The Rust Programming Language* 第 1～4 章 |
-| R2 | 借用與生命週期、slice、`String` 與 UTF-8 | 同上第 4、8 章 |
-| R3 | `enum`／`match`、`Result` 與 `?`、trait 入門 | 同上第 6、9、10 章 |
-| R4 | **第 ① 站收尾：Rust 重寫 `wc`**，筆記補「C 與 Rust 的差別」（舊規劃的第 9 課） | — |
+舊規劃的第 9 課「Rust 重寫 `wc`」改成 R 段第 4 課（2026-11-24 起 R 段排在第 ⑥ 站之後，見〈R 段〉）。
 
 #### 第 ② 站：行程與例外控制流
 
@@ -357,7 +383,7 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 7 | **signal（二）與工作控制**：行程群組、session、控制終端、Ctrl-C／Ctrl-Z、前景與背景 | TLPI 第 34 章 |
 | 8 | **CPU 排程**：排程要解決的問題、MLFQ、Linux 的 CFS 與 EEVDF、`nice`、CPU affinity；用 `chrt`、`taskset`、`/proc/<pid>/sched` 觀察 | OSTEP 第 7～10 章 |
 | 9 | **Bash 腳本**：變數與引號、條件與迴圈、函式、`set -euo pipefail`、`trap`；排在學完行程、管線、signal 之後，每個語法都能對回本站的觀念 | `man bash`；*Bash Reference Manual* |
-| 專案 | **迷你 shell**（C 版＋Rust 版）：執行命令、`$?`、`>`／`<` 重新導向、`\|` 管線、Ctrl-C 不殺掉 shell | CS:APP shell lab |
+| 專案 | **迷你 shell**（C 版；Rust 版在 R5）：執行命令、`$?`、`>`／`<` 重新導向、`\|` 管線、Ctrl-C 不殺掉 shell | CS:APP shell lab |
 
 #### T 段與 K0：git、Python 與自己編 kernel（第 ② 站之後）
 
@@ -399,7 +425,7 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 4 | **`mmap`**：檔案對映與匿名對映、共享記憶體、`/proc/<pid>/smaps` 的 `Pss` | CS:APP 9.8；TLPI 第 49 章 |
 | 5 | **`malloc` 怎麼來的**：`brk`／`mmap`、隱式與顯式空閒串列、分割與合併、glibc 的 arena | CS:APP 9.9；OSTEP 第 17 章 |
 | 6 | **換頁與回收**：swap、page cache 預告、overcommit、OOM killer | OSTEP 第 21～22 章 |
-| 專案 | **自己的 `malloc`**（C 版）；Rust 版練 `unsafe`、原始指標與 `GlobalAlloc` | CS:APP malloc lab |
+| 專案 | **自己的 `malloc`**（C 版）；Rust 版在 R6（`unsafe`、原始指標與 `GlobalAlloc`） | CS:APP malloc lab |
 
 #### ③K：kernel 那一側——記憶體
 
@@ -419,7 +445,7 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 4 | **條件變數與 semaphore**：生產者與消費者 | OSTEP 第 30～31 章 |
 | 5 | **原子操作與記憶體順序**：CAS、自己寫 spinlock、memory barrier、C11 `<stdatomic.h>`；為 kernel 的 spinlock、RCU 鋪路 | *Rust Atomics and Locks* 第 1～3 章的觀念（用 C 寫）；`Documentation/memory-barriers.txt` 導讀 |
 | 6 | **執行緒安全與可重入**：`strtok` 與 `strtok_r`、signal 與執行緒、per-CPU 與 RCU 的觀念 | CS:APP 12.7 |
-| 專案 | **thread pool＋會出競態的計數器**：先重現 bug 再修（C 版）；Rust 版練 `Send`／`Sync`、`Arc`／`Mutex`、atomic | *Rust Atomics and Locks* |
+| 專案 | **thread pool＋會出競態的計數器**：先重現 bug 再修（C 版）；Rust 版在 R7（`Send`／`Sync`、`Arc`／`Mutex`、atomic） | — |
 
 #### ④K：kernel 那一側——並行
 
@@ -436,7 +462,7 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 3 | 檔案系統的實作：superblock、bitmap、inode table；ext4 的 extent；VFS 與掛載 | OSTEP 第 39～41 章 |
 | 4 | 崩潰一致性：`fsck` 與 journaling；SSD、eMMC、UFS（BSP 常碰到的儲存裝置） | OSTEP 第 42、44 章 |
 | 5 | 阻塞與非阻塞、`select`／`poll`／`epoll`、`io_uring` 簡介 | TLPI 第 63 章 |
-| 專案 | 自己的 `ls -l`（C 版＋Rust 版）；有無緩衝寫檔的效能比較 | — |
+| 專案 | 自己的 `ls -l`（C 版；Rust 版在 R8）；有無緩衝寫檔的效能比較 | — |
 
 #### ⑤K：kernel 那一側——檔案與 I/O
 
@@ -454,9 +480,28 @@ R 段先把重寫需要的基礎上完，之後各站的 Rust 版只補該站用
 | 3 | 並行伺服器：多行程、多執行緒、`epoll` 三種版本比較 | CS:APP 12.1～12.2 |
 | ⑥K-1 | **kernel 那一側：封包的路徑**：`sk_buff`、NAPI、網卡驅動在哪裡、netfilter hook（接回 `linux/` 的舊筆記）；用 `ftrace` 追一個封包從網卡到 socket | `Documentation/networking/`；`net/core/` |
 | ⑥K-2 | **kernel 那一側：TCP 的實作**：`struct sock`、TCP 狀態機在 kernel 裡的樣子、backlog 的兩個佇列、`tcp_v4_rcv` | `net/ipv4/tcp*.c` |
-| 專案 | echo server 三種版本＋最小 HTTP 伺服器（C 版）；Rust 版用 `std::net` | CS:APP Tiny |
+| 專案 | echo server 三種版本＋最小 HTTP 伺服器（C 版）；Rust 版在 R9（`std::net`） | CS:APP Tiny |
 
-#### E 段：嵌入式平台（第 ⑥ 站之後、D 段之前，2026-11-09 新增）
+#### R 段：Rust 入門與重寫各站專案（第 ⑥ 站之後、E 段之前，2026-11-24 調整）
+
+使用者 2026-11-09 決定保留 Rust：C 版專案做完後用 Rust 重寫，筆記補一段「C 與 Rust 的差別」。
+2026-11-24 使用者調整：R 段從第 ① 站之後移到這裡；第 ②～⑥ 站只做 C 版，六個專案的 Rust 版集中在 R 段後半逐一重寫，每課對照已經寫好的 C 版。
+
+| 課 | 主題與內容 | 教材 |
+|---|---|---|
+| R1 | `cargo`、基本語法、所有權與 move | *The Rust Programming Language* 第 1～4 章 |
+| R2 | 借用與生命週期、slice、`String` 與 UTF-8 | 同上第 4、8 章 |
+| R3 | `enum`／`match`、`Result` 與 `?`、trait 入門 | 同上第 6、9、10 章 |
+| R4 | **重寫第 ① 站的 `wc`**：命令列參數、檔案讀取、錯誤處理（`errno`／`perror` 對照 `Result`） | — |
+| R5 | **重寫第 ② 站的迷你 shell**：`std::process::Command`、重新導向與管線、signal（Rust 沒有內建，用 `libc`／`nix` crate，第一次碰 `unsafe` 與 FFI） | 同上第 13 章（closure、iterator） |
+| R6 | **重寫第 ③ 站的 `malloc`**：`unsafe`、原始指標、`GlobalAlloc` | 同上第 19 章；*The Rustonomicon* |
+| R7 | **重寫第 ④ 站的 thread pool**：`Send`／`Sync`、`Arc`／`Mutex`、atomic；C 版的資料競爭在 Rust 變成編譯錯誤 | 同上第 16 章；*Rust Atomics and Locks* |
+| R8 | **重寫第 ⑤ 站的 `ls -l`**：`std::fs`、metadata、權限位元 | — |
+| R9 | **重寫第 ⑥ 站的 echo server**：`std::net`、多執行緒版 | 同上第 20 章 |
+
+R4～R9 每課的筆記都補一段「C 與 Rust 的差別」。
+
+#### E 段：嵌入式平台（R 段之後、D 段之前，2026-11-09 新增；2026-11-24 R 段插在 ⑥ 與 E 之間）
 
 開發板在 E 段之前買好（使用者 2026-11-09 決定要買；到時再查型號與價格）。
 
@@ -644,7 +689,7 @@ K1 之後加上在 lore.kernel.org 追一個子系統的郵件列表。目的是
 | Buildroot／Yocto、讀 datasheet | E3、E4 |
 | C++ | C++ 段（最後） |
 | 資料結構與演算法 | 平行軌道 A |
-| Rust（加分） | R 段、各站專案的 Rust 版、D13 |
+| Rust（加分） | R 段（含各站專案的 Rust 重寫）、D13 |
 
 **來源**（職缺彙整網站的刊登日期不一，以各公司官網的現行職缺為準）：
 

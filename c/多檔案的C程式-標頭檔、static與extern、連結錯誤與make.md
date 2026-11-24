@@ -32,6 +32,7 @@
 - [七、`make`：只重編改過的檔案](#七make只重編改過的檔案)
 - [八、本課用到的工具、選項與完整清單在哪](#八本課用到的工具選項與完整清單在哪)
 - [九、動手作業](#九動手作業)
+- [十、課後討論](#十課後討論)
 - [自我測驗](#自我測驗)
 
 ---
@@ -582,6 +583,8 @@ Symbol table '.symtab' contains 4 entries:
 | `Name` | 名字 | |
 
 連結器做的「符號解析」就是：把每個 `.o` 的 `UND` 拿去跟別的 `.o` 的 `GLOBAL` 定義配對。**它只比對 `Name` 這一欄**——`.o` 的符號表裡根本沒有 C 的型別（`Type` 只分函式、變數，沒有 `long(long)` 這種資訊）。這就是第二節的 bug 沒有被連結器發現的原因。
+
+> 課後討論：[第十節第 1 章〈連結器把函式呼叫接到變數上：執行時跳進 `.data` 會怎樣〉](#1-連結器把函式呼叫接到變數上執行時跳進-data-會怎樣)
 
 ### 三種錯誤，各發生在哪一步
 
@@ -1559,6 +1562,182 @@ gcc 的選項有上千個，完整見 `man gcc`；`gcc --help=common`、`--help=
 ## 九、動手作業
 
 作業在 [`small-project/s1-06-multi-file/`](../small-project/s1-06-multi-file/README.md)，共 5 題。題目、要寫的檔案與作答框都在該資料夾的 `README.md`。
+
+## 十、課後討論
+
+課上或複習時追問、本文沒寫到的延伸放在這裡，一個主題一章；正文被問到的地方放了連結。
+
+- [第 1 章](#1-連結器把函式呼叫接到變數上執行時跳進-data-會怎樣)：連結器把函式呼叫接到變數上：執行時跳進 `.data` 會怎樣
+
+### 1. 連結器把函式呼叫接到變數上：執行時跳進 `.data` 會怎樣
+
+> 2026-11-23 課後提問：「好像沒有教過 call func 的符號要有可執行的權限」（11-23 複習多檔 1-2 的變形題：`tick` 是變數，另一個檔案卻把它當函式呼叫）
+> 正文出處：[第四節〈符號表：`.o` 之間靠名字接起來〉](#四符號表o-之間靠名字接起來)最後一段「它只比對 `Name` 這一欄」。
+>
+> 這一章的後半（分頁權限）是**第 ③ 站虛擬記憶體**的主題，這裡先看現象，不出自我測驗。
+
+**一句話：連結器只對名字，所以函式呼叫可以被接到一個變數上，連結照樣成功；執行到那個 `call` 時，CPU 要從變數所在的地方取指令，那一頁沒有執行權限，核心送 `SIGSEGV`。在那之前的程式都正常執行。**
+
+#### 程式
+
+`tick` 在 `data.c` 是變數，`use.c` 沒有宣告就把它當函式呼叫（檔案：[`data.c`](../small-project/s1-06-multi-file/examples/call-data/data.c)、[`use.c`](../small-project/s1-06-multi-file/examples/call-data/use.c)）：
+
+```c
+/* data.c：tick 是一個變數（放在 .data） */
+long tick = 7;
+```
+
+```c
+/* use.c：沒有宣告，把 tick 當成函式呼叫 */
+#include <stdio.h>
+
+int main(void)
+{
+    printf("start\n");
+    fflush(stdout);
+    long r = tick();
+    printf("%ld\n", r);
+    return 0;
+}
+```
+
+**① 編譯：只有一個警告**
+
+```sh
+gcc -c use.c   # 沒有宣告，編譯器只能猜
+gcc -c data.c
+```
+
+```text
+use.c: In function ‘main’:
+use.c:8:14: warning: implicit declaration of function ‘tick’ [-Wimplicit-function-declaration]
+    8 |     long r = tick();
+      |              ^~~~
+```
+
+- 跟[第二節的實驗](#實驗忘了宣告square100000-印出-1410065408)一樣：沒有宣告，編譯器猜 `tick` 是「回傳 `int` 的函式」，照樣產生 `call`。編譯 `use.c` 時它看不到 `data.c`，不知道 `tick` 其實是變數。
+
+**② 兩個 `.o` 的符號表：一邊是 `NOTYPE`，一邊是 `OBJECT`**
+
+```sh
+readelf -s use.o data.o | grep -E "File|Num|tick"
+```
+
+```text
+File: use.o
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     8: 0000000000000000     0 NOTYPE  GLOBAL DEFAULT  UND tick
+File: data.o
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     2: 0000000000000000     8 OBJECT  GLOBAL DEFAULT    2 tick
+```
+
+- `use.o` 只知道「需要一個叫 `tick` 的東西」（`UND`、`NOTYPE`）；`data.o` 提供一個 8 byte 的變數（`OBJECT`，在第 2 個區段 `.data`）。
+- 連結器只比對 `Name`：`UND tick` 對上 `GLOBAL tick`，配對成功。它不會因為一邊要的是函式、一邊給的是變數而報錯。
+
+**③ `use.o` 裡的洞：`call` 要填 `tick` 的位址**
+
+```sh
+objdump -dr --no-show-raw-insn use.o | grep -B1 -A2 tick
+```
+
+```text
+  2f:	call   34 <main+0x34>
+			30: R_X86_64_PLT32	tick-0x4
+  34:	cltq
+  36:	mov    %rax,-0x8(%rbp)
+```
+
+- 第 1、2 行：`call` 的目標還是洞，重定位項目寫著「這裡填 `tick` 的位址」。連結後，這個 `call` 就直接跳到變數 `tick` 那 8 byte。
+- 第 3 行的 `cltq` 是第二節講過的「當成回傳 `int`，只取 `%eax` 再延伸」，這裡用不到，因為根本走不到那一行。
+
+**④ 連結成功，執行：先印 `start`，然後被殺**
+
+```sh
+gcc -o use use.o data.o; echo "link=$?"; ./use; echo "exit=$?"
+```
+
+```text
+link=0
+start
+bash: line 6: 57706 Segmentation fault      (core dumped) ./use
+exit=139
+```
+
+- `link=0`：連結成功，原因見 ②。
+- `start` 印得出來：程式照順序跑，`printf` 和 `fflush` 在 `tick()` 之前，那時一切正常。`fflush` 讓 `start` 在當掉前就寫出去，沒有它、又把輸出導到檔案時，`start` 會留在緩衝區裡跟行程一起消失。
+- 第 3 行是 shell 印的（zsh 會寫成 `zsh: segmentation fault (core dumped)  ./use`）；`exit=139` ＝ 128 ＋ 11，被訊號 11（`SIGSEGV`）殺掉的行程，shell 都這樣表示。
+
+**⑤ `tick` 落在哪一個載入段：`RW`，沒有 `E`**
+
+```sh
+nm use | grep -w tick
+```
+
+```text
+0000000000004010 D tick
+```
+
+```sh
+readelf -lW use | grep LOAD
+```
+
+```text
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x0006d0 0x0006d0 R   0x1000
+  LOAD           0x001000 0x0000000000001000 0x0000000000001000 0x0001f5 0x0001f5 R E 0x1000
+  LOAD           0x002000 0x0000000000002000 0x0000000000002000 0x0000f4 0x0000f4 R   0x1000
+  LOAD           0x002da8 0x0000000000003da8 0x0000000000003da8 0x000270 0x000280 RW  0x1000
+```
+
+- `tick` 在 `0x4010`。第 4 個 `LOAD` 從 `0x3da8` 開始、記憶體裡佔 `0x280` byte（到 `0x4028`），`0x4010` 落在這一段，權限欄（`Flg`）是 `RW`：可讀、可寫，**沒有 `E`（可執行）**。`readelf -lW use` 後半的〈Section to Segment mapping〉也寫著這一段裝的是 `.init_array .fini_array .dynamic .got .data .bss`。
+- 對照正常的情況：第二節的 `square` 在 `.text`，`.text` 在第 2 個 `LOAD`，權限是 `R E`，所以 `call square` 跳過去可以執行。
+- 這就是[第 1 課第九節第 1 題](./hello.c怎麼變成能跑的程式-編譯的四個階段.md#第-1-題o-15k連結後為什麼變成-16k新觀念elf-的區段與分頁對齊)提過的「權限不同的內容放在不同的分頁，程式碼不可寫、資料不可執行」。
+
+**⑥ 用 `gdb` 看它死在哪裡**
+
+```sh
+gdb -q -batch -ex run -ex 'p $pc' -ex 'info symbol $pc' -ex 'info proc mappings' ./use
+```
+
+```text
+start
+
+Program received signal SIGSEGV, Segmentation fault.
+0x0000555555558010 in tick ()
+$1 = (void (*)()) 0x555555558010 <tick>
+tick in section .data of /…/use
+process 57739
+Mapped address spaces:
+
+          Start Addr           End Addr       Size     Offset  Perms  objfile
+      0x555555554000     0x555555555000     0x1000        0x0  r--p   /…/use
+      0x555555555000     0x555555556000     0x1000     0x1000  r-xp   /…/use
+      0x555555556000     0x555555557000     0x1000     0x2000  r--p   /…/use
+      0x555555557000     0x555555558000     0x1000     0x2000  r--p   /…/use
+      0x555555558000     0x555555559000     0x1000     0x3000  rw-p   /…/use
+      0x555555559000     0x55555557a000    0x21000        0x0  rw-p   [heap]
+      （以下 libc、ld.so、堆疊等省略）
+```
+
+- 第 3、4 行：收到 `SIGSEGV` 時，`$pc`（下一個要執行的指令位址，也就是 `%rip`）是 `0x555555558010`，就是 `tick`：`call` 已經跳過去了，死在**取 `tick` 的第一個指令**那一刻。`gdb` 關掉了 ASLR，執行檔從 `0x555555554000` 開始，`0x555555554000 + 0x4010 = 0x555555558010`，跟 ⑤ 的 `nm` 對得上。
+- 第 5 行：`info symbol` 說這個位址在 `.data`。
+- 對照下面的對應表：`0x555555558010` 落在 `0x555555558000`～`0x555555559000` 那一頁，權限 `rw-p`，第三格是 `-`，不可執行（權限欄的讀法見[第 2 課第二節](./C的資料在記憶體裡長怎樣-位元組、指標、位元組順序與有號無號.md#二指標就是位址)）。程式碼那一頁才是 `r-xp`。（第 4 列的 `r--p` 是 `.got` 那些在載入後被改成唯讀的部分，是第 4 個 `LOAD` 的前半頁。）
+
+#### 整件事的流程
+
+```mermaid
+flowchart TD
+    A["編譯 use.c：沒有宣告<br/>猜 tick 是函式，產生 call tick"] --> B["連結：use.o 的 UND tick<br/>對上 data.o 的 GLOBAL tick（OBJECT）<br/>只比名字，成功"]
+    B --> C["執行：printf + fflush<br/>印出 start"]
+    C --> D["call tick：%rip 設成 tick 的位址"]
+    D --> E["CPU 從那裡取指令<br/>那一頁是 rw-p，沒有執行權限"]
+    E --> F["硬體擋下（分頁錯誤）<br/>核心送 SIGSEGV，行程被殺"]
+    F --> G["shell：exit=139（128 + 11）"]
+```
+
+- 編譯器和連結器各自都「沒發現錯」：編譯器看不到 `data.c`，連結器看不到型別。錯誤一直留到執行時，由 CPU 的權限檢查擋下來。
+- 擋下來的是**硬體**：核心載入程式時照 `LOAD` 段的權限設定每一頁，CPU 每次取指令都檢查那一頁能不能執行。分頁、權限怎麼設、誰檢查，是第 ③ 站的內容。
+- 防範的方法跟第二、三節一樣：`tick` 的宣告寫在標頭檔、兩邊都 `#include`，`use.c` 寫 `tick()` 時編譯器就會報錯（本機實測：`error: called object ‘tick’ is not a function or function pointer`）。
 
 ---
 

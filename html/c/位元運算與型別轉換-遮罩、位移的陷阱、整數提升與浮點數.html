@@ -2733,11 +2733,30 @@ add_uc:
 </details>
 </li>
 <li>
-<p>情境題：你在讀一段驅動程式，看到下面的判斷，作者想在「裝置沒有忙碌」時才送下一個命令。(1) 這段程式在 <code>status</code> 是 0（不忙）和 <code>0x10</code>（忙）時，<code>send_next_command()</code> 各會不會執行？編譯器實際把條件讀成什麼（寫成加了括號的式子）？（2026-11-18 依新題型改寫）(2) 要怎麼改？(3) 如果要把「忙不忙」存成 0 或 1 的整數，為什麼要寫 <code>!!(status &amp; DEV_BUSY)</code> 而不是 <code>status &amp; DEV_BUSY</code>？</p>
+<p>情境題：你在讀一段驅動程式，看到下面的判斷，作者想在「裝置沒有忙碌」時才送下一個命令。(1) 這段程式在 <code>status</code> 是 0（不忙）和 <code>0x10</code>（忙）時，<code>send_next_command()</code> 各會不會執行？編譯器實際把條件讀成什麼（寫成加了括號的式子）？（2026-11-18 依新題型改寫）(2) 要怎麼改？(3) 預測：下面的 <code>busy.c</code> 印出的兩行裡，<code>a</code>、<code>b</code> 各是多少（寫十進位）？（2026-11-24 依新題型改寫：原題是「如果要把『忙不忙』存成 0 或 1 的整數，為什麼要寫 <code>!!(status &amp; DEV_BUSY)</code> 而不是 <code>status &amp; DEV_BUSY</code>？」）</p>
 <pre><code class="language-c"><span class="cp">#define DEV_BUSY	(1u &lt;&lt; 4)</span>
 
 <span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">status</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">DEV_BUSY</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
 <span class="w">		</span><span class="n">send_next_command</span><span class="p">();</span>
+</code></pre>
+<p>(3) 用的程式（<code>gcc -Wall -Wextra busy.c -o busy</code>）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cp">#define DEV_BUSY	(1u &lt;&lt; 4)</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">vals</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="mh">0x35</span><span class="p">,</span><span class="w"> </span><span class="mh">0x25</span><span class="w"> </span><span class="p">};</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">k</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span><span class="w"> </span><span class="n">k</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vals</span><span class="p">[</span><span class="n">k</span><span class="p">];</span>
+<span class="w">		</span><span class="kt">int</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">status</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">DEV_BUSY</span><span class="p">;</span>
+<span class="w">		</span><span class="kt">int</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">!!</span><span class="p">(</span><span class="n">status</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">DEV_BUSY</span><span class="p">);</span>
+
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;status=0x%x a=%d b=%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">status</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">);</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
 </code></pre>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
@@ -2758,10 +2777,10 @@ add_uc:
 <p><strong>3-3</strong>【<a href="#%E5%AF%A6%E9%A9%97%E5%9B%9B%E5%80%8B%E5%8B%95%E4%BD%9C">第三節〈實驗：四個動作〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
-<li><code>status &amp; DEV_BUSY</code> 的結果是<strong>那一位本身的值</strong>：忙時是 <code>0x10</code>（16），不是 1。</li>
-<li><code>!!</code> 把非 0 變成 1、0 還是 0：第一個 <code>!</code> 得到 0／1 的相反，第二個再翻回來。</li>
+<li><code>0x35</code> 那行：<code>a=16 b=1</code>；<code>0x25</code> 那行：<code>a=0 b=0</code>。</li>
 </ol>
-<p><strong>詳細說明</strong>：當 <code>if</code> 的條件時不需要 <code>!!</code>（非 0 就是真）；要印出來、存成整數或跟另一個測試結果比較時才需要。</p>
+<p>（2026-11-24 依新題型改題，原本的核心關鍵改成說明：<code>status &amp; DEV_BUSY</code> 的結果是<strong>那一位本身的值</strong>：忙時是 <code>0x10</code>（16），不是 1；<code>!!</code> 把非 0 變成 1、0 還是 0：第一個 <code>!</code> 得到 0／1 的相反，第二個再翻回來。）</p>
+<p><strong>詳細說明</strong>：<code>0x35</code> ＝ <code>0011 0101</code>，第 4 位是 1 → <code>a</code> 是 <code>0x10</code> ＝ 16、<code>b</code> 是 1；<code>0x25</code> ＝ <code>0010 0101</code>，第 4 位是 0 → 兩個都是 0。本機實測印出 <code>status=0x35 a=16 b=1</code>、<code>status=0x25 a=0 b=0</code>。當 <code>if</code> 的條件時不需要 <code>!!</code>（非 0 就是真）；要印出來、存成整數或跟另一個測試結果比較時才需要。</p>
 </details>
 </li>
 <li>
