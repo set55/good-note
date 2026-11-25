@@ -2381,7 +2381,7 @@ $ cat -n tr.txt | sed -n '33,38p'
    > 2. 第 41 行**不是**系統呼叫，是 **`strace` 自己**報告行程結束、結束狀態 0。
    >
    > **詳細說明**：`exit_group(0)` 的參數 0 才是結束狀態，shell 的 `$?` 拿到的就是它；`?` 跟 shell 的 `$?` 沒有關係，只是 `strace` 表示「沒有回傳值」的寫法。第 41 行是 `strace` 從 kernel 收到「被追蹤的行程結束了」的通知後印的，寫在 `-o tr.txt` 的檔案裡，跟 zsh 無關。
-7. （2026-11-04 課後討論第 1 章延伸）情境題：下面的 `savemsg.c` 用 `fopen(…, "w")` 把一行訊息寫進檔案（檔案：[`savemsg.c`](../small-project/s1-08-wc-cat/examples/savemsg/savemsg.c)，編譯：`gcc -Wall savemsg.c -o savemsg`）。執行前 `note.txt` 不存在，`strace -o tr.txt ./savemsg note.txt hello` 裡跟這個檔案有關的是：(1) 第一次的 `openat` 多了第 4 個參數 `0666`，`countch` 開 `fruit.txt` 那次（`openat(AT_FDCWD, "fruit.txt", O_RDONLY) = 3`）沒有，為什麼？(2) 第一次的 `write` 第一個參數是 `3`，`countch` 最後印結果的 `write(1, "4 fruit.txt\n", 12)` 是 `1`，為什麼不一樣？各寫到哪裡？(3) 預測：一般使用者執行 `./savemsg /etc/passwd hi > out.txt 2> err.txt; echo "exit=$?"`，`out.txt`、`err.txt` 各有幾 byte？`exit=` 多少？`"Permission denied"` 這段字是哪一個函式、根據什麼產生的？寫一句。（2026-11-22 依新題型改寫：原題是「第二次從 `openat` 失敗到第 37 行的 `write`，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 `"Permission denied"` 這段字？」）
+7. （2026-11-04 課後討論第 1 章延伸）情境題：下面的 `savemsg.c` 用 `fopen(…, "w")` 把一行訊息寫進檔案（檔案：[`savemsg.c`](../small-project/s1-08-wc-cat/examples/savemsg/savemsg.c)，編譯：`gcc -Wall savemsg.c -o savemsg`）。執行前 `note.txt` 不存在，`strace -o tr.txt ./savemsg note.txt hello` 裡跟這個檔案有關的是：(1) （2026-11-25 依新題型改寫）第一次的 `openat` 多了第 4 個參數 `0666`，`countch` 開 `fruit.txt` 那次（`openat(AT_FDCWD, "fruit.txt", O_RDONLY) = 3`）沒有。決定 `openat` 要不要第 4 個參數的是哪一個旗標？第 4 個參數是什麼？（原題：「…沒有，為什麼？」）(2) 第一次的 `write` 第一個參數是 `3`，`countch` 最後印結果的 `write(1, "4 fruit.txt\n", 12)` 是 `1`，為什麼不一樣？各寫到哪裡？(3) 預測：一般使用者執行 `./savemsg /etc/passwd hi > out.txt 2> err.txt; echo "exit=$?"`，`out.txt`、`err.txt` 各有幾 byte？`exit=` 多少？`"Permission denied"` 這段字是哪一個函式、根據什麼產生的？寫一句。（2026-11-22 依新題型改寫：原題是「第二次從 `openat` 失敗到第 37 行的 `write`，中間發生了什麼（誰把錯誤碼交給誰、誰印出訊息、為什麼寫到 fd 2）？為什麼程式不必自己寫 `"Permission denied"` 這段字？」）
 
    ```c
    /* savemsg.c：把第二個參數寫進第一個參數指定的檔案（檔案不存在就建立、存在就清空） */
@@ -2429,10 +2429,9 @@ $ cat -n tr.txt | sed -n '33,38p'
    >
    > **核心關鍵**（答到這幾點就算對）：
    >
-   > 1. `"w"` 在檔案不存在時要**建立新檔**，所以旗標有 `O_CREAT`；有 `O_CREAT` 時 `openat` 才有第 4 個參數：新檔的權限（`0666`）。
-   > 2. `countch` 用 `"r"`（`O_RDONLY`）只讀既有的檔案，不會建立新檔，用不到權限，所以沒有第 4 個參數。
+   > 1. 旗標是 **`O_CREAT`**；第 4 個參數是**新檔的權限**（`0666`）。
    >
-   > **詳細說明**：`"w"` 變成 `O_WRONLY|O_CREAT|O_TRUNC`：只寫、不存在就建立、存在就截成 0 byte。`0666` 是「建立時要給的權限」，對已經存在的檔案沒有作用。第 34 行 `fstat` 看到新檔是 `0664` 而不是 `0666`，差在 umask（這裡沒教，題目也不考）。
+   > **詳細說明**：`"w"` 在檔案不存在時要建立新檔，所以旗標有 `O_CREAT`；`countch` 用 `"r"`（`O_RDONLY`）只讀既有的檔案、不建檔，用不到權限，所以沒有第 4 個參數（2026-11-25 依新題型改寫：這一點從核心關鍵移到詳細說明）。`"w"` 變成 `O_WRONLY|O_CREAT|O_TRUNC`：只寫、不存在就建立、存在就截成 0 byte。`0666` 是「建立時要給的權限」，對已經存在的檔案沒有作用。第 34 行 `fstat` 看到新檔是 `0664` 而不是 `0666`，差在 umask（這裡沒教，題目也不考）。
    >
    > **7-2**【[第十節第 1 章](../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#1-strace-輸出逐行讀格式7-個系統呼叫的參數ldso-那-30-行)〈`countch` 自己用到的 7 個系統呼叫〉`openat`、`write` 那兩列】
    >

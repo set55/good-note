@@ -16,6 +16,7 @@
 <ul>
 <li class="l2"><a href="#%E6%80%8E%E9%BA%BC%E8%AE%80">怎麼讀</a></li>
 <li class="l2"><a href="#c-%E8%AA%9E%E8%A8%80c">C 語言（c/）</a></li>
+<li class="l3"><a href="#2026-11-25">2026-11-25</a></li>
 <li class="l3"><a href="#2026-11-24">2026-11-24</a></li>
 <li class="l3"><a href="#2026-11-23">2026-11-23</a></li>
 <li class="l3"><a href="#2026-11-22">2026-11-22</a></li>
@@ -74,6 +75,97 @@
 </ul>
 <hr />
 <h2 id="c-語言c">C 語言（<code>c/</code>）</h2>
+<h3 id="2026-11-25">2026-11-25</h3>
+<table>
+<thead>
+<tr>
+<th>主題</th>
+<th>問題</th>
+<th>簡答</th>
+<th>去向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&amp;x</code> 的型別</td>
+<td>請問像是&amp;x 返回的是void *嗎?</td>
+<td>不是：<code>&amp;x</code> 的型別是「指向 <code>x</code> 的型別的指標」，<code>int x</code> → <code>&amp;x</code> 是 <code>int *</code>，帶著型別；<code>void *</code> 是只有位址、不說型別的指標，<code>malloc</code> 回傳它是因為它不知道你要放什麼。印 <code>%p</code> 才要寫 <code>(void *)&amp;x</code></td>
+<td>已教過：<a href="../c/C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E4%BA%8C%E6%8C%87%E6%A8%99%E5%B0%B1%E6%98%AF%E4%BD%8D%E5%9D%80">第 2 課第二節〈指標就是位址〉</a> 的 <code>nocast.c</code> 警告（<code>from incompatible pointer type ‘int *’</code>）與 <code>%p</code> 那一條</td>
+</tr>
+<tr>
+<td>「這一格自己的位址」指誰</td>
+<td>這一格自己的位址往右移 12 位 這個是指 next 那8byte的位址嗎?</td>
+<td>對：就是 next 那 8 byte 所在的位址；next 放在使用者區的最開頭，所以這個位址剛好等於 <code>malloc</code> 回傳的 <code>p</code>。存進去的值＝下一塊 ^ (<code>p</code> &gt;&gt; 12)；右移 12 位是去掉頁內偏移（每次都一樣、可預測），只留 ASLR 會變的那部分</td>
+<td>寫進筆記：補在<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E5%AF%A6%E9%A9%97malloc-%E4%B8%8D%E6%B8%85-0calloc-%E6%B8%85-0realloc-%E6%9C%83%E6%90%AC%E5%AE%B6">第 11 課〈實驗：<code>malloc</code> 不清 0…〉</a>第 2 條、接在「那串亂數」補充底下的一層子項（補充的補充）</td>
+</tr>
+<tr>
+<td>tcache 寫進的「下一塊的位址」</td>
+<td>這一段的使用者區開頭在哪裏? 下一塊的位址?下一塊是指?</td>
+<td>使用者區開頭＝<code>malloc</code> 回傳的位址（<code>q[0]</code> 那裡，標頭在它前面 8 byte）；「下一塊」是 tcache 串列裡<strong>下一個同樣大小、已經 free 的區塊</strong>，不是記憶體裡緊鄰的那塊。<code>alloc.c</code> 只 free 了 <code>p</code>，下一塊是 NULL，存的是 <code>NULL ^ (位址 &gt;&gt; 12)</code>＝位址右移 12 位（實測 <code>tc.c</code>：<code>free(p)</code> 後開頭是 <code>p &gt;&gt; 12</code>；再 <code>free(r)</code>，<code>r</code> 開頭是 <code>(r &gt;&gt; 12) ^ p</code>）；第 8～15 byte 是檢查值（tcache key，抓 double free）</td>
+<td>只在對話；使用者要求不用程式證明、改用圖講，第二次回答改成三張 ASCII 圖（區塊版面、<code>free</code> 後開頭 16 byte、tcache 串列）；使用者同意，補在<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E5%AF%A6%E9%A9%97malloc-%E4%B8%8D%E6%B8%85-0calloc-%E6%B8%85-0realloc-%E6%9C%83%E6%90%AC%E5%AE%B6">第 11 課〈實驗：<code>malloc</code> 不清 0…〉</a>第 2 條下面（4 個補充子項）；規則：講解概念預設用圖</td>
+</tr>
+<tr>
+<td>把說明改成程式碼註解</td>
+<td>實驗：malloc 不清 0、calloc 清 0、realloc 會搬家 我現在再看這段,我想實驗看看 如果你把下面的講解改到程式碼相對應的部分當註解會不會好看很多</td>
+<td>在對話貼出試寫版：五條說明搬進 <code>alloc.c</code> 對應那幾行上面的註解，用「輸出第 N 行」對照輸出；輸出區塊照規則不加註解</td>
+<td>只在對話（使用者看過試寫版，決定先不變）</td>
+</tr>
+<tr>
+<td><code>alloc.c</code> 的 <code>show()</code></td>
+<td>show(&quot;p&quot;, p, 8); 是什麼功能?</td>
+<td><code>alloc.c</code> 開頭自己定義的輔助函式：先用 <code>%-8s</code> 印標籤（靠左、補空白到 8 格），再把 <code>p</code> 指向的前 <code>n</code> 個 <code>int</code> 用空白隔開印成一行；<code>show(&quot;p&quot;, p, 8)</code> 印出 <code>p        100 101 … 107</code>。只是為了讓輸出對齊好比較，不是函式庫函式</td>
+<td>只在對話</td>
+</tr>
+<tr>
+<td>把 <code>start.c</code> 的做法加進 <code>heap.c</code></td>
+<td>如果我想直接改寫heap.c用你start的方法可以怎麼改?</td>
+<td>加 <code>#include &lt;string.h&gt;</code> 和一個 <code>print_heap_map()</code>（<code>fopen(&quot;/proc/self/maps&quot;)</code>，逐行 <code>fgets</code>，有 <code>[heap]</code> 的那行印出來），在 <code>free</code> 之前呼叫；實測 <code>[heap]</code> 從 <code>…634000</code> 開始、<code>a = …6342a0</code></td>
+<td>寫進筆記：使用者要求用新版取代<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E5%AF%A6%E9%A9%97%E4%B8%80%E5%A1%8A%E5%AF%A6%E9%9A%9B%E4%BD%94%E5%A4%9A%E5%B0%91">第 11 課〈實驗：一塊實際佔多少〉</a>的 <code>heap.c</code>（程式、輸出、範例檔），第 4 條補充改用它的輸出、刪掉 <code>start.c</code></td>
+</tr>
+<tr>
+<td>怎麼拿到 <code>heap.c</code> 的 <code>maps</code></td>
+<td>第二步目前不是我最想知道的,我是想知道你怎麼找出heap.c 的 /proc/self/map</td>
+<td>沒有：<code>heap.c</code> 一跑完就結束，外面來不及讀它的 <code>maps</code>；之前的輸出是另寫的 <code>start.c</code> 在<strong>自己裡面</strong> <code>fopen(&quot;/proc/self/maps&quot;)</code> 讀到的（<code>self</code>＝讀檔的那個行程）。要看 <code>heap.c</code> 自己的，不改程式就用 gdb 停在 <code>free(a)</code> 前，<code>info proc mappings</code>：實測 <code>[heap]</code> 從 <code>0x555555559000</code> 開始、<code>a = 0x5555555592a0</code>，差 <code>0x2a0</code></td>
+<td>只在對話（問要不要補在〈實驗：一塊實際佔多少〉第 4 條下面）</td>
+</tr>
+<tr>
+<td>用 <code>/proc/self/maps</code> 驗證 <code>0x290</code></td>
+<td>/proc/self/maps 可以教我一下你是如何用這個去驗證 0x290怎麼來的嗎?</td>
+<td><code>maps</code> 一行一個映射：位址範圍、權限 <code>rwxp/s</code>、檔案偏移、裝置、inode、路徑（<code>[heap]</code> 等假路徑）。它只給得出堆積起點，<code>a − 起點 ＝ 0x2a0</code>；「那 <code>0x290</code> 是 glibc 的一塊」是另一步驗證：讀起點＋8 的 8 byte，實測 <code>0x291</code>＝大小 <code>0x290</code>＋旗標，證明最前面是一塊 <code>0x290</code> 的區塊。承認上次只用 <code>maps</code> 不足以證明</td>
+<td>只在對話（問要不要寫進第 11 課）</td>
+</tr>
+<tr>
+<td>標頭 8 byte 能存多大</td>
+<td>那這樣子只有8byte可以存大小?是不是意味着最大只能有240byte</td>
+<td>不是：8 byte＝64 <strong>位元</strong>，扣掉最低幾位旗標，大小可以到 2⁶⁴ 量級；240（<code>0xF0</code>）是把它當成 1 byte 才會得到的上限。本機 <code>malloc(100000)</code> 的標頭是 <code>0x186b1</code>＝100016＋1</td>
+<td>只在對話（問要不要補在〈實驗：一塊實際佔多少〉第 2 條下面）</td>
+</tr>
+<tr>
+<td>堆疊與堆積</td>
+<td>堆疊是堆積嗎?</td>
+<td>不是，是兩塊不同的記憶體：堆疊（stack）放區域變數，進函式自動配、<code>return</code> 自動收，靠 <code>%rsp</code> 上下移；堆積（heap）是 <code>malloc</code> 要的，要自己 <code>free</code>，活多久由你決定。中文只差一個字、英文完全不同</td>
+<td>寫進筆記：補在<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E5%AF%A6%E9%A9%97%E4%B8%80%E5%A1%8A%E5%AF%A6%E9%9A%9B%E4%BD%94%E5%A4%9A%E5%B0%91">第 11 課〈實驗：一塊實際佔多少〉</a>第一條下面（第 11 課<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E4%B8%80%E6%9C%AC%E8%AA%B2%E5%9C%A8%E5%81%9A%E4%BB%80%E9%BA%BC%E5%A4%A7%E5%B0%8F%E8%A6%81%E5%88%B0%E5%9F%B7%E8%A1%8C%E6%99%82%E6%89%8D%E7%9F%A5%E9%81%93">第一節</a>開頭提過；使用者指定補在正文那一條下面、不開課後討論）</td>
+</tr>
+<tr>
+<td><code>heap.c</code> 一塊實際佔多少</td>
+<td>一塊實際佔多少 這個實驗的解釋我看的不是很明白,可以再把你的解釋清楚點嗎?</td>
+<td>用 <code>dump.c</code> 印出三塊之間每 8 byte 的內容逐段講：<code>malloc</code> 回傳的位址前面 8 byte 是標頭（區塊大小＋1）；區塊＝要的 byte＋8 往上補到 16 的倍數、最小 32（<code>malloc(25)</code> 實測 <code>0x31</code>、可用 40）；<code>a</code> 可用的 24 byte 剛好延伸到 <code>b</code> 的標頭前面，所以越界會蓋到下一塊的標頭</td>
+<td>只在對話（使用者表示不需要整段重寫，改答具體三點）</td>
+</tr>
+<tr>
+<td><code>heap.c</code> 解釋的三個缺口</td>
+<td>比方說像第二點 爲什麼標頭 要32 + 1, 112 + 1 沒解釋／第三點,多出來的我在用的時候會不會不小心寫到?／第4點,看不懂,突然就冒出個堆積開頭290</td>
+<td>① 標頭存「大小 | 旗標」：大小是 16 的倍數、最低 4 位必為 0，glibc 把最低位設成 1 表示前一塊在用，所以 32→<code>0x21</code>。② 寫到 10～23 byte 不會壞掉任何東西（還在自己的區塊），所以平常抓不到，但它照樣是越界；ASan 照「要了 10 byte」檢查，<code>a[12]</code> 實測報 <code>2 bytes after 10-byte region</code>。③ 堆積從頁對齊的 <code>…000</code> 開始（<code>/proc/self/maps</code> 實測 <code>[heap]</code> 起點 <code>…d000</code>、<code>a</code> 是 <code>…d2a0</code>），開頭 <code>0x290</code> byte 是 glibc 第一次 <code>malloc</code> 時先替自己配的 tcache 區塊</td>
+<td>寫進筆記：先融進正文改寫，使用者覺得更難懂，恢復原文後改成在<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E5%AF%A6%E9%A9%97%E4%B8%80%E5%A1%8A%E5%AF%A6%E9%9A%9B%E4%BD%94%E5%A4%9A%E5%B0%91">第 11 課〈實驗：一塊實際佔多少〉</a>各條下面加「補充：」子項，不開課後討論</td>
+</tr>
+<tr>
+<td><code>malloc</code> 的例子有沒有轉型</td>
+<td>這裏寫說 不用也不該轉型,但是舉得例子不就違反了嗎?</td>
+<td>沒有違反：<code>int *p = malloc(n * sizeof(*p));</code> 裡沒有轉型。<code>int *p</code> 是宣告（<code>p</code> 的型別），<code>sizeof(*p)</code> 是取大小；轉型是寫在 <code>malloc</code> <strong>前面</strong>的 <code>(int *)</code>。不寫的原因：<code>void *</code> 在 C 會自動轉換，轉型是多餘的，而且把型別多寫一次，<code>p</code> 換型別時要多改一處，改漏了就是 bug（本機實測 <code>double *p = (int *)malloc(…)</code> 出 <code>-Wincompatible-pointer-types</code> 警告）</td>
+<td>只在對話（使用者決定不寫進筆記）</td>
+</tr>
+</tbody>
+</table>
 <h3 id="2026-11-24">2026-11-24</h3>
 <table>
 <thead>
