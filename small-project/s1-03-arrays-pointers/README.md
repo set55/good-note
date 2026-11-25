@@ -24,6 +24,7 @@
 | 檔案 | 在筆記的位置 |
 |---|---|
 | [`note-sample/shadow.c`](./note-sample/shadow.c) | 第七節〈上圖的 `01`：影子 byte 的值是「個數」，不是資料〉（2026-10-11 追問） |
+| [`examples/temps/temps.c`](./examples/temps/temps.c) | 不在筆記裡：[11-26 複習陣列 2](../../review/2026-11-26-函式庫-wc-組語-C資料-陣列-objdump.md#陣列-2-變形題double-陣列傳進-average) 變形題用的程式（參數寫 `double t[6]` 照樣是指標，`n` 算成 1） |
 
 ---
 

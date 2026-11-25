@@ -484,3 +484,4 @@ safe_will_overflow 沒有真的去加, 他用減去迴避溢位的問題
 | [`examples/fold-dump/overflow_check.c`](examples/fold-dump/overflow_check.c) | 第八節〈另一種寫法：`x + y < x` 被改寫成 `y < 0`〉的範例；第十一節第 1 章 (1)、(5) 用它看 `-O2` 組合語言與 `-fdump-tree-all` |
 | [`examples/premise/naive_builtin.c`](examples/premise/naive_builtin.c) | 第十一節第 1 章 (2)：`sum < x` 只在 `y ≥ 0` 時才是溢位檢查，對照 `__builtin_add_overflow` |
 | [`examples/simplify8/simp8.c`](examples/simplify8/simp8.c) | 第十一節第 1 章 (4)：8 位元全部組合比較 `x + y < x` 與 `y < 0` |
+| [`examples/room/room.c`](examples/room/room.c)、[`examples/wraps/add.c`](examples/wraps/add.c) | 不在筆記裡：[11-26 複習 C資料 9](../../review/2026-11-26-函式庫-wc-組語-C資料-陣列-objdump.md#c資料-9-變形題無號相減與溢位檢查) 變形題用的程式（`8 - 10` 回繞成 18446744073709551614；`sum < x` 在 `-O2` 變成看 `y` 的符號位元） |

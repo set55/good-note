@@ -60,7 +60,7 @@
 | 15 | 同一行輸出拆在兩個函式裡印 | 一行只由一個地方印 | [簡單、直接、短](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#2-簡單直接短) | 4-1 第 4 輪 |
 | 16 | 印 byte 的函式：永遠回傳 0、參數型別逼呼叫端轉型 | 回傳 `void`；參數用 `const void *`，在函式裡轉一次 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 4-1 第 1 輪 |
 | 17 | 參數順序跟慣例相反：`(len, ptr)`、`(max, min)` | 照慣例：指標在前長度在後；範圍寫 `(min, max)` | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 4-1 第 4、5 輪 |
-| 18 | 只讀的字串參數沒加 `const`；傳值參數反而加 `const` | `const` 加在指標指向的東西上，不加在傳值的參數上 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 4-1 第 2～5 輪、s1-09 1-1 第 4 階段（再犯）、s1-09 2-1（再犯）、s1-10 4-1（再犯） |
+| 18 | 只讀的字串參數沒加 `const`；傳值參數反而加 `const` | `const` 加在指標指向的東西上，不加在傳值的參數上 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | 4-1 第 2～5 輪、s1-09 1-1 第 4 階段（再犯）、s1-09 2-1（再犯）、s1-10 4-1（再犯）、11-25 複習 struct 5-2（再犯） |
 | 19 | 先 `fopen` 再判斷參數是不是 `-` | 先決定 `fp` 是什麼，需要時才開 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | 1-1 |
 | 20 | 讀到一半出錯，部分的數字照樣加進 `total` | 先數進區域變數，成功才加到總計 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | 2-1 |
 | 21 | 失敗時還是寫了輸出參數 | 輸出參數只在成功時寫 | [錯誤處理與正確性](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#5-錯誤處理與正確性) | 4-1 第 3 輪 |
@@ -149,6 +149,7 @@
   ```
 
 - **再犯**：[s1-10 作業 4-1](../small-project/s1-10-struct-fnptr/README.md#4-1-寫好-reportc規格筆記第七節操作表裝滿函式指標的-struct數-1-的個數見第-9-課作業-2)（2026-11-23）：`json` 的逗號用 `first_success` 旗標＋`if/else`，結尾再用 `if (first_success)` 補換行；第 1 輪沒補（空 `json` 多一行）、第 2 輪補成 `putchar("\n")`，兩個 bug 都出在這裡。改法同一招：`sep` 從 `""` 開始、換行算進每個元素前面、結尾一律印 `\n]`。
+- **再犯**：[11-25 複習 struct 5-2](../review/2026-11-25-struct-位元-多檔-組語-wc-組語二-函式庫-ELF.md#struct-5-2-預測題下面的程式檔案badcmpc編譯gcc--wall--wextra-badcmpc--o-badcmp執行結果是--7-0-5-42-2147483647--2147483648把-2147483648-排到最後指出錯的那一行寫出改好的那一行)（2026-11-25）：`qsort` 比較函式寫 `int *x = (int *)a;`，把 `const void *` 的 `const` 轉掉；改成 `int x = *(const int *)a;` 直接取值。
 
 #### 坑 6：六種型別寫成四個幾乎一樣的函式
 

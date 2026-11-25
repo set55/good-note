@@ -174,3 +174,4 @@ hello, world
 | [`examples/symver/app.c`](./examples/symver/app.c)、[`v1/demo.c`](./examples/symver/v1/demo.c)、[`v1/demo.map`](./examples/symver/v1/demo.map) | [hello 筆記](../../c/hello.c怎麼變成能跑的程式-編譯的四個階段.md#1-函式也有版本libcso6-裡的-glibc_234-是什麼) 第十一節第 1 章〈實驗一〉①：第一版 `libdemo.so` 與 `app_old` |
 | [`examples/symver/v2/demo.c`](./examples/symver/v2/demo.c)、[`v2/demo-drop.map`](./examples/symver/v2/demo-drop.map)、[`v2/demo.map`](./examples/symver/v2/demo.map) | 同上〈實驗一〉②③：第二版拿掉／保留舊版本 |
 | [`examples/libcver/cp.c`](./examples/libcver/cp.c) | 同上〈一支程式的門檻怎麼決定〉 |
+| [`examples/origin/foo_v1.c`](./examples/origin/foo_v1.c)、[`examples/origin/main.c`](./examples/origin/main.c) | 不在筆記裡：[11-26 複習 objdump 3](../../review/2026-11-26-函式庫-wc-組語-C資料-陣列-objdump.md#objdump-3-變形題只把執行檔複製走) 變形題用的程式（`RUNPATH` 是 `$ORIGIN/lib`，只複製 `app` 時 `ldd` 印 `libfoo.so => not found`） |

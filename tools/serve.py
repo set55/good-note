@@ -3,6 +3,7 @@
 
 用法：python3 tools/serve.py [port]（預設 8000），然後開 http://localhost:8000
 只聽 127.0.0.1；只接受寫 small-project/ 與 review/ 底下的 .md（以及 build_html.ANSWER_FILES 列出的檔案）；寫完會重跑 build_html.py。
+英文閱讀檢測的計時（/api/stamp）：把伺服器的時間寫進 ```timer 區塊，已記過的欄位不能改。
 """
 import datetime
 import json
@@ -117,6 +118,41 @@ def save_answer(rel, line, original, content, insert=False, anchor=None):
     return len(new) - (end + 1 - line), None
 
 
+def stamp_timer(rel, line, field, now):
+    """英文閱讀檢測：在 ```timer 區塊的 field 那一行填上現在的時間（伺服器時鐘）。已經填過的不能改，順序不能跳。"""
+    if field not in build_html.TIMER_FIELDS:
+        raise SaveError(400, "沒有這個欄位")
+    path = (ROOT / rel).resolve()
+    try:
+        rel_path = path.relative_to(ROOT)
+    except ValueError:
+        raise SaveError(403, "只能寫 repo 裡的檔案")
+    if not build_html.answerable(rel_path) or path.suffix != ".md" or not path.is_file():
+        raise SaveError(403, "只能寫 small-project/、review/ 底下的 .md")
+    lines = path.read_text(encoding="utf-8").split("\n")
+    if not (0 <= line < len(lines)) or lines[line].strip() != "```timer":
+        raise SaveError(409, "找不到計時區塊，請重新整理頁面")
+    end = next((k for k in range(line + 1, len(lines)) if lines[k].strip() == "```"), None)
+    if end is None:
+        raise SaveError(409, "計時區塊沒有結尾")
+    pos = {}
+    for k in range(line + 1, end):
+        key, sep, val = lines[k].partition(":")
+        if sep:
+            pos[key.strip()] = (k, val.strip())
+    if field not in pos:
+        raise SaveError(409, f"計時區塊裡沒有 {field}: 這一行")
+    if pos[field][1]:
+        raise SaveError(409, "這一步已經記過時間了，不能重新計時；請重新整理頁面")
+    i = build_html.TIMER_FIELDS.index(field)
+    if i and not pos.get(build_html.TIMER_FIELDS[i - 1], (0, ""))[1]:
+        raise SaveError(409, "上一步還沒按")
+    k = pos[field][0]
+    lines[k] = lines[k].split(":", 1)[0] + ": " + now
+    write_lines(path, lines)
+    return now
+
+
 def write_lines(path, lines):
     tmp = path.with_suffix(".md.tmp")
     tmp.write_text("\n".join(lines), encoding="utf-8")
@@ -153,7 +189,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
-        if self.path != "/api/save":
+        if self.path not in ("/api/save", "/api/stamp"):
             return self.reply(404, {"error": "沒有這個 API"})
         # 擋掉其他網站對 localhost 發的請求：Host 只能是本機名稱（防 DNS rebinding）、Origin 要同源、只收 JSON
         port = self.server.server_port
@@ -165,6 +201,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(415, {"error": "要用 JSON"})
         try:
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            if self.path == "/api/stamp":
+                # 時間在收到請求時就取：上一次存檔的重建可能還占著 LOCK，等鎖的時間不能算進去
+                arrived = datetime.datetime.now().isoformat(timespec="seconds")
+                with LOCK:
+                    now = stamp_timer(req["file"], int(req["line"]), req["field"], arrived)
+                # 先回覆、再重建 HTML：頁面不用等重建（約 2～3 秒）就能顯示文章／題目，計時才準
+                self.reply(200, {"ok": True, "time": now})
+                self.log_message("計時 %s 第 %d 行 %s = %s", req["file"], int(req["line"]) + 1, req["field"], now)
+                with LOCK:
+                    build_html.main()
+                return
             with LOCK:
                 delta, new_line = save_answer(req["file"], int(req["line"]), req["original"], req["content"],
                                               bool(req.get("insert")), req.get("anchor"))

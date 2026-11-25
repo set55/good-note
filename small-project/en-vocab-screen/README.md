@@ -167,3 +167,40 @@
 ```
 
 > **批改**（篩字不是測驗，這裡只記處理結果，2026-11-14）：不認得 33 個（200 個裡的 16.5%，比〈生活 01〉的 7.5% 多，越往後越少見，正常）——addition、gain、prove、cent、stuff、nearly、statement、despite、strike、agreement、capital、identify、treatment、conference、express、indicate、attend、suffer、tend、advance、avoid、associate、instance、refer、quarter、doubt、propose、reference、argument、unclear、officer、throughout、dress。已接在[新字佇列〈生活〉](../../learning/英文單字排程.md#生活)後面；生活佇列共 45 個，約 15 天。
+
+---
+
+## 技術 02：第 10、11 課術語＋kernel 社群高頻字（109 字）
+
+第 1～15 個是第 10、11 課筆記裡、〈技術 01〉沒列過的英文術語（第 10 課：endianness 到 relocation；第 11 課：heap 到 slack）；後面接著頻率表第 101 名往下（跳過人名、`int` 這類縮寫、音訊硬體用語、〈技術 01〉與單字本已有的字）。
+
+| # | 字 | # | 字 | # | 字 | # | 字 | # | 字 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | endianness | 2 | atomicity | 3 | barrier | 4 | datasheet | 5 | relocation |
+| 6 | heap | 7 | chunk | 8 | sentinel | 9 | intrusive | 10 | quarantine |
+| 11 | shadow | 12 | fuzzing | 13 | uninitialized | 14 | poison | 15 | slack |
+| 16 | repository | 17 | publish | 18 | migration | 19 | duplicate | 20 | compile |
+| 21 | static | 22 | destination | 23 | domain | 24 | scheduler | 25 | debug |
+| 26 | rename | 27 | timestamp | 28 | truncate | 29 | corrupt | 30 | restart |
+| 31 | query | 32 | validation | 33 | detach | 34 | replay | 35 | linear |
+| 36 | overwrite | 37 | explicit | 38 | layout | 39 | signature | 40 | offline |
+| 41 | unprivileged | 42 | outer | 43 | timer | 44 | submission | 45 | clone |
+| 46 | overlay | 47 | skipped | 48 | partial | 49 | rewrite | 50 | dump |
+| 51 | volatile | 52 | invalidate | 53 | snapshot | 54 | encode | 55 | rebuild |
+| 56 | simplify | 57 | atomic | 58 | recheck | 59 | eviction | 60 | reservation |
+| 61 | interval | 62 | quota | 63 | sender | 64 | echo | 65 | initialization |
+| 66 | dependency | 67 | notification | 68 | fatal | 69 | terminate | 70 | mismatch |
+| 71 | explicitly | 72 | incorrect | 73 | transmit | 74 | discard | 75 | synchronous |
+| 76 | functionality | 77 | unsupported | 78 | lifetime | 79 | integer | 80 | compatibility |
+| 81 | decode | 82 | partition | 83 | certify | 84 | receiver | 85 | grace |
+| 86 | waiter | 87 | align | 88 | bypass | 89 | assertion | 90 | drain |
+| 91 | unlock | 92 | increment | 93 | stub | 94 | writable | 95 | undo |
+| 96 | splice | 97 | vector | 98 | obtain | 99 | script | 100 | indentation |
+| 101 | unused | 102 | override | 103 | variant | 104 | replacement | 105 | manual |
+| 106 | cursor | 107 | unrelated | 108 | buggy | 109 | identifier |  |  |
+
+#### 技術 02：不認得的字的編號
+
+**第 1 次（2026-11-25）**
+```
+```

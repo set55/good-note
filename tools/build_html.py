@@ -300,6 +300,42 @@ def mark_answer_boxes(tokens, src_rel, lines):
     return n
 
 
+# ---------- 英文閱讀檢測的計時（2026-11-25 使用者指定） ----------
+# .md 裡一段檢測由兩個區塊組成：```timer（計時紀錄，serve.py 按按鈕時把時間寫進去）＋ ```passage（文章，Markdown）。
+# 頁面上：按「開始讀」前文章與題目都收起；開始讀之後只顯示文章；按「讀完了」文章收起、題目出現；按「交卷」後兩者都顯示、作答框變唯讀。
+# 時間由 serve.py 用伺服器時鐘記，已經記過的欄位不能再改（不能重新計時）。
+TIMER_FIELDS = ("start", "read_done", "submit")
+
+
+def parse_timer(content):
+    vals = {}
+    for l in content.splitlines():
+        k, sep, v = l.partition(":")
+        if sep:
+            vals[k.strip()] = v.strip()
+    return vals
+
+
+def mark_reading_checks(tokens, src_rel, md):
+    if not answerable(src_rel):
+        return
+    for t in tokens:
+        if t.type != "fence" or not t.map:
+            continue
+        info = t.info.strip().split()[:1]
+        if info == ["timer"]:
+            v = parse_timer(t.content)
+            attrs = " ".join(f'data-{k.replace("_", "-")}="{html.escape(v.get(k, ""), quote=True)}"'
+                             for k in ("part", "words", "read_limit", "answer_limit") + TIMER_FIELDS)
+            t.type, t.tag, t.nesting = "html_block", "", 0
+            t.content = (f'<div class="rc-timer" data-file="{html.escape(src_rel.as_posix())}" data-line="{t.map[0]}" {attrs}>'
+                         '<div class="rc-info"></div><div class="answer-bar"><button class="save rc-btn"></button>'
+                         '<span class="status"></span></div></div>\n')
+        elif info == ["passage"]:
+            t.type, t.tag, t.nesting = "html_block", "", 0
+            t.content = f'<div class="rc-passage">\n{md.render(t.content)}</div>\n'
+
+
 def transform(tokens, src_rel, converted, md, out_dir=None):
     """改連結、加 heading id、把「參考答案」「批改」引言區塊換成 <details>。回傳 (title, toc)。"""
     title, toc, seen = None, [], {}
@@ -431,6 +467,10 @@ pre.mermaid:not([data-processed]){color:transparent}
 .code-wrap:hover .copy-btn,.copy-btn:focus{opacity:1}.copy-btn.done{color:var(--accent);border-color:var(--accent)}
 .answer-box{margin:.6em 0 1em;border:1px solid var(--link);border-radius:6px;background:var(--q);padding:8px}
 .answer-box.dirty{border-color:var(--accent)}
+.rc-timer{margin:.8em 0;border:2px solid var(--accent);border-radius:6px;padding:8px 12px;background:var(--ans)}
+.rc-timer .rc-info{font-size:14px;line-height:1.6}
+.rc-passage{border-left:4px solid var(--accent);padding:2px 14px;margin:1em 0}
+.rc-hidden{display:none!important}
 details.self-practice{border-color:var(--link);background:var(--q)}details.self-practice>summary{color:var(--link)}
 details.self-practice[open]>summary{border-bottom-color:var(--link)}details.self-practice .answer-box{margin:.2em 0 .8em}details.self-practice textarea{min-height:10em}
 .answer-box.locked{border-color:var(--line);background:var(--code-bg)}
@@ -513,9 +553,9 @@ window.toggleMenu=function(){document.querySelector('nav.side').classList.toggle
 function fit(ta){ta.style.height='auto';ta.style.height=(ta.scrollHeight+2)+'px';}
 window.saveAnswer=function(btn){
   var box=btn.closest('.answer-box'),ta=box.querySelector('textarea'),st=box.querySelector('.status');
-  if(location.protocol==='file:'){st.textContent='要存檔請用 python3 tools/serve.py 開啟';return;}
+  if(location.protocol==='file:'){st.textContent='要存檔請用 python3 tools/serve.py 開啟';return Promise.resolve();}
   btn.disabled=true;st.className='status';st.textContent='儲存中…';
-  fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
+  return fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({file:box.dataset.file,line:+box.dataset.line,original:ta.defaultValue,content:ta.value,
       insert:box.dataset.insert==='1',anchor:box.dataset.anchor})})
   .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
@@ -530,6 +570,50 @@ window.saveAnswer=function(btn){
     st.textContent='✓ 已儲存 '+new Date().toLocaleTimeString();})
   .catch(function(e){btn.disabled=false;st.className='status err';st.textContent='✗ 連不到 serve.py：'+e;});
 };
+// 英文閱讀檢測：計時區塊（.rc-timer）管它後面到下一個 h2 之前的文章（.rc-passage）與題目
+function fmtSec(a,b){var s=Math.round((new Date(b)-new Date(a))/1000);return Math.floor(s/60)+' 分 '+(s%60)+' 秒';}
+function rcSection(timer){var els=[],e=timer.nextElementSibling;while(e&&e.tagName!=='H2'){els.push(e);e=e.nextElementSibling;}return els;}
+function rcSetup(timer){
+  var d=timer.dataset,els=rcSection(timer),btn=timer.querySelector('.rc-btn'),info=timer.querySelector('.rc-info'),
+      st=timer.querySelector('.status');
+  var passage=els.filter(function(e){return e.classList.contains('rc-passage');}),
+      rest=els.filter(function(e){return !e.classList.contains('rc-passage');});
+  var stage=!d.start?0:!d.readDone?1:!d.submit?2:3;
+  function hide(list,h){list.forEach(function(e){e.classList.toggle('rc-hidden',h);});}
+  hide(passage,stage===0||stage===2);hide(rest,stage<2);
+  var lines=['文章 '+d.words+' 字；閱讀建議 '+Math.round(d.readLimit/60)+' 分鐘內、答題建議 '+Math.round(d.answerLimit/60)+' 分鐘內（超過照樣可以交，只會標「超時」）。'];
+  if(d.start)lines.push('開始讀：'+d.start.replace('T',' '));
+  if(d.readDone)lines.push('讀完：'+d.readDone.replace('T',' ')+'（閱讀 '+fmtSec(d.start,d.readDone)+'，約 '+
+    Math.round(d.words/((new Date(d.readDone)-new Date(d.start))/60000))+' 字／分）');
+  if(d.submit)lines.push('交卷：'+d.submit.replace('T',' ')+'（答題 '+fmtSec(d.readDone,d.submit)+'）');
+  info.innerHTML=lines.map(function(l){return '<div>'+l.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>';}).join('');
+  if(stage===3){btn.remove();st.textContent='✓ 已交卷';
+    rest.forEach(function(e){e.querySelectorAll('.answer-box').forEach(function(b){var ta=b.querySelector('textarea'),sv=b.querySelector('.save');
+      if(ta)ta.readOnly=true;if(sv)sv.disabled=true;});});return;}
+  btn.textContent=['開始讀（文章會出現，開始計時）','讀完了（文章收起，題目出現）','交卷（先存所有作答框）'][stage];
+  if(location.protocol==='file:'){btn.disabled=true;st.textContent='要計時請用 python3 tools/serve.py 開啟';return;}
+  btn.onclick=function(){
+    if(stage===2&&!confirm('交卷後就不能再改作答，確定？'))return;
+    btn.disabled=true;st.className='status';st.textContent='處理中…';
+    // 先記時間（按下的那一刻），再存作答框：每存一格都要重建 HTML（約 2～3 秒），先存會把交卷時間往後推
+    fetch('/api/stamp',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({file:d.file,line:+d.line,field:['start','read_done','submit'][stage]})})
+    .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+    .then(function(x){
+      if(!x.ok)throw new Error(x.j.error);
+      // 不重新整理頁面：直接把時間填進 data-*，重畫這一段（文章／題目立刻出現）
+      d[['start','readDone','submit'][stage]]=x.j.time;
+      var chain=Promise.resolve();
+      rest.forEach(function(e){e.querySelectorAll('.answer-box.dirty .save').forEach(function(b){
+        chain=chain.then(function(){return window.saveAnswer(b);});});});
+      return chain;})
+    .then(function(){
+      if(document.querySelector('.answer-box.dirty'))throw new Error('交卷時間已記下，但有作答框沒存成功：先按那一格的「儲存」，再重新整理');
+      btn.disabled=false;st.textContent='';rcSetup(timer);
+      rest.forEach(function(e){e.querySelectorAll('.answer-box textarea').forEach(fit);});})
+    .catch(function(e){btn.disabled=false;st.className='status err';st.textContent='✗ '+e.message;});
+  };
+}
 window.addEventListener('beforeunload',function(e){
   if(document.querySelector('.answer-box.dirty')){e.preventDefault();e.returnValue='';}});
 // 程式碼區塊的「複製」按鈕；navigator.clipboard 只在 localhost／https 能用，file:// 改用 execCommand
@@ -552,6 +636,7 @@ function addCopyButtons(){
 }
 document.addEventListener('DOMContentLoaded',function(){
   addCopyButtons();
+  document.querySelectorAll('.rc-timer').forEach(rcSetup);
   renderMermaid(false);
   document.querySelectorAll('details').forEach(function(d){d.addEventListener('toggle',function(){if(d.open)renderMermaid(false);});});
   // 收起時 textarea 量不到高度，打開自我練習框、作答框時再算一次
@@ -800,6 +885,7 @@ def main():
             courses[rel.as_posix()] = label
         tokens = md.parse(src)
         mark_answer_boxes(tokens, rel, src.splitlines())
+        mark_reading_checks(tokens, rel, md)
         title, toc = transform(tokens, rel, converted, md)
         toc = side_toc(rel, toc)
         title = title or rel.stem
