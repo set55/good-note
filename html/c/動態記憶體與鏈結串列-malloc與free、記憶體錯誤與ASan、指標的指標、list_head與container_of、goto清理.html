@@ -400,6 +400,38 @@ calloc(n, 4) = (nil)
   存進 next 的值 ＝ 下一塊的位址  XOR  (p &gt;&gt; 12)
 </code></pre>
 <p>在 <code>alloc.c</code> 裡，下一塊是 NULL（0），所以存進去的就是 <code>p &gt;&gt; 12</code>。為什麼要右移 12 位：位址的最低 12 位是在一頁（4096 byte）裡的位置，前面的實驗看得出來 <code>a</code> 每次都落在 <code>…2a0</code>，這部分每次都一樣，拿來做 XOR 等於沒混進東西。右移 12 位把這段去掉，只留下每次執行都會變的那部分（ASLR 換掉的位址高位），XOR 之後的結果才猜不到。</p>
+<ul>
+<li>
+<p>補充：<code>a</code> 是誰、<code>p &gt;&gt; 12</code> 跟 4096 的關係：</p>
+<p><strong><code>a</code> 是誰</strong>：<code>a</code> 是<a href="#%E5%AF%A6%E9%A9%97%E4%B8%80%E5%A1%8A%E5%AF%A6%E9%9A%9B%E4%BD%94%E5%A4%9A%E5%B0%91">〈實驗：一塊實際佔多少〉</a>裡 <code>heap.c</code> 的第一行 <code>char *a = malloc(10);</code>，也就是程式第一次 <code>malloc</code> 拿到的那塊。</p>
+<p><strong>為什麼 <code>a</code> 每次都落在 <code>…2a0</code></strong>：<code>heap.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/heap/heap.c"><code>heap.c</code></a>）連跑三次，只看 <code>a</code> 和堆積的起點：</p>
+<pre><code class="language-text">            [heap] 起點              a
+第 1 次     0x60e99ffb5 000          0x60e99ffb5 2a0
+第 2 次     0x645614d0e 000          0x645614d0e 2a0
+第 3 次     0x615f23f97 000          0x615f23f97 2a0
+            └── 每次都變 ──┘└固定┘     └── 每次都變 ──┘└固定┘
+</code></pre>
+<ul>
+<li>堆積的起點一定頁對齊，最後 3 位一定是 <code>000</code>。</li>
+<li>glibc 每次都先在起點放自己的 <code>0x290</code> byte（tcache），<code>a</code> 的標頭接在後面。所以 <code>a</code> 永遠是「起點 ＋ <code>0x2a0</code>」。</li>
+<li>ASLR 每次搬動整個堆積，但只換<strong>前面那段</strong>。最後 3 位每次都一樣，攻擊者事先就知道。</li>
+</ul>
+<p><strong>12 位跟 4096 的關係</strong>：一個十六進位數字是 4 個位元，3 個數字就是 12 個位元：</p>
+<pre><code class="language-text">a = 0x 620c76634 2a0
+       ┌─────────┬───┐
+       │620c76634│2a0│
+       └─────────┴───┘
+        頁號        頁內偏移：3 個十六進位數字 = 12 位元
+        （第幾頁）   範圍 0x000～0xfff = 0～4095，共 4096 種
+                    → 剛好是一頁（4096 byte）裡的第幾個 byte
+</code></pre>
+<p>右移 12 位，就是把右邊這 3 個數字擠掉（等於除以 4096），只剩頁號：</p>
+<pre><code class="language-text">p        = 0x60e99ffb52a0
+p &gt;&gt; 12  = 0x60e99ffb5        ← 固定的 2a0 被丟掉，剩下的是每次執行都會變的頁號
+</code></pre>
+<p>所以那段的意思是：拿 <code>p</code> 來混淆 next 時，最後 3 位每次都是 <code>2a0</code>，混進去等於沒混。glibc 先右移 12 位丟掉它們，只留下 ASLR 會變的頁號，XOR 之後的結果才猜不到。</p>
+</li>
+</ul>
 </li>
 </ul>
 </li>
@@ -417,6 +449,35 @@ calloc(n, 4) = (nil)
 <span class="n">q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tmp</span><span class="p">;</span>
 </code></pre>
 <p>寫成 <code>q = realloc(q, newsize);</code> 的話，失敗時 <code>q</code> 被蓋成 <code>NULL</code>，原本那塊再也找不到——洩漏（作業第 1 題）。</p>
+<ul>
+<li>
+<p>補充：成功時 <code>q = tmp</code> 會不會洩漏舊的那塊？不會。<code>realloc</code> <strong>成功</strong>的時候，舊的那塊已經由 <code>realloc</code> 自己處理掉了，<code>q = tmp</code> 只是把指標換成唯一還活著的那一塊。分兩種情況：</p>
+<pre><code class="language-text">情況一：原地長得下（tmp == q）
+                         realloc 之前               realloc 之後
+  q ─────────▶ ┌──────────┐              q ──┐
+               │ 舊的 32 B │                  ├──▶ ┌──────────────────────┐
+               └──────────┘           tmp ──┘    │ 同一塊，往後長大了     │
+                                                 └──────────────────────┘
+  只有一塊，q = tmp 等於什麼都沒換
+
+情況二：原地長不下，搬家（alloc.c 就是這種：「realloc 後位址換了」）
+                                   realloc 裡面做了三件事：
+  q ─────────▶ ┌──────────┐         ① 另外要一塊新的
+               │ 舊的 32 B │──┐      ② 把舊內容複製過去
+               └──────────┘  │      ③ free 掉舊的那塊  ←── 這一步 realloc 自己做了
+                     ▲        │
+                     │ ③ 已還給 glibc
+                              │ ②
+                              ▼
+  tmp ───────▶ ┌──────────────────────┐
+               │ 新的 400000 B         │
+               └──────────────────────┘
+  q 還指著舊位址，但那裡已經不是你的了（懸空指標）
+</code></pre>
+<p>兩種情況都一樣：<strong>成功之後，屬於你的只剩 <code>tmp</code> 指的那一塊</strong>。<code>q = tmp</code> 是把指標換成新的那一塊；舊的 <code>q</code> 值本來就不能再用（情況一它跟 <code>tmp</code> 一樣，情況二它已經懸空）。最後 <code>free(q)</code> 釋放的是新的那塊，每一塊剛好釋放一次。讓程式搬家之後故意讀舊的 <code>q</code>，ASan 報 <code>heap-use-after-free</code>，並寫明是 <code>freed by … realloc</code>——搬家時舊塊確實是 <code>realloc</code> 自己 <code>free</code> 的（檔案：<a href="../../small-project/s1-11-malloc-list/examples/heap/realloc_uaf.c"><code>realloc_uaf.c</code></a>，帶一個參數執行就會去讀舊的那塊）。</p>
+<p>洩漏只發生在失敗那條路：<code>realloc</code> 失敗時回傳 <code>NULL</code>，<strong>原本那塊沒動、還是你的</strong>（<a href="#%E4%BA%8Cmalloccallocreallocfree">第二節的表</a>「失敗時」那一欄）。所以 <code>alloc.c</code> 先把結果放進 <code>tmp</code>：失敗時 <code>q</code> 還指著原本那塊，可以 <code>free(q)</code>；成功時舊塊已經處理掉，<code>q = tmp</code> 不會丟掉任何東西。</p>
+</li>
+</ul>
 </li>
 <li>
 <p><strong><code>calloc</code> 檢查乘法溢位</strong>：<code>n * 4</code> 在 64 位元無號整數上回繞成 4（<a href="C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E5%85%AB%E6%BA%A2%E4%BD%8D%E7%84%A1%E8%99%9F%E5%9B%9E%E7%B9%9E%E6%9C%89%E8%99%9F%E6%98%AF%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第 2 課第八節〈溢位〉</a>），<code>malloc(n * 4)</code> 會開心地給你 4 byte，接著你以為有 <code>n</code> 個元素、一路寫下去就越界了；<code>calloc(n, 4)</code> 發現乘起來超過 <code>SIZE_MAX</code>，回傳 <code>NULL</code>。kernel 有同樣的設計：<code>kcalloc()</code>、<code>kmalloc_array()</code>、<code>array_size()</code> 都會檢查。</p>
@@ -450,7 +511,83 @@ big   = 0x773bffbcf010
 </code></pre>
 <ul>
 <li>第一次 <code>malloc</code> 時，glibc 用 <code>brk</code> 把堆積的尾端往上推 <code>0x21000</code>（132 KiB），之後的小區塊都從這一大片切，不必每次進 kernel。<code>small</code> 就在這片的 <code>+0x2a0</code>。</li>
-<li>200000 byte 超過門檻（預設 128 KiB，<code>M_MMAP_THRESHOLD</code>），glibc 直接用 <code>mmap</code> 要一段新的分頁（200000＋16 byte 標頭，補到 4096 的倍數＝200704），<code>big</code> 在那段的 <code>+0x10</code>；<code>free(big)</code> 立刻 <code>munmap</code> 還給 kernel。</li>
+<li>200000 byte 超過門檻（預設 128 KiB，<code>M_MMAP_THRESHOLD</code>），glibc 直接用 <code>mmap</code> 要一段新的分頁（200000＋8 byte 標頭＋前面空著的 8 byte，補到 4096 的倍數＝200704），<code>big</code> 在那段的 <code>+0x10</code>；<code>free(big)</code> 立刻 <code>munmap</code> 還給 kernel。
+<ul>
+<li>
+<p>補充：標頭不是 8 byte 嗎，<code>big</code> 怎麼在 <code>+0x10</code>？標頭還是 8 byte；<code>big</code> 在 <code>+0x10</code>，是因為 8 byte 標頭<strong>前面還有 8 byte 空著</strong>。跟堆積裡的區塊並排看（堆積那邊的版面見<a href="#%E5%AF%A6%E9%A9%97%E4%B8%80%E5%A1%8A%E5%AF%A6%E9%9A%9B%E4%BD%94%E5%A4%9A%E5%B0%91">〈實驗：一塊實際佔多少〉</a>第 4 條）：</p>
+<pre><code class="language-text">堆積裡（brk 那片）                         mmap 來的那一段（big）
+
+ …前一塊的資料 ┬──────────────┐             0x…000 ┌──────────────┐
+              │ 最後 8 byte  │ ← 借給前一塊用     │ 8 byte 空著  │ ← 沒有前一塊可借，值是 0
+              ├──────────────┤                   ├──────────────┤
+              │ 標頭 8 byte  │ 0x21 這種          │ 標頭 8 byte  │ 0x31002
+ a ─────────▶ ├──────────────┤         big ─────▶├──────────────┤ ← 0x…010
+              │ 使用者區     │                    │ 使用者區     │
+              │              │                    │ 200000 byte  │
+</code></pre>
+<ul>
+<li>
+<p><strong>堆積裡</strong>：每塊開頭前面那 8 byte 的位置，是借給<strong>前一塊</strong>當資料用的，所以只算自己的 8 byte 標頭（「要的 byte＋8」補到 16 的倍數）。</p>
+</li>
+<li>
+<p><strong><code>mmap</code> 來的那一段</strong>：全新的分頁，前面沒有區塊可借，glibc 照同樣的版面擺，所以開頭 8 byte 空著、接著 8 byte 標頭，<code>big</code> 落在 <code>+0x10</code>。偷看 <code>big</code> 前面兩格（檔案：<a href="../../small-project/s1-11-malloc-list/examples/heap/big_header.c"><code>big_header.c</code></a>）：<code>((size_t *)big)[-1]</code> 是 <code>0x31002</code>（標頭：<code>0x31000</code>＝200704 是<strong>整段</strong>的大小，最後的 <code>2</code> 是旗標「這塊是 <code>mmap</code> 來的」，跟 <code>0x21</code> 拿最低位當旗標同一招，<code>free</code> 看到它就知道要 <code>munmap</code>），<code>((size_t *)big)[-2]</code> 是 <code>0</code>（空著的那 8 byte）。</p>
+</li>
+<li>
+<p>所以 200704 是 200000＋8（空著的）＋8（標頭）＝200016，補到 4096 的倍數。</p>
+</li>
+<li>
+<p>補充：每塊的標頭前面都一定有 8 byte 嗎？<strong>位置一定有，但不一定是多花的</strong>——glibc 每塊的版面固定是「8 byte 欄位＋8 byte 標頭＋使用者區」，<code>malloc</code> 回傳的永遠是 <code>+0x10</code>；那 8 byte 欄位只對「前一塊」有意義，看前一塊的狀態分三種（檔案：<a href="../../small-project/s1-11-malloc-list/examples/heap/prevsize.c"><code>prevsize.c</code></a>）：</p>
+<pre><code class="language-text">① 前一塊還在用（最常見）
+   │ a 的使用者區 ………………… │ &#39;AAAAAAAA&#39;  │ 0x21 │ b 的使用者區
+                                └─ 這 8 byte ─┘
+                                 是 a 的資料（借用）
+   本機實測：a=malloc(24) 寫滿 &#39;A&#39;，b[-2] = 0x4141414141414141
+
+② 前一塊被 free 成「大的」空閒塊
+   │ x（已 free，0x7e0 大）……… │ 0x7e0       │ 0x20 │ y 的使用者區
+                                └─ 這 8 byte ─┘  └─ 最低位變 0：前一塊空了
+                                 存「前一塊多大」
+   本機實測：x=malloc(2000) 之後 free(x)，y[-2] = 0x7e0，y[-1] = 0x20
+
+③ 沒有前一塊（堆積最開頭、mmap 來的一段）
+   │ 0           │ 0x291 / 0x31002 │ 使用者區
+   └─ 這 8 byte ─┘
+    真的空著
+   本機實測：堆積起點 [0] = 0、[1] = 0x291；big[-2] = 0
+</code></pre>
+<ul>
+<li><strong>①</strong>：前一塊在用時，它的資料可以一路寫到這 8 byte，所以 <code>malloc(10)</code> 可用 24 而不是 16；這 8 byte 算前一塊的，每塊只多花自己的 8 byte 標頭。</li>
+<li><strong>②</strong>：前一塊被 <code>free</code> 成大的空閒塊時，glibc 在這 8 byte 記下它的大小（<code>0x7e0</code>＝2016），並把這一塊標頭的最低位清成 0。之後這一塊也被 <code>free</code> 時，看到最低位是 0，就從這 8 byte 知道往前多遠是前一塊的開頭，把兩塊合併成一大塊——這就是 <code>PREV_INUSE</code> 旗標的用途。（用 2000 這麼大，是因為小塊 <code>free</code> 後進 tcache，glibc 把它當成還在用，不清旗標、也不寫這 8 byte。）</li>
+<li><strong>③</strong>：前面沒有區塊，這 8 byte 沒有用途，就是 0——<code>big</code> 就是這種情況，所以 200704 要把它算進去。</li>
+</ul>
+<p>②的合併、空閒塊怎麼管，正文沒教、也不用背；記住「位置一定在，前一塊在用時是借給它的，只有最開頭才真的浪費」就夠了。</p>
+</li>
+</ul>
+</li>
+<li>
+<p>補充：<code>strace</code> 看到 <code>mmap</code> 切了 200704，gdb <code>info proc mappings</code> 卻看到 <code>0x34000</code>（212992）？兩個都對，gdb 那一行多出的 12288（<code>0x3000</code>）是<strong>旁邊另一段緊貼著的對映被併進同一行</strong>。在 <code>malloc(200000)</code> 前後各看一次 <code>info proc mappings</code>（<code>strace</code> 也對過）：</p>
+<pre><code class="language-text">               malloc(200000) 之前                       malloc(200000) 之後
+
+                                               0x7ffff7f6d000 ┌──────────────────┐ ─┐
+                                                              │ big 那塊         │  │
+                                                              │ 0x31000 = 200704 │  │ info proc mappings
+                                                              │ （strace 看到的） │  │ 只印一行：
+0x7ffff7f9e000 ┌──────────────────┐            0x7ffff7f9e000 ├──────────────────┤  │ 0x34000 = 212992
+               │ 0x3000 = 12288   │                           │ 0x3000 = 12288   │  │
+               │ ld.so 在 main 前 │                           │ （原本就在）     │  │
+               │ 要的             │                           │                  │  │
+0x7ffff7fa1000 └──────────────────┘            0x7ffff7fa1000 └──────────────────┘ ─┘
+               rw-p、匿名                                     兩段都是 rw-p、匿名
+</code></pre>
+<ul>
+<li><strong>那 <code>0x3000</code> 是誰</strong>：<code>ld.so</code> 在 <code>main</code> 之前自己 <code>mmap</code> 的 12288 byte（這個執行緒自己的區塊，<code>fs</code> 暫存器指向裡面）；<code>malloc</code> 之前看，它單獨一行、大小 <code>0x3000</code>。</li>
+<li><strong>為什麼連在一起</strong>：kernel 給新的 <code>mmap</code> 找位址，預設從高往低找空位，<code>big</code> 的 <code>0x31000</code> 就落在它正下方，尾端剛好接上它的開頭。</li>
+<li><strong>為什麼只印一行</strong>：kernel 用 VMA（Virtual Memory Area，虛擬記憶體區段）記每一段；兩段相鄰、權限都是 <code>rw-p</code>、都是匿名對映，kernel 就把它們併成一個 VMA。<code>info proc mappings</code> 讀的是 <code>/proc/&lt;pid&gt;/maps</code>，一個 VMA 一行，所以看到合併後的 <code>0x34000</code>。</li>
+</ul>
+<p><code>strace</code> 記的是「這次 <code>mmap</code> 要了多少」，<code>maps</code> 記的是「現在有哪些區段」，兩者不一定相等。要認出 <code>big</code> 那段，看起點：<code>p big</code> 是 <code>0x7ffff7f6d010</code>，減掉 16 byte 標頭就是那一行的開頭 <code>0x7ffff7f6d000</code>。VMA 怎麼合併是第 ③ 站的內容，現在知道「<code>maps</code> 的一行不一定只是一次 <code>mmap</code>」就夠了。</p>
+</li>
+</ul>
+</li>
 <li>小區塊 <code>free</code> 之後<strong>不會</strong>還給 kernel，只是回到 glibc 的空閒串列——這就是 <code>alloc.c</code> 裡 <code>q</code> 拿到舊資料的原因。<code>brk</code>／<code>mmap</code>、分頁、為什麼新分頁一定是 0，是第 ③ 站的內容。</li>
 </ul>
 <hr />
@@ -499,6 +636,28 @@ big   = 0x773bffbcf010
 </tbody>
 </table>
 <p><strong>ASan 怎麼用</strong>：編譯和連結都加 <code>-fsanitize=address</code>，再加 <code>-g</code> 讓報告有行號。它在每個記憶體存取前插一段檢查，對照一份「影子記憶體（shadow memory）」：程式的每 8 byte 對應 1 byte 的影子，記著這 8 byte 能不能碰。每塊 <code>malloc</code> 的前後多放一段不能碰的<strong>紅區（redzone）</strong>；<code>free</code> 掉的區塊不馬上給別人，先放進<strong>隔離區（quarantine）</strong>、標成不能碰。所以越界碰到紅區、UAF 碰到隔離區，都會當場被抓，而且報告裡有「在哪裡配置、在哪裡釋放」。代價是程式變慢約 2 倍、記憶體用量變大，只在測試時開。發現錯誤時 ASan 印報告、結束狀態 1。</p>
+<ul>
+<li>
+<p>補充：紅區為什麼不能碰？<strong>不是裡面放了什麼重要的東西，而是 ASan 故意把它設成「正確的程式絕對不會碰到」的空白</strong>，所以只要碰到，就證明程式越界了。拿 <code>slack.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/heap/slack.c"><code>slack.c</code></a>，<code>malloc(10)</code> 之後寫 <code>a[12]</code>）加 <code>-fsanitize=address</code> 跑，報告裡的影子記憶體：</p>
+<pre><code class="language-text">位址      …000 ─ …00f   …010 ─ …017   …018 ─ …01f        …020 之後
+         ┌─────────────┬─────────────┬───────────────────┬──────────────┐
+實際記憶體 │ 左紅區       │ a[0]～a[7]  │ a[8] a[9] │ 6 byte │ 右紅區 …     │
+         │ （ASan 多配） │             │ 你的  │ 多出來 │ （ASan 多配） │
+         └─────────────┴─────────────┴───────────────────┴──────────────┘
+影子      fa fa          00            [02]                fa fa fa …
+          不能碰          8 byte 全能碰   只有前 2 byte 能碰    不能碰
+                                          ▲
+                                  a[12]＝…01c 落在這格的第 5 byte → 當場報錯
+</code></pre>
+<ul>
+<li><strong>紅區是 ASan 自己多配的</strong>：你要 10 byte，ASan 實際向底下要更大的一塊，把你的 10 byte 放在中間，前後各留一段空白。這兩段空白不屬於任何變數，也不屬於別的區塊，所以照 C 的規則，沒有任何合法的存取會落在那裡。</li>
+<li><strong>「不能碰」是 ASan 在影子記憶體裡寫的標記</strong>：紅區的影子是 <code>fa</code>，你的 10 byte 是 <code>00</code> 加上 <code>02</code>（<code>02</code>：這 8 byte 只有前 2 byte 能碰）。程式每次讀寫記憶體之前，ASan 都會先查一次影子，標記不允許就印報告、結束程式。</li>
+<li><strong>為什麼要特地多配一段</strong>：沒有 ASan 時，照<a href="#%E5%AF%A6%E9%A9%97%E4%B8%80%E5%A1%8A%E5%AF%A6%E9%9A%9B%E4%BD%94%E5%A4%9A%E5%B0%91">〈實驗：一塊實際佔多少〉</a>的版面，你那塊後面緊接著的是<strong>下一塊的標頭</strong>，越界寫入會悄悄把它蓋掉，等很久以後 <code>free</code> 或 <code>malloc</code> 讀到它才出事。紅區把「蓋到鄰居」換成「先踩到一條一定會響的絆線」，錯誤就在犯錯的那一行當場被抓到。</li>
+<li><strong>為什麼前後都要放</strong>：最常見的越界是寫超過尾端（<code>a[10]</code>、<code>a[12]</code>），會落在右紅區；往前寫（<code>a[-1]</code>）會落在左紅區。</li>
+</ul>
+<p>紅區有一個限制：越界跳得太遠，直接跳過紅區、落到另一塊「能碰」的區塊裡，ASan 就抓不到。不過大部分的越界都只差一點點，會落在紅區裡。</p>
+</li>
+</ul>
 <p>下面每個實驗都跑兩次：一般編譯、加 ASan。ASan 報告裡呼叫堆疊的 libc 那幾行（<code>__libc_start_call_main</code>、<code>_start</code>）與路徑前綴省略，其他照原樣。</p>
 <h3 id="①-洩漏leakc">① 洩漏：<code>leak.c</code></h3>
 <p><code>leak.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/errors/leak.c"><code>leak.c</code></a>）：</p>

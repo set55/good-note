@@ -4,6 +4,7 @@
 
 static void show(const char *tag, const int *p, int n)
 {
+	printf("%s address: %p\n", tag, (void *)p);
 	printf("%-8s", tag);
 	for (int i = 0; i < n; i++)
 		printf(" %d", p[i]);
@@ -18,6 +19,7 @@ int main(void)
 	for (int i = 0; i < 8; i++)
 		p[i] = 100 + i;
 	show("p", p, 8);
+	printf("free p\n");
 	free(p);
 
 	int *q = malloc(8 * sizeof(*q));	/* 同樣大小，再要一次 */
@@ -36,6 +38,7 @@ int main(void)
 	int *tmp = realloc(q, 100000 * sizeof(*q));
 	if (!tmp) {
 		free(q);
+		printf("free q\n");
 		return 1;
 	}
 	q = tmp;
@@ -49,6 +52,8 @@ int main(void)
 	printf("calloc(n, 4) = %p\n", x);
 
 	free(q);
+	printf("free q\n");
 	free(z);
+	printf("free z\n");
 	return 0;
 }
