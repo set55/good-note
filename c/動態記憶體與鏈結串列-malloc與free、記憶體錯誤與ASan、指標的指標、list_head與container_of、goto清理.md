@@ -571,6 +571,27 @@ exit=1
 ```
 
 - 一般執行完全正常：程式結束時 kernel 把整個行程的記憶體收回，洩漏看不出來。問題在**跑很久的程式**（伺服器、kernel 本身）：每次洩漏一點，越用越多。kernel 沒有「結束時收回」這回事，洩漏的記憶體一直到關機都拿不回來。
+  - 補充：被殺掉也一樣嗎？一樣。行程不管是正常 `exit`，還是被訊號殺掉（`kill -9`、segfault），kernel 都會把它整個位址空間拆掉；heap 連同裡面洩漏的區塊一起收回，不會因為沒 `free` 就少掉：
+
+    ```text
+    行程活著的時候                               行程結束（exit 或被殺）
+    ┌────────────────── 位址空間 ─────────────┐
+    │ .text / .data                           │
+    │ heap ┌────────┐┌────────┐┌────────┐     │   kernel 把這整張表拆掉
+    │      │ 用中   ││ 洩漏 ✗ ││ 洩漏 ✗ │     │ ──────────────────────▶ 所有分頁還給 kernel
+    │      └────────┘└────────┘└────────┘     │   （不管 malloc 的帳上
+    │ stack                                   │     哪些區塊沒 free）
+    └─────────────────────────────────────────┘
+            ↑
+      malloc/free 只是行程自己在這塊 heap 裡記帳
+    ```
+
+    重點是 `free` 只是在 heap 裡做記帳，kernel 不知道哪一塊沒 `free`，也不需要知道；行程一結束，kernel 收回的是整塊空間，不是一塊一塊收。所以洩漏真正的問題在**不會結束的程式**：伺服器、daemon 每次洩漏一點，越跑越大，最後被 OOM killer（記憶體耗盡時殺行程的機制）殺掉；kernel 本身更嚴重，它沒有「結束」這回事，洩漏的記憶體一直到關機都拿不回來。
+
+    例外：只有屬於這個行程位址空間的東西才會跟著收回。下面這些不屬於位址空間，行程死了還留著：
+    - **System V 共享記憶體**（`shmget`）：要有人用 `shmctl(IPC_RMID)` 刪掉才會釋放，`ipcs -m` 看得到殘留的。
+    - **`/dev/shm`、`/tmp` 這類 tmpfs 上的檔案**：它們其實放在記憶體裡，檔案不刪就一直佔著。
+    - **kernel 自己 `kmalloc` 沒還的記憶體**：這不屬於任何行程，所以 kernel 才需要 kmemleak 這種工具去抓。
 - 洩漏檢查（LeakSanitizer，LSan）在程式**結束時**掃一遍：還有哪些區塊沒人指著。報告寫的是**配置的地方**（`leak.c:8`，從 `main` 第 20 行呼叫）——它不知道你「應該在哪裡 `free`」，那要自己想。6 byte 就是 `"WORLD"` 加 `'\0'`。
 - 「Direct leak」是指沒有任何指標指著這塊；「Indirect leak」是只被另一塊洩漏的記憶體指著（例如串列的頭洩漏了，後面的節點都算 indirect）。
 - **一個陷阱：LSan 報告洩漏時，`stdout` 如果接到管線或檔案，緩衝區裡還沒寫出去的輸出會不見**（`./leak_asan > out.txt` 之後 `out.txt` 是 0 byte，本機實測）。LSan 在結束的收尾階段做檢查，發現洩漏就直接用 `_exit` 結束，`stdout` 的緩衝區沒機會寫出去（`stdout` 的緩衝見 [第 8 課第五節〈輸出順序為什麼會變〉](./寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.md#輸出順序為什麼會變stdout-有緩衝stderr-沒有)）。直接在終端機跑（行緩衝）就看得到。
@@ -1062,20 +1083,88 @@ static inline void list_add_tail(struct list_head *new, struct list_head *head)
 
 `list_add` 插在頭的後面（變成第一個，當堆疊用）；`list_add_tail` 插在頭的前面，在環狀串列裡就是**最後一個**（當佇列用）。`WRITE_ONCE` 是[第 10 課〈`volatile`〉](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#volatile每一次讀寫都要真的去碰記憶體)提過的那個，給不拿鎖就讀串列的人（RCU）看的。
 
+- 補充：`WRITE_ONCE(prev->next, new)` 不讀記憶體，它就只是一次寫入。它要求編譯器在這裡用**一條指令**把這一格寫掉，不准省略、延後或拆開。它不是鎖，不會擋住任何人，而且只管這一格。
+
 ### `container_of`：從成員退回整個 `struct`
 
-走訪串列時拿到的是 `struct list_head *`——指向某個 `struct task` **裡面的 `all` 欄位**。要拿到整個 `struct task`，就把位址往回退「`all` 在 `struct task` 裡的偏移」：
+這一段要回答的問題：**走訪串列時手上只有 `all` 欄位的位址，怎麼拿到整個 `struct task`？**
+
+**第 1 步：`struct task` 在記憶體裡長怎樣**
+
+```c
+struct list_head {
+	struct list_head *next, *prev;      /* 兩個指標，16 byte */
+};
+
+struct task {
+	int pid;                /* 4 byte  */
+	char name[12];          /* 12 byte */
+	struct list_head all;   /* 16 byte：掛在「全部的 task」串列上 */
+	struct list_head run;   /* 16 byte：掛在「可執行」串列上 */
+};
+```
+
+`t` 是 `malloc` 拿到的一個 `struct task *`。各欄位的偏移是下面〈實驗：`mylist.h` 與 `tasks.c`〉第一行印出來的實測值（`offsetof(all) = 16, offsetof(run) = 32, sizeof = 48`）：
+
+```text
+  t ─────────────▶ ┌──────────────────┐  第 0 byte
+                   │ pid   (4 byte)   │
+                   ├──────────────────┤  第 4 byte
+                   │ name  (12 byte)  │
+  &t->all ───────▶ ├──────────────────┤  第 16 byte  ← all 的偏移 = 16
+                   │ all.next         │
+                   │ all.prev         │
+  &t->run ───────▶ ├──────────────────┤  第 32 byte  ← run 的偏移 = 32
+                   │ run.next         │
+                   │ run.prev         │
+                   └──────────────────┘  第 48 byte
+```
+
+**第 2 步：串列裡的指標指向 `all`，不是 task 的開頭**
+
+`list_head` 的 `next` 型別是 `struct list_head *`。它不知道自己嵌在 task 裡，只能指向下一個 task 的 `all` 欄位：
+
+```text
+  頭 all_tasks          task A                       task B
+  ┌────────┐          ┌──────────┐                 ┌──────────┐
+  │ next ──┼────┐     │ pid      │                 │ pid      │
+  └────────┘    │     │ name     │                 │ name     │
+                └────▶│ all.next ┼────────────────▶│ all.next ┼──▶ …
+                      │ all.prev │                 │ all.prev │
+                      │ run …    │                 │ run …    │
+                      └──────────┘                 └──────────┘
+                      ▲
+                      箭頭打在 all，不在 pid（task 的開頭）
+```
+
+所以走訪時拿到的 `p = all_tasks.next` 是 A 的 `all` 的位址（`&A->all`）。可是要讀 `pid`、`name`，得先有 A 的開頭。
+
+**第 3 步：往回退 16 byte 就是開頭**
+
+`all` 在每個 task 裡都固定在第 16 byte（前面是 `pid` 4 byte＋`name` 12 byte），所以：
+
+```text
+  task 的開頭 = all 的位址 − 16
+```
+
+`container_of(p, struct task, all)` 做的就是這個減法：
 
 ```c
 #define container_of(ptr, type, member) \
 	((type *)((char *)(ptr) - offsetof(type, member)))
 ```
 
-- `(char *)(ptr)`：先轉成 `char *`，減法才是以 byte 為單位（[第 3 課第二節〈指標運算〉](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#二指標運算p--1-走一個元素不是一個-byte)：`struct list_head *` 減 1 會退 16 byte）。
-- `offsetof(type, member)`：成員在 `struct` 裡的偏移，編譯時就知道的常數（[第 10 課〈`offsetof` 反過來用〉](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#offsetof-反過來用下一課的-container_of)）。
-- 最後轉成 `type *`。
+| 部分 | 套進這個例子 | 做什麼 |
+|---|---|---|
+| `offsetof(type, member)` | `offsetof(struct task, all)` → 16 | 算出要退幾 byte，編譯時就知道的常數（[第 10 課〈`offsetof` 反過來用〉](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#offsetof-反過來用下一課的-container_of)） |
+| `(char *)(ptr) - …` | `(char *)p - 16` | 先轉成 `char *` 再減，減 16 才是退 16 **byte** |
+| `(type *)(…)` | `(struct task *)(…)` | 把結果當成 task 的位址，之後就能寫 `->pid` |
 
-kernel 的真正定義（本機 `include/linux/container_of.h` 第 19～24 行）多了一個型別檢查：
+**為什麼一定要先轉 `char *`**：指標減 1，退的是「一個它指的型別」的大小（[第 3 課第二節〈指標運算〉](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#二指標運算p--1-走一個元素不是一個-byte)）。`p` 的型別是 `struct list_head *`，一個 `list_head` 16 byte；不轉型直接減 16，會退 16 × 16 = 256 byte，退到別人的記憶體。轉成 `char *` 以後一個單位是 1 byte，減 16 就是 16 byte。
+
+**同一個巨集也能從 `run` 退回去**：從 `run` 串列拿到的是 `&t->run`，寫 `container_of(p, struct task, run)`，`offsetof` 換成 32，`&t->run − 32` 一樣回到 `t`。第三個參數就是在告訴巨集「這個指標指的是哪一個欄位」。
+
+**kernel 的真正定義**（本機 `include/linux/container_of.h` 第 19～24 行）做的事跟上面一樣，只多一個編譯時的檢查：
 
 ```c
 #define container_of(ptr, type, member) ({				\
@@ -1086,9 +1175,9 @@ kernel 的真正定義（本機 `include/linux/container_of.h` 第 19～24 行�
 	((type *)(__mptr - offsetof(type, member))); })
 ```
 
-- `({ … })` 是 GNU C 的**敘述運算式（statement expression）**：大括號裡可以寫好幾個敘述，最後一個運算式的值是整體的值。
-- `static_assert(__same_type(…))`：編譯時檢查 `ptr` 的型別跟 `type` 的 `member` 一樣，傳錯成員會**編譯錯誤**，不會安靜地算出錯的位址。
-- `__mptr - offsetof(…)`：對 `void *` 做加減是 GNU 擴充（當成 1 byte 為單位），kernel 到處都這樣用。這幾個 GNU 擴充是第 12 課的內容。
+- `static_assert(__same_type(…))`：確認 `ptr` 真的是 `type` 裡 `member` 那個欄位的型別，傳錯欄位就**編譯錯誤**，不會安靜地算出錯的位址。
+- `__mptr - offsetof(…)`：跟上面的 `(char *)(ptr) - …` 一樣是退幾 byte，只是寫成對 `void *` 做減法（GNU 擴充，把 `void *` 當成 1 byte 為單位）。
+- `({ … })`（敘述運算式，statement expression）、`__same_type` 都是 GNU C 的語法，第 12 課才教；現在只要知道它「多檢查型別、算法不變」。
 
 ### 實驗：`mylist.h` 與 `tasks.c`
 

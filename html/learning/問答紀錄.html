@@ -16,6 +16,7 @@
 <ul>
 <li class="l2"><a href="#%E6%80%8E%E9%BA%BC%E8%AE%80">怎麼讀</a></li>
 <li class="l2"><a href="#c-%E8%AA%9E%E8%A8%80c">C 語言（c/）</a></li>
+<li class="l3"><a href="#2026-11-27">2026-11-27</a></li>
 <li class="l3"><a href="#2026-11-26">2026-11-26</a></li>
 <li class="l3"><a href="#2026-11-25">2026-11-25</a></li>
 <li class="l3"><a href="#2026-11-24">2026-11-24</a></li>
@@ -36,6 +37,7 @@
 <li class="l2"><a href="#lwnlwn">LWN（lwn/）</a></li>
 <li class="l3"><a href="#2026-11-22-2">2026-11-22</a></li>
 <li class="l2"><a href="#%E8%AA%B2%E7%A8%8B%E8%88%87%E8%A6%8F%E5%89%87">課程與規則</a></li>
+<li class="l3"><a href="#2026-11-27-1">2026-11-27</a></li>
 <li class="l3"><a href="#2026-11-25-1">2026-11-25</a></li>
 <li class="l3"><a href="#2026-11-24-1">2026-11-24</a></li>
 <li class="l3"><a href="#2026-11-23-1">2026-11-23</a></li>
@@ -77,6 +79,91 @@
 </ul>
 <hr />
 <h2 id="c-語言c">C 語言（<code>c/</code>）</h2>
+<h3 id="2026-11-27">2026-11-27</h3>
+<table>
+<thead>
+<tr>
+<th>主題</th>
+<th>問題</th>
+<th>簡答</th>
+<th>去向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>container_of</code> 回傳的是 <code>type *</code> 嗎</td>
+<td>我沒想錯的話,如果我調用這個巨集,最後返回的就是這個type * 對嗎?</td>
+<td>對，結果的型別是 <code>type *</code>，值是整個 struct 的開頭位址；只是巨集不是函式、沒有「回傳」：前置處理器把 <code>container_of(p, struct task, all)</code> 原地換成 <code>((struct task *)((char *)(p) - offsetof(struct task, all)))</code>，這個運算式的值是 <code>struct task *</code>，所以能直接寫 <code>container_of(p, struct task, all)-&gt;pid</code></td>
+<td>已教過：<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#container_of%E5%BE%9E%E6%88%90%E5%93%A1%E9%80%80%E5%9B%9E%E6%95%B4%E5%80%8B-struct">第 11 課第六節〈<code>container_of</code>：從成員退回整個 <code>struct</code>〉</a>第 3 步表格最後一列；巨集怎麼展開是第 12 課</td>
+</tr>
+<tr>
+<td>第六節〈<code>container_of</code>：從成員退回整個 <code>struct</code>〉整段看不懂</td>
+<td>container_of：從成員退回整個 struct 這一整段全部看不懂</td>
+<td>要解決的問題：走訪串列時，<code>next</code> 指向的是下一個 task <strong>裡面的 <code>all</code> 欄位</strong>，不是 task 的開頭；要讀 <code>pid</code>、<code>name</code> 就得先拿到 task 的開頭。<code>all</code> 在 task 裡固定在第 16 byte（<code>int pid</code> 4＋<code>char name[12]</code> 12），所以開頭＝<code>all</code> 的位址 − 16（實測 <code>&amp;t-&gt;all</code>＝0x5be5ad65a2b0、<code>t</code>＝0x5be5ad65a2a0）；<code>container_of(p, struct task, all)</code> 就是這個減法：<code>offsetof</code> 給出 16，先轉 <code>char *</code> 才是減 16 byte（不轉的話 <code>struct list_head *</code> 減 16 會退 16×16＝256 byte），最後轉回 <code>struct task *</code>。kernel 的版本只是多一個「成員型別對不對」的編譯期檢查，用的 GNU 語法第 12 課才教</td>
+<td>寫進筆記：2026-11-27 使用者要求整段重寫，照對話的解釋改寫<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#container_of%E5%BE%9E%E6%88%90%E5%93%A1%E9%80%80%E5%9B%9E%E6%95%B4%E5%80%8B-struct">第 11 課第六節〈<code>container_of</code>：從成員退回整個 <code>struct</code>〉</a>（標題不變），不出題</td>
+</tr>
+<tr>
+<td><code>WRITE_ONCE</code>／<code>READ_ONCE</code> 是鎖嗎？用了就不會一半舊一半新？</td>
+<td>爲什麼說write_once read_once是鎖? 用他們就不會一半舊一半新嗎?</td>
+<td>不是鎖（上一則寫的是「不拿鎖、同時讀」）：鎖讓別人等、一次只有一個人進去改；<code>WRITE_ONCE</code> 不擋任何人，只管「這一次存取」照原樣做。不拆開只在大小是 CPU 一次能存取的寬度時成立：<code>rwonce.h</code> 只准 1／2／4／8 byte（<code>__native_word</code> 或 <code>long long</code>），8 byte 在 32 位元架構上照樣拆，<code>gcc -m32</code> 實測 volatile 的 8 byte 寫入仍是兩條 <code>movl</code>，註解自己也寫靠「a strong prevailing wind」；而且它只保護一格，<code>__list_add</code> 改四格，別人照樣可能看到改了一半的串列，靠的是寫的順序（與記憶體屏障）</td>
+<td>只在對話（2026-11-27 使用者決定先不寫進筆記：這三則 Claude 講得不清楚，第一則還講錯；屬第 ④ 站〈並行〉）</td>
+</tr>
+<tr>
+<td>不用 <code>WRITE_ONCE</code> 為什麼會讀到一半舊一半新</td>
+<td>爲什麼不這樣寫會讀到一半舊一半新?</td>
+<td>更正上一則講得太絕對：本機 x86-64 gcc 13 的 <code>-O2</code>，一般的 <code>*pp = p</code> 本來就是一條 <code>movq</code>，不會拆。會拆是因為 ① 值比一次能寫的寬度大：<code>gcc -m32</code> 寫 8 byte 的 <code>unsigned long long</code> 會拆成兩條 <code>movl</code>（<code>rwonce.h</code> 的註解也寫 32 位元架構上 64 位元存取會拆成兩次 32 位元），中間被讀就是一半舊一半新；② C 語言規定兩個執行緒同時存取同一格、又不是原子操作就是資料競爭（data race），行為未定義，編譯器可以假設沒人同時在讀，所以拆開、延後、合併都合法，今天沒這樣做不代表以後不會。<code>WRITE_ONCE</code> 把「這一次存取有人同時在看」寫明，讓編譯器不能動它，也讓 KCSAN 知道是故意的</td>
+<td>只在對話（2026-11-27 使用者決定先不寫進筆記：這三則 Claude 講得不清楚，第一則還講錯；屬第 ④ 站〈並行〉）</td>
+</tr>
+<tr>
+<td><code>WRITE_ONCE(prev-&gt;next, new)</code> 是先讀再寫嗎</td>
+<td>WRITE_ONCE(prev-&gt;next, new);應該可以理解爲在寫prev-&gt;next 之前要先讀記憶體的prev-&gt;next?</td>
+<td>不對，它完全不讀：展開是 <code>*(volatile typeof(x) *)&amp;(x) = (val);</code>，只是一次寫入，編成一條 <code>movq %rdi, (%rsi)</code>，前面沒有讀 <code>prev-&gt;next</code> 的指令。<code>volatile</code> 保證的是這一次寫入一定在這裡、照原樣、一條指令整個寫進記憶體（不省略、不合併、不拆成兩半），給不拿鎖、用 <code>READ_ONCE(head-&gt;next)</code> 偷看串列的人（例如 <code>list_empty</code>）讀到的一定是舊值或新值，不會是寫到一半的值</td>
+<td>已教過：<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#volatile%E6%AF%8F%E4%B8%80%E6%AC%A1%E8%AE%80%E5%AF%AB%E9%83%BD%E8%A6%81%E7%9C%9F%E7%9A%84%E5%8E%BB%E7%A2%B0%E8%A8%98%E6%86%B6%E9%AB%94">第 10 課第六節〈<code>volatile</code>：每一次讀寫都要真的去碰記憶體〉</a>（<code>READ_ONCE()</code>／<code>WRITE_ONCE()</code> 就是那一次存取轉型成 <code>volatile</code>）；第 11 課第六節〈環狀雙向、帶一個頭〉<code>__list_add</code> 後面那段提到它；2026-11-27 使用者要求把對話裡的一句總結寫成那段後面的「補充」子項，不出題</td>
+</tr>
+<tr>
+<td>「從物件找不到自己的節點」是什麼意思</td>
+<td>從物件找不到自己的節點；這是什麼意思</td>
+<td>「節點指向資料」的串法只有節點的 <code>data</code> 指向物件，物件裡沒有任何欄位指回節點；手上只有物件指標 <code>t</code>、想把它從串列拿掉時，不知道是哪個節點裝著它，只能從頭走一遍比 <code>n-&gt;data == t</code>（O(n)），還要另外記前一個節點。嵌入式串列的節點就在物件裡，<code>&amp;t-&gt;all</code> 直接拿到節點，雙向串列靠 <code>prev</code> 就能 O(1) 拿掉</td>
+<td>只在對話（2026-11-27 使用者決定不寫進筆記、不出題）</td>
+</tr>
+<tr>
+<td>第六節〈兩種串法〉的前提看不懂</td>
+<td>第五節的 struct node 把資料（val）和串列的指標（next）寫在同一個型別裡：要串 struct task 就要寫一個 struct task_node，要串 struct file 再寫一個，每種串列的插入、刪除都要重寫一次。通用的寫法有兩種：有點看不懂這個前提是在寫什麼</td>
+<td>第五節的 <code>struct node</code> 只能裝 <code>int val</code>，<code>push_front</code>、<code>remove_pp</code> 的參數也寫死 <code>struct node *</code>；要串別種資料就得另外定義一個節點型別，再把邏輯一模一樣的函式照抄一份、只改型別。前提要說的是「串列的操作跟資料型別綁死了」，下面兩種寫法都是要讓同一套函式能串任何東西</td>
+<td>只在對話（2026-11-27 使用者決定不寫進筆記、不出題）</td>
+</tr>
+<tr>
+<td>NULL 就是 0 嗎</td>
+<td>所以null就是0嗎?</td>
+<td>是：<code>NULL</code> 這個指標本身的值是 0（gcc 13 的 <code>stddef.h</code> 在 C 裡定義成 <code>((void *)0)</code>），放進暫存器就是 <code>%rdi</code>＝0，所以 <code>testq</code>／<code>je</code> 能用「是不是 0」檢查 NULL；要分清楚的是「指標的值是 0」（NULL）和「去位址 0 讀到的值」（<code>*NULL</code>，讀不到、SIGSEGV）。C 標準只規定整數常數 0 轉成指標就是空指標，底層位元不一定全 0，但 x86-64 Linux 與所有主流平台都是 0</td>
+<td>只在對話（2026-11-27 使用者決定不寫進筆記、不出題）</td>
+</tr>
+<tr>
+<td><code>testq %rdi, %rdi</code> / <code>je .L18</code> 時 <code>%rdi</code> 不可能是 NULL 嗎</td>
+<td>testq    %rdi, %rdi je    .L18   這邊rdi難道不可能是null嗎?</td>
+<td>可能，這兩行就是在檢查它是不是 NULL：<code>testq %rdi, %rdi</code> 算 <code>%rdi &amp; %rdi</code>（結果就是 <code>%rdi</code> 自己），只有 <code>%rdi</code>＝0 時 ZF＝1；<code>je</code> 是 ZF＝1 就跳，所以「<code>cur-&gt;next</code> 是 NULL」就跳到 <code>.L18</code> 的 <code>ret</code>（走到底、沒找到）；不是 NULL 才往下到 <code>.L19</code> 的 <code>cmpl</code>。對應 C 的 <code>while (*pp)</code></td>
+<td>已教過：<a href="../c/x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html#cmp-%E8%88%87-test">第 4 課第五節〈<code>cmp</code> 與 <code>test</code>〉</a>（<code>testl %edi, %edi</code> 在 n＝0 時只有 ZF＝1）與〈條件碼：全部 16 種〉</td>
+</tr>
+<tr>
+<td>對 NULL 取值是不是 0</td>
+<td>請問對Null取值是不是0? 我還在看第5節的組語</td>
+<td>不是：NULL 是「位址 0」，不是「值 0」；<code>*NULL</code> 是去讀位址 0 那裡的記憶體，那一頁沒有映射（Linux 連 <code>0</code>～<code>0xffff</code> 都不准映射，<code>vm.mmap_min_addr</code>＝65536），CPU 發 page fault，kernel 送 SIGSEGV，本機實測 <code>exit=139</code>、<code>si_addr=0x0</code>；C 標準上是未定義行為。<code>remove_pp</code> 在 <code>cmpl %esi, (%rdi)</code> 前面先 <code>testq %rdi, %rdi</code> 就是為了不去讀位址 0</td>
+<td>只在對話（2026-11-27 使用者決定不寫進筆記、不出題）</td>
+</tr>
+<tr>
+<td><code>cmpl %esi, (%rdi)</code> 為什麼讀到 <code>cur-&gt;val</code></td>
+<td>cmpl    %esi, (%rdi)  第5節, 爲什麼(rdi)是 cur val? rdi 這個時候不是node的位址嗎? 取值能那麼精準取到val嗎?</td>
+<td><code>%rdi</code> 是節點的位址沒錯；<code>val</code> 是 <code>struct node</code> 的第一個欄位、偏移 0，所以節點的位址就是 <code>val</code> 的位址，<code>(%rdi)</code>＝<code>0(%rdi)</code>；讀多少 byte 由 <code>cmpl</code> 的 <code>l</code>（4 byte）決定，剛好是 <code>int val</code>，不會碰到後面的 padding 和 <code>next</code>（<code>next</code> 在偏移 8，所以另一行寫 <code>8(%rdi)</code>）</td>
+<td>已教過：<a href="../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#%E4%B8%89%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E6%80%8E%E9%BA%BC%E5%AD%98%E5%8F%96-struct-%E7%9A%84%E6%AC%84%E4%BD%8D">第 10 課第三節〈組合語言怎麼存取 <code>struct</code> 的欄位〉</a>（「<code>x</code> 的偏移是 0，<code>p-&gt;x</code> 就會是 <code>(%rdi)</code>」）、<a href="../c/x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html#%E7%82%BA%E4%BB%80%E9%BA%BC-l-%E5%8F%AB-long-%E5%8D%BB%E6%98%AF-4-byte%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E7%9A%84%E5%A4%A7%E5%B0%8F%E5%90%8D%E7%A8%B1%E5%92%8C-c-%E7%9A%84%E5%9E%8B%E5%88%A5%E6%98%AF%E5%85%A9%E5%A5%97">第 4 課第三節〈為什麼 <code>l</code> 叫 long 卻是 4 byte〉</a></td>
+</tr>
+<tr>
+<td>洩漏只對行程活著時有意義？</td>
+<td>我想問一下泄漏 是對於這個行程的程式有意義吧? 如果行程被殺掉,泄漏的記憶體就恢復了?</td>
+<td>對：行程結束（正常 <code>exit</code> 或被訊號殺掉都一樣）時 kernel 把整個位址空間拆掉，heap 連同洩漏的區塊一起收回；所以洩漏的問題在跑很久的程式與 kernel 本身。延伸：不屬於位址空間的東西不會跟著收回（System V 共享記憶體、<code>/dev/shm</code> 等 tmpfs 的檔案、kernel 自己洩漏的記憶體）</td>
+<td>已教過：<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E2%91%A0-%E6%B4%A9%E6%BC%8Fleakc">第 11 課第三節〈① 洩漏：<code>leak.c</code>〉</a>第 1 條；延伸（被殺掉也一樣、不跟著收回的例外）2026-11-27 使用者同意，寫成該條底下的「補充」子項，不出題</td>
+</tr>
+</tbody>
+</table>
 <h3 id="2026-11-26">2026-11-26</h3>
 <table>
 <thead>
@@ -883,6 +970,25 @@
 </tbody>
 </table>
 <h2 id="課程與規則">課程與規則</h2>
+<h3 id="2026-11-27-1">2026-11-27</h3>
+<table>
+<thead>
+<tr>
+<th>主題</th>
+<th>問題</th>
+<th>簡答</th>
+<th>去向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>筆記為什麼比對話難懂</td>
+<td>你現在這樣解釋 我就聽得懂, 但爲什麼你筆記的寫法這麼難看懂</td>
+<td>第六節〈兩種串法〉那段只寫結論、沒寫出推理用到的東西：沒把 <code>struct task_node</code> 寫出來、沒點出函式參數寫死 <code>struct node *</code>，「要重寫」是靠讀者自己推出來；對話版把程式碼和重複的樣子攤開、先講這段要回答什麼問題。建議加寫作規則：講動機／前提時，要寫出具體的程式碼與重複的樣子，再下結論</td>
+<td>使用者同意並要求強調：寫進 <code>CLAUDE.md</code> 筆記規範第 4-1 點（⚠️ 重要：不能只寫結論，推理的每一步都要寫在紙上）</td>
+</tr>
+</tbody>
+</table>
 <h3 id="2026-11-25-1">2026-11-25</h3>
 <table>
 <thead>

@@ -706,7 +706,31 @@ SUMMARY: AddressSanitizer: 6 byte(s) leaked in 1 allocation(s).
 exit=1
 </code></pre>
 <ul>
-<li>一般執行完全正常：程式結束時 kernel 把整個行程的記憶體收回，洩漏看不出來。問題在<strong>跑很久的程式</strong>（伺服器、kernel 本身）：每次洩漏一點，越用越多。kernel 沒有「結束時收回」這回事，洩漏的記憶體一直到關機都拿不回來。</li>
+<li>一般執行完全正常：程式結束時 kernel 把整個行程的記憶體收回，洩漏看不出來。問題在<strong>跑很久的程式</strong>（伺服器、kernel 本身）：每次洩漏一點，越用越多。kernel 沒有「結束時收回」這回事，洩漏的記憶體一直到關機都拿不回來。
+<ul>
+<li>
+<p>補充：被殺掉也一樣嗎？一樣。行程不管是正常 <code>exit</code>，還是被訊號殺掉（<code>kill -9</code>、segfault），kernel 都會把它整個位址空間拆掉；heap 連同裡面洩漏的區塊一起收回，不會因為沒 <code>free</code> 就少掉：</p>
+<pre><code class="language-text">行程活著的時候                               行程結束（exit 或被殺）
+┌────────────────── 位址空間 ─────────────┐
+│ .text / .data                           │
+│ heap ┌────────┐┌────────┐┌────────┐     │   kernel 把這整張表拆掉
+│      │ 用中   ││ 洩漏 ✗ ││ 洩漏 ✗ │     │ ──────────────────────▶ 所有分頁還給 kernel
+│      └────────┘└────────┘└────────┘     │   （不管 malloc 的帳上
+│ stack                                   │     哪些區塊沒 free）
+└─────────────────────────────────────────┘
+        ↑
+  malloc/free 只是行程自己在這塊 heap 裡記帳
+</code></pre>
+<p>重點是 <code>free</code> 只是在 heap 裡做記帳，kernel 不知道哪一塊沒 <code>free</code>，也不需要知道；行程一結束，kernel 收回的是整塊空間，不是一塊一塊收。所以洩漏真正的問題在<strong>不會結束的程式</strong>：伺服器、daemon 每次洩漏一點，越跑越大，最後被 OOM killer（記憶體耗盡時殺行程的機制）殺掉；kernel 本身更嚴重，它沒有「結束」這回事，洩漏的記憶體一直到關機都拿不回來。</p>
+<p>例外：只有屬於這個行程位址空間的東西才會跟著收回。下面這些不屬於位址空間，行程死了還留著：</p>
+<ul>
+<li><strong>System V 共享記憶體</strong>（<code>shmget</code>）：要有人用 <code>shmctl(IPC_RMID)</code> 刪掉才會釋放，<code>ipcs -m</code> 看得到殘留的。</li>
+<li><strong><code>/dev/shm</code>、<code>/tmp</code> 這類 tmpfs 上的檔案</strong>：它們其實放在記憶體裡，檔案不刪就一直佔著。</li>
+<li><strong>kernel 自己 <code>kmalloc</code> 沒還的記憶體</strong>：這不屬於任何行程，所以 kernel 才需要 kmemleak 這種工具去抓。</li>
+</ul>
+</li>
+</ul>
+</li>
 <li>洩漏檢查（LeakSanitizer，LSan）在程式<strong>結束時</strong>掃一遍：還有哪些區塊沒人指著。報告寫的是<strong>配置的地方</strong>（<code>leak.c:8</code>，從 <code>main</code> 第 20 行呼叫）——它不知道你「應該在哪裡 <code>free</code>」，那要自己想。6 byte 就是 <code>&quot;WORLD&quot;</code> 加 <code>'\0'</code>。</li>
 <li>「Direct leak」是指沒有任何指標指著這塊；「Indirect leak」是只被另一塊洩漏的記憶體指著（例如串列的頭洩漏了，後面的節點都算 indirect）。</li>
 <li><strong>一個陷阱：LSan 報告洩漏時，<code>stdout</code> 如果接到管線或檔案，緩衝區裡還沒寫出去的輸出會不見</strong>（<code>./leak_asan &gt; out.txt</code> 之後 <code>out.txt</code> 是 0 byte，本機實測）。LSan 在結束的收尾階段做檢查，發現洩漏就直接用 <code>_exit</code> 結束，<code>stdout</code> 的緩衝區沒機會寫出去（<code>stdout</code> 的緩衝見 <a href="%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#%E8%BC%B8%E5%87%BA%E9%A0%86%E5%BA%8F%E7%82%BA%E4%BB%80%E9%BA%BC%E6%9C%83%E8%AE%8Astdout-%E6%9C%89%E7%B7%A9%E8%A1%9Dstderr-%E6%B2%92%E6%9C%89">第 8 課第五節〈輸出順序為什麼會變〉</a>）。直接在終端機跑（行緩衝）就看得到。</li>
@@ -1166,17 +1190,87 @@ exit=0
 <span class="p">}</span>
 </code></pre>
 <p><code>list_add</code> 插在頭的後面（變成第一個，當堆疊用）；<code>list_add_tail</code> 插在頭的前面，在環狀串列裡就是<strong>最後一個</strong>（當佇列用）。<code>WRITE_ONCE</code> 是<a href="struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#volatile%E6%AF%8F%E4%B8%80%E6%AC%A1%E8%AE%80%E5%AF%AB%E9%83%BD%E8%A6%81%E7%9C%9F%E7%9A%84%E5%8E%BB%E7%A2%B0%E8%A8%98%E6%86%B6%E9%AB%94">第 10 課〈<code>volatile</code>〉</a>提過的那個，給不拿鎖就讀串列的人（RCU）看的。</p>
+<ul>
+<li>補充：<code>WRITE_ONCE(prev-&gt;next, new)</code> 不讀記憶體，它就只是一次寫入。它要求編譯器在這裡用<strong>一條指令</strong>把這一格寫掉，不准省略、延後或拆開。它不是鎖，不會擋住任何人，而且只管這一格。</li>
+</ul>
 <h3 id="container_of從成員退回整個-struct"><code>container_of</code>：從成員退回整個 <code>struct</code></h3>
-<p>走訪串列時拿到的是 <code>struct list_head *</code>——指向某個 <code>struct task</code> <strong>裡面的 <code>all</code> 欄位</strong>。要拿到整個 <code>struct task</code>，就把位址往回退「<code>all</code> 在 <code>struct task</code> 裡的偏移」：</p>
+<p>這一段要回答的問題：<strong>走訪串列時手上只有 <code>all</code> 欄位的位址，怎麼拿到整個 <code>struct task</code>？</strong></p>
+<p><strong>第 1 步：<code>struct task</code> 在記憶體裡長怎樣</strong></p>
+<pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">prev</span><span class="p">;</span><span class="w">      </span><span class="cm">/* 兩個指標，16 byte */</span>
+<span class="p">};</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">pid</span><span class="p">;</span><span class="w">                </span><span class="cm">/* 4 byte  */</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">name</span><span class="p">[</span><span class="mi">12</span><span class="p">];</span><span class="w">          </span><span class="cm">/* 12 byte */</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="n">all</span><span class="p">;</span><span class="w">   </span><span class="cm">/* 16 byte：掛在「全部的 task」串列上 */</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="n">run</span><span class="p">;</span><span class="w">   </span><span class="cm">/* 16 byte：掛在「可執行」串列上 */</span>
+<span class="p">};</span>
+</code></pre>
+<p><code>t</code> 是 <code>malloc</code> 拿到的一個 <code>struct task *</code>。各欄位的偏移是下面〈實驗：<code>mylist.h</code> 與 <code>tasks.c</code>〉第一行印出來的實測值（<code>offsetof(all) = 16, offsetof(run) = 32, sizeof = 48</code>）：</p>
+<pre><code class="language-text">  t ─────────────▶ ┌──────────────────┐  第 0 byte
+                   │ pid   (4 byte)   │
+                   ├──────────────────┤  第 4 byte
+                   │ name  (12 byte)  │
+  &amp;t-&gt;all ───────▶ ├──────────────────┤  第 16 byte  ← all 的偏移 = 16
+                   │ all.next         │
+                   │ all.prev         │
+  &amp;t-&gt;run ───────▶ ├──────────────────┤  第 32 byte  ← run 的偏移 = 32
+                   │ run.next         │
+                   │ run.prev         │
+                   └──────────────────┘  第 48 byte
+</code></pre>
+<p><strong>第 2 步：串列裡的指標指向 <code>all</code>，不是 task 的開頭</strong></p>
+<p><code>list_head</code> 的 <code>next</code> 型別是 <code>struct list_head *</code>。它不知道自己嵌在 task 裡，只能指向下一個 task 的 <code>all</code> 欄位：</p>
+<pre><code class="language-text">  頭 all_tasks          task A                       task B
+  ┌────────┐          ┌──────────┐                 ┌──────────┐
+  │ next ──┼────┐     │ pid      │                 │ pid      │
+  └────────┘    │     │ name     │                 │ name     │
+                └────▶│ all.next ┼────────────────▶│ all.next ┼──▶ …
+                      │ all.prev │                 │ all.prev │
+                      │ run …    │                 │ run …    │
+                      └──────────┘                 └──────────┘
+                      ▲
+                      箭頭打在 all，不在 pid（task 的開頭）
+</code></pre>
+<p>所以走訪時拿到的 <code>p = all_tasks.next</code> 是 A 的 <code>all</code> 的位址（<code>&amp;A-&gt;all</code>）。可是要讀 <code>pid</code>、<code>name</code>，得先有 A 的開頭。</p>
+<p><strong>第 3 步：往回退 16 byte 就是開頭</strong></p>
+<p><code>all</code> 在每個 task 裡都固定在第 16 byte（前面是 <code>pid</code> 4 byte＋<code>name</code> 12 byte），所以：</p>
+<pre><code class="language-text">  task 的開頭 = all 的位址 − 16
+</code></pre>
+<p><code>container_of(p, struct task, all)</code> 做的就是這個減法：</p>
 <pre><code class="language-c"><span class="cp">#define container_of(ptr, type, member) \</span>
 <span class="cp">	((type *)((char *)(ptr) - offsetof(type, member)))</span>
 </code></pre>
-<ul>
-<li><code>(char *)(ptr)</code>：先轉成 <code>char *</code>，減法才是以 byte 為單位（<a href="%E9%99%A3%E5%88%97%E3%80%81%E5%AD%97%E4%B8%B2%E8%88%87%E6%8C%87%E6%A8%99%E9%81%8B%E7%AE%97-C%E4%B8%8D%E6%AA%A2%E6%9F%A5%E9%82%8A%E7%95%8C%E8%88%87%E7%94%A8gdb%E6%89%BEsegfault.html#%E4%BA%8C%E6%8C%87%E6%A8%99%E9%81%8B%E7%AE%97p--1-%E8%B5%B0%E4%B8%80%E5%80%8B%E5%85%83%E7%B4%A0%E4%B8%8D%E6%98%AF%E4%B8%80%E5%80%8B-byte">第 3 課第二節〈指標運算〉</a>：<code>struct list_head *</code> 減 1 會退 16 byte）。</li>
-<li><code>offsetof(type, member)</code>：成員在 <code>struct</code> 裡的偏移，編譯時就知道的常數（<a href="struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#offsetof-%E5%8F%8D%E9%81%8E%E4%BE%86%E7%94%A8%E4%B8%8B%E4%B8%80%E8%AA%B2%E7%9A%84-container_of">第 10 課〈<code>offsetof</code> 反過來用〉</a>）。</li>
-<li>最後轉成 <code>type *</code>。</li>
-</ul>
-<p>kernel 的真正定義（本機 <code>include/linux/container_of.h</code> 第 19～24 行）多了一個型別檢查：</p>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th>套進這個例子</th>
+<th>做什麼</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>offsetof(type, member)</code></td>
+<td><code>offsetof(struct task, all)</code> → 16</td>
+<td>算出要退幾 byte，編譯時就知道的常數（<a href="struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#offsetof-%E5%8F%8D%E9%81%8E%E4%BE%86%E7%94%A8%E4%B8%8B%E4%B8%80%E8%AA%B2%E7%9A%84-container_of">第 10 課〈<code>offsetof</code> 反過來用〉</a>）</td>
+</tr>
+<tr>
+<td><code>(char *)(ptr) - …</code></td>
+<td><code>(char *)p - 16</code></td>
+<td>先轉成 <code>char *</code> 再減，減 16 才是退 16 <strong>byte</strong></td>
+</tr>
+<tr>
+<td><code>(type *)(…)</code></td>
+<td><code>(struct task *)(…)</code></td>
+<td>把結果當成 task 的位址，之後就能寫 <code>-&gt;pid</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>為什麼一定要先轉 <code>char *</code></strong>：指標減 1，退的是「一個它指的型別」的大小（<a href="%E9%99%A3%E5%88%97%E3%80%81%E5%AD%97%E4%B8%B2%E8%88%87%E6%8C%87%E6%A8%99%E9%81%8B%E7%AE%97-C%E4%B8%8D%E6%AA%A2%E6%9F%A5%E9%82%8A%E7%95%8C%E8%88%87%E7%94%A8gdb%E6%89%BEsegfault.html#%E4%BA%8C%E6%8C%87%E6%A8%99%E9%81%8B%E7%AE%97p--1-%E8%B5%B0%E4%B8%80%E5%80%8B%E5%85%83%E7%B4%A0%E4%B8%8D%E6%98%AF%E4%B8%80%E5%80%8B-byte">第 3 課第二節〈指標運算〉</a>）。<code>p</code> 的型別是 <code>struct list_head *</code>，一個 <code>list_head</code> 16 byte；不轉型直接減 16，會退 16 × 16 = 256 byte，退到別人的記憶體。轉成 <code>char *</code> 以後一個單位是 1 byte，減 16 就是 16 byte。</p>
+<p><strong>同一個巨集也能從 <code>run</code> 退回去</strong>：從 <code>run</code> 串列拿到的是 <code>&amp;t-&gt;run</code>，寫 <code>container_of(p, struct task, run)</code>，<code>offsetof</code> 換成 32，<code>&amp;t-&gt;run − 32</code> 一樣回到 <code>t</code>。第三個參數就是在告訴巨集「這個指標指的是哪一個欄位」。</p>
+<p><strong>kernel 的真正定義</strong>（本機 <code>include/linux/container_of.h</code> 第 19～24 行）做的事跟上面一樣，只多一個編譯時的檢查：</p>
 <pre><code class="language-c"><span class="cp">#define container_of(ptr, type, member) ({				\</span>
 <span class="cp">	void *__mptr = (void *)(ptr);					\</span>
 <span class="cp">	static_assert(__same_type(*(ptr), ((type *)0)-&gt;member) ||	\</span>
@@ -1185,9 +1279,9 @@ exit=0
 <span class="cp">	((type *)(__mptr - offsetof(type, member))); })</span>
 </code></pre>
 <ul>
-<li><code>({ … })</code> 是 GNU C 的<strong>敘述運算式（statement expression）</strong>：大括號裡可以寫好幾個敘述，最後一個運算式的值是整體的值。</li>
-<li><code>static_assert(__same_type(…))</code>：編譯時檢查 <code>ptr</code> 的型別跟 <code>type</code> 的 <code>member</code> 一樣，傳錯成員會<strong>編譯錯誤</strong>，不會安靜地算出錯的位址。</li>
-<li><code>__mptr - offsetof(…)</code>：對 <code>void *</code> 做加減是 GNU 擴充（當成 1 byte 為單位），kernel 到處都這樣用。這幾個 GNU 擴充是第 12 課的內容。</li>
+<li><code>static_assert(__same_type(…))</code>：確認 <code>ptr</code> 真的是 <code>type</code> 裡 <code>member</code> 那個欄位的型別，傳錯欄位就<strong>編譯錯誤</strong>，不會安靜地算出錯的位址。</li>
+<li><code>__mptr - offsetof(…)</code>：跟上面的 <code>(char *)(ptr) - …</code> 一樣是退幾 byte，只是寫成對 <code>void *</code> 做減法（GNU 擴充，把 <code>void *</code> 當成 1 byte 為單位）。</li>
+<li><code>({ … })</code>（敘述運算式，statement expression）、<code>__same_type</code> 都是 GNU C 的語法，第 12 課才教；現在只要知道它「多檢查型別、算法不變」。</li>
 </ul>
 <h3 id="實驗mylisth-與-tasksc">實驗：<code>mylist.h</code> 與 <code>tasks.c</code></h3>
 <p>kernel 的 <code>list.h</code> 依賴一堆 kernel 內部的標頭檔，不能直接在使用者程式 <code>#include</code>。<code>mylist.h</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/mylist.h"><code>mylist.h</code></a>）照它的介面自己寫一份簡化版：</p>
