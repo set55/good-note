@@ -1148,7 +1148,7 @@ exit=0
 <span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">prev</span><span class="p">;</span>
 <span class="p">};</span>
 </code></pre>
-<p>（本機 <code>include/linux/types.h</code> 第 204 行。）</p>
+<p>（本機 <a href="https://github.com/torvalds/linux/blob/v7.0/include/linux/types.h#L204"><code>include/linux/types.h</code></a> 第 204 行。本節 kernel 檔案的連結都指向上游 v7.0 的同一個檔案，行號跟本機一樣。）</p>
 <h3 id="環狀雙向帶一個頭">環狀雙向、帶一個頭</h3>
 <p>kernel 的串列有三個特點：</p>
 <ol>
@@ -1164,7 +1164,7 @@ exit=0
   └───────┴──┘                  ▲  ▲ C.all.next 指回 head；head.prev 指向 C.all          │
    都指回自己                     │  └──────────────────────────────────────────────────────┘
 </code></pre>
-<p>這三點加起來，就是第五節「消除特殊情況」的另一個答案：插入、刪除時，前後一定有節點（最差也是頭自己），<strong>完全沒有 <code>NULL</code> 要檢查</strong>。kernel 的 <code>list_add</code> 與 <code>list_add_tail</code> 是同一個函式，只是給的前後鄰居不同（本機 <code>include/linux/list.h</code>，<code>__list_add_valid</code> 是開了除錯選項才有作用的檢查）：</p>
+<p>這三點加起來，就是第五節「消除特殊情況」的另一個答案：插入、刪除時，前後一定有節點（最差也是頭自己），<strong>完全沒有 <code>NULL</code> 要檢查</strong>。kernel 的 <code>list_add</code> 與 <code>list_add_tail</code> 是同一個函式，只是給的前後鄰居不同（本機 <a href="https://github.com/torvalds/linux/blob/v7.0/include/linux/list.h"><code>include/linux/list.h</code></a>，<code>__list_add_valid</code> 是開了除錯選項才有作用的檢查）：</p>
 <pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="n">__always_inline</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="n">__list_add</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">new</span><span class="p">,</span>
 <span class="w">				       </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">prev</span><span class="p">,</span>
 <span class="w">				       </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="p">)</span>
@@ -1207,7 +1207,7 @@ exit=0
 <span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="n">run</span><span class="p">;</span><span class="w">   </span><span class="cm">/* 16 byte：掛在「可執行」串列上 */</span>
 <span class="p">};</span>
 </code></pre>
-<p><code>t</code> 是 <code>malloc</code> 拿到的一個 <code>struct task *</code>。各欄位的偏移是下面〈實驗：<code>mylist.h</code> 與 <code>tasks.c</code>〉第一行印出來的實測值（<code>offsetof(all) = 16, offsetof(run) = 32, sizeof = 48</code>）：</p>
+<p><code>t</code> 是 <code>malloc</code> 拿到的一個 <code>struct task *</code>。各欄位的偏移是下面〈實驗：<a href="../../small-project/s1-11-malloc-list/examples/klist/mylist.h"><code>mylist.h</code></a> 與 <a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a>〉第一行印出來的實測值（<code>offsetof(all) = 16, offsetof(run) = 32, sizeof = 48</code>）：</p>
 <pre><code class="language-text">  t ─────────────▶ ┌──────────────────┐  第 0 byte
                    │ pid   (4 byte)   │
                    ├──────────────────┤  第 4 byte
@@ -1270,7 +1270,7 @@ exit=0
 </table>
 <p><strong>為什麼一定要先轉 <code>char *</code></strong>：指標減 1，退的是「一個它指的型別」的大小（<a href="%E9%99%A3%E5%88%97%E3%80%81%E5%AD%97%E4%B8%B2%E8%88%87%E6%8C%87%E6%A8%99%E9%81%8B%E7%AE%97-C%E4%B8%8D%E6%AA%A2%E6%9F%A5%E9%82%8A%E7%95%8C%E8%88%87%E7%94%A8gdb%E6%89%BEsegfault.html#%E4%BA%8C%E6%8C%87%E6%A8%99%E9%81%8B%E7%AE%97p--1-%E8%B5%B0%E4%B8%80%E5%80%8B%E5%85%83%E7%B4%A0%E4%B8%8D%E6%98%AF%E4%B8%80%E5%80%8B-byte">第 3 課第二節〈指標運算〉</a>）。<code>p</code> 的型別是 <code>struct list_head *</code>，一個 <code>list_head</code> 16 byte；不轉型直接減 16，會退 16 × 16 = 256 byte，退到別人的記憶體。轉成 <code>char *</code> 以後一個單位是 1 byte，減 16 就是 16 byte。</p>
 <p><strong>同一個巨集也能從 <code>run</code> 退回去</strong>：從 <code>run</code> 串列拿到的是 <code>&amp;t-&gt;run</code>，寫 <code>container_of(p, struct task, run)</code>，<code>offsetof</code> 換成 32，<code>&amp;t-&gt;run − 32</code> 一樣回到 <code>t</code>。第三個參數就是在告訴巨集「這個指標指的是哪一個欄位」。</p>
-<p><strong>kernel 的真正定義</strong>（本機 <code>include/linux/container_of.h</code> 第 19～24 行）做的事跟上面一樣，只多一個編譯時的檢查：</p>
+<p><strong>kernel 的真正定義</strong>（本機 <a href="https://github.com/torvalds/linux/blob/v7.0/include/linux/container_of.h#L19-L24"><code>include/linux/container_of.h</code></a> 第 19～24 行）做的事跟上面一樣，只多一個編譯時的檢查：</p>
 <pre><code class="language-c"><span class="cp">#define container_of(ptr, type, member) ({				\</span>
 <span class="cp">	void *__mptr = (void *)(ptr);					\</span>
 <span class="cp">	static_assert(__same_type(*(ptr), ((type *)0)-&gt;member) ||	\</span>
@@ -1279,12 +1279,71 @@ exit=0
 <span class="cp">	((type *)(__mptr - offsetof(type, member))); })</span>
 </code></pre>
 <ul>
-<li><code>static_assert(__same_type(…))</code>：確認 <code>ptr</code> 真的是 <code>type</code> 裡 <code>member</code> 那個欄位的型別，傳錯欄位就<strong>編譯錯誤</strong>，不會安靜地算出錯的位址。</li>
+<li><code>static_assert(__same_type(…))</code>：確認 <code>ptr</code> 真的是 <code>type</code> 裡 <code>member</code> 那個欄位的型別，傳錯欄位就<strong>編譯錯誤</strong>，不會安靜地算出錯的位址。
+<ul>
+<li>
+<p>補充：<code>((type *)0)-&gt;member</code> 是什麼？它只是拿來<strong>取得型別</strong>的運算式，不會真的去讀記憶體。拆兩段看：</p>
+<p><strong>第 1 段：<code>(type *)0</code></strong>：套進例子是 <code>(struct task *)0</code>，把整數 0 轉型成「指向 <code>struct task</code> 的指標」。它的值是 0（就是 NULL），型別是 <code>struct task *</code>。</p>
+<p><strong>第 2 段：<code>-&gt;member</code></strong>：套進例子是 <code>((struct task *)0)-&gt;all</code>，跟平常寫 <code>t-&gt;all</code> 是同一個語法，只是 <code>t</code> 換成上面那個指標。這種運算式的型別，就是那個欄位的型別：</p>
+<pre><code class="language-text">  運算式                          型別
+  (struct task *)0               struct task *
+  ((struct task *)0)-&gt;all        struct list_head    ← all 欄位的型別
+  ((struct task *)0)-&gt;pid        int
+  ((struct task *)0)-&gt;name       char[12]
+</code></pre>
+<p><strong>0 是 NULL，<code>-&gt;</code> 不就是對 NULL 取值嗎？</strong> 真的執行的話會去讀位址 0 附近、SIGSEGV。它不出事，是因為它只放在 <code>typeof</code> 裡（<code>__same_type(a, b)</code> 展開是 <code>__builtin_types_compatible_p(typeof(a), typeof(b))</code>，本機 <a href="https://github.com/torvalds/linux/blob/v7.0/include/linux/compiler_types.h#L617"><code>include/linux/compiler_types.h</code></a> 第 617 行）：<code>typeof</code> 和 <code>sizeof</code> 只在編譯時看運算式的型別，不會為它產生讀記憶體的指令。</p>
+<pre><code class="language-text">  一般寫法：    x = ((struct task *)0)-&gt;pid;          → 真的去讀，SIGSEGV
+  放進 typeof： typeof(((struct task *)0)-&gt;pid)       → 編譯時就變成 int，不執行
+</code></pre>
+<p>本機實測（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/null_member.c"><code>null_member.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* null_member.c：((struct task *)0)-&gt;member 放進 sizeof／typeof 只取型別，不會去讀位址 0 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">prev</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">pid</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">name</span><span class="p">[</span><span class="mi">12</span><span class="p">];</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="n">all</span><span class="p">;</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="n">run</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%zu %zu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(((</span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="mi">0</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">name</span><span class="p">),</span>
+<span class="w">	       </span><span class="k">sizeof</span><span class="p">(((</span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="mi">0</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">all</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">__builtin_types_compatible_p</span><span class="p">(</span><span class="n">typeof</span><span class="p">(((</span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="mi">0</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">all</span><span class="p">),</span>
+<span class="w">						    </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">__builtin_types_compatible_p</span><span class="p">(</span><span class="n">typeof</span><span class="p">(((</span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="mi">0</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">pid</span><span class="p">),</span>
+<span class="w">						    </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-text">$ gcc -Wall -Wextra -o null_member null_member.c &amp;&amp; ./null_member; echo &quot;exit=$?&quot;
+12 16
+1
+0
+exit=0
+</code></pre>
+<p>第 1 行：<code>name</code> 12 byte、<code>all</code> 16 byte，正常印出、沒有 SIGSEGV（最後 <code>exit=0</code>）。第 2、3 行：<code>all</code> 的型別跟 <code>struct list_head</code> 相同（1），<code>pid</code> 不同（0）。</p>
+<p><strong>為什麼要這樣繞一圈</strong>：<code>container_of</code> 要檢查「<code>ptr</code> 指的東西，跟 <code>type</code> 裡 <code>member</code> 那個欄位，是不是同一種型別」。<code>ptr</code> 那邊寫 <code>*(ptr)</code> 就有；<code>member</code> 那邊，巨集手上只有型別名字 <code>struct task</code> 和欄位名字 <code>all</code>，沒有任何一個 <code>struct task</code> 變數可以寫 <code>t-&gt;all</code>。所以拿 0 當一個假的指標，借它把「<code>struct task</code> 的 <code>all</code> 欄位」這個運算式寫出來，再用 <code>typeof</code> 取型別：</p>
+<pre><code class="language-text">  __same_type( *(p),             ((struct task *)0)-&gt;all )
+               struct list_head  struct list_head          → 一樣，通過
+</code></pre>
+<p>傳錯成 <code>container_of(p, struct task, pid)</code>，右邊變成 <code>int</code>，兩邊不一樣，<code>static_assert</code> 讓編譯失敗。<code>typeof</code> 是第 12 課的內容，這裡只要知道「它取運算式的型別、不執行」。</p>
+</li>
+</ul>
+</li>
 <li><code>__mptr - offsetof(…)</code>：跟上面的 <code>(char *)(ptr) - …</code> 一樣是退幾 byte，只是寫成對 <code>void *</code> 做減法（GNU 擴充，把 <code>void *</code> 當成 1 byte 為單位）。</li>
 <li><code>({ … })</code>（敘述運算式，statement expression）、<code>__same_type</code> 都是 GNU C 的語法，第 12 課才教；現在只要知道它「多檢查型別、算法不變」。</li>
 </ul>
 <h3 id="實驗mylisth-與-tasksc">實驗：<code>mylist.h</code> 與 <code>tasks.c</code></h3>
-<p>kernel 的 <code>list.h</code> 依賴一堆 kernel 內部的標頭檔，不能直接在使用者程式 <code>#include</code>。<code>mylist.h</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/mylist.h"><code>mylist.h</code></a>）照它的介面自己寫一份簡化版：</p>
+<p>這一段要回答兩個問題：<strong>kernel 的串列 API 每個函式到底改了哪幾個指標？實際拿來串 <code>struct task</code> 時，程式長什麼樣？</strong></p>
+<p>kernel 的 <a href="https://github.com/torvalds/linux/blob/v7.0/include/linux/list.h"><code>include/linux/list.h</code></a> 會 <code>#include</code> 一堆只有 kernel 裡才有的標頭檔，使用者程式沒辦法直接用。所以這裡照它的介面（函式名稱、參數、行為）自己寫一份簡化版 <code>mylist.h</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/mylist.h"><code>mylist.h</code></a>），拿掉的只有兩樣：開了除錯選項才有作用的檢查（<code>__list_add_valid</code> 那類），和 <code>WRITE_ONCE</code>（給不拿鎖的讀者看的，單執行緒的程式用不到，見<a href="#%E7%92%B0%E7%8B%80%E9%9B%99%E5%90%91%E5%B8%B6%E4%B8%80%E5%80%8B%E9%A0%AD">〈環狀雙向、帶一個頭〉</a>）。</p>
+<p>下面把 <a href="../../small-project/s1-11-malloc-list/examples/klist/mylist.h"><code>mylist.h</code></a> 從頭到尾一塊一塊看，每一塊後面接它在做什麼；<strong>各塊依序接起來就是完整的 <a href="../../small-project/s1-11-malloc-list/examples/klist/mylist.h"><code>mylist.h</code></a></strong>。</p>
+<p><strong>① 檔頭與 <code>struct list_head</code></strong></p>
 <pre><code class="language-c"><span class="cm">/* mylist.h：照 kernel include/linux/list.h 的介面自己寫的簡化版（拿掉除錯檢查與 WRITE_ONCE） */</span>
 <span class="cp">#ifndef MYLIST_H</span>
 <span class="cp">#define MYLIST_H</span>
@@ -1294,23 +1353,70 @@ exit=0
 <span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="p">{</span>
 <span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">prev</span><span class="p">;</span>
 <span class="p">};</span>
-
-<span class="cp">#define LIST_HEAD_INIT(name) { &amp;(name), &amp;(name) }</span>
+</code></pre>
+<ul>
+<li><code>#ifndef MYLIST_H</code> … <code>#endif</code>（在檔尾）是 include guard，同一個檔案被 <code>#include</code> 兩次也只展開一次（<a href="%E5%A4%9A%E6%AA%94%E6%A1%88%E7%9A%84C%E7%A8%8B%E5%BC%8F-%E6%A8%99%E9%A0%AD%E6%AA%94%E3%80%81static%E8%88%87extern%E3%80%81%E9%80%A3%E7%B5%90%E9%8C%AF%E8%AA%A4%E8%88%87make.html#include-guard%E5%90%8C%E4%B8%80%E5%80%8B%E6%A8%99%E9%A0%AD%E6%AA%94%E8%A2%AB%E8%B2%BC%E5%85%A9%E6%AC%A1">第 6 課〈include guard：同一個標頭檔被貼兩次〉</a>）。</li>
+<li><code>&lt;stddef.h&gt;</code> 是為了下面 <code>container_of</code> 用的 <code>offsetof</code>。</li>
+<li><code>struct list_head</code> 跟 kernel 一模一樣：兩個指標，16 byte。</li>
+</ul>
+<p><strong>② <code>LIST_HEAD</code>：宣告一個空串列的頭</strong></p>
+<pre><code class="language-c"><span class="cp">#define LIST_HEAD_INIT(name) { &amp;(name), &amp;(name) }</span>
 <span class="cp">#define LIST_HEAD(name) struct list_head name = LIST_HEAD_INIT(name)</span>
-
-<span class="cm">/* 從成員的位址退回整個 struct 的位址 */</span>
+</code></pre>
+<p><a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a> 裡寫 <code>static LIST_HEAD(all_tasks);</code>，前置處理器把它換成：</p>
+<pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="n">all_tasks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="o">&amp;</span><span class="p">(</span><span class="n">all_tasks</span><span class="p">),</span><span class="w"> </span><span class="o">&amp;</span><span class="p">(</span><span class="n">all_tasks</span><span class="p">)</span><span class="w"> </span><span class="p">};</span>
+</code></pre>
+<p>也就是 <code>all_tasks.next = &amp;all_tasks</code>、<code>all_tasks.prev = &amp;all_tasks</code>。C 允許在變數自己的初值裡寫 <code>&amp;變數名</code>：變數名在 <code>=</code> 之前就已經宣告好了，而 <code>&amp;all_tasks</code> 是一個固定的位址，可以拿來當全域變數的初值。結果是一個「自己指向自己」的頭，也就是空串列（<a href="#%E7%92%B0%E7%8B%80%E9%9B%99%E5%90%91%E5%B8%B6%E4%B8%80%E5%80%8B%E9%A0%AD">〈環狀雙向、帶一個頭〉</a>第 3 點）：</p>
+<pre><code class="language-text">  all_tasks
+  ┌──────────┐
+  │ next ──┐ │◀─┐
+  │ prev ──┼─┼──┤   next、prev 都指向 all_tasks 自己
+  └────────┼─┘  │
+           └────┘
+</code></pre>
+<p><strong>③ <code>container_of</code> 與 <code>list_entry</code></strong></p>
+<pre><code class="language-c"><span class="cm">/* 從成員的位址退回整個 struct 的位址 */</span>
 <span class="cp">#define container_of(ptr, type, member) \</span>
 <span class="cp">	((type *)((char *)(ptr) - offsetof(type, member)))</span>
 
 <span class="cp">#define list_entry(ptr, type, member) container_of(ptr, type, member)</span>
-
-<span class="k">static</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">INIT_LIST_HEAD</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">list</span><span class="p">)</span>
+</code></pre>
+<ul>
+<li><code>container_of</code> 就是上一段<a href="#container_of%E5%BE%9E%E6%88%90%E5%93%A1%E9%80%80%E5%9B%9E%E6%95%B4%E5%80%8B-struct">〈<code>container_of</code>：從成員退回整個 <code>struct</code>〉</a>講的那個減法（這裡用的是沒有型別檢查的簡化版）。</li>
+<li><code>list_entry</code> 只是 <code>container_of</code> 的另一個名字，一個字都沒改。kernel 也是這樣定義的。走訪串列的巨集習慣用 <code>list_entry</code>，意思是「從串列的節點拿到那個物件」。</li>
+</ul>
+<p><strong>④ <code>INIT_LIST_HEAD</code>：把一個已經存在的節點設成「自己指向自己」</strong></p>
+<pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">INIT_LIST_HEAD</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">list</span><span class="p">)</span>
 <span class="p">{</span>
 <span class="w">	</span><span class="n">list</span><span class="o">-&gt;</span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list</span><span class="p">;</span>
 <span class="w">	</span><span class="n">list</span><span class="o">-&gt;</span><span class="n">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list</span><span class="p">;</span>
 <span class="p">}</span>
-
-<span class="k">static</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">__list_add</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">new</span><span class="p">,</span>
+</code></pre>
+<p>跟 <code>LIST_HEAD</code> 的結果一樣，差在使用時機：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>什麼時候用</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LIST_HEAD(name)</code></td>
+<td><strong>宣告</strong>一個新的頭變數時，寫在宣告裡</td>
+<td><code>static LIST_HEAD(all_tasks);</code></td>
+</tr>
+<tr>
+<td><code>INIT_LIST_HEAD(ptr)</code></td>
+<td>節點<strong>已經存在</strong>（例如在 <code>malloc</code> 來的 <code>struct</code> 裡），執行時才設</td>
+<td><code>INIT_LIST_HEAD(&amp;t-&gt;run);</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>malloc</code> 來的記憶體不會清 0（<a href="#%E5%AF%A6%E9%A9%97malloc-%E4%B8%8D%E6%B8%85-0calloc-%E6%B8%85-0realloc-%E6%9C%83%E6%90%AC%E5%AE%B6">第二節〈<code>malloc</code> 不清 0、<code>calloc</code> 清 0、<code>realloc</code> 會搬家〉</a>），<code>t-&gt;run</code> 的兩個指標一開始是垃圾值。<a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a> 的 <code>task_new</code> 先用 <code>INIT_LIST_HEAD(&amp;t-&gt;run)</code> 把它設成指向自己，意思是「這個 task 現在不在可執行串列上」；之後要判斷它在不在串列上，就可以用 <code>list_empty(&amp;t-&gt;run)</code> 問，不會讀到垃圾。</p>
+<p><strong>⑤ <code>__list_add</code>、<code>list_add</code>、<code>list_add_tail</code>：插入</strong></p>
+<pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">__list_add</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">new</span><span class="p">,</span>
 <span class="w">			      </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">prev</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="p">)</span>
 <span class="p">{</span>
 <span class="w">	</span><span class="n">next</span><span class="o">-&gt;</span><span class="n">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">new</span><span class="p">;</span>
@@ -1330,29 +1436,151 @@ exit=0
 <span class="p">{</span>
 <span class="w">	</span><span class="n">__list_add</span><span class="p">(</span><span class="n">new</span><span class="p">,</span><span class="w"> </span><span class="n">head</span><span class="o">-&gt;</span><span class="n">prev</span><span class="p">,</span><span class="w"> </span><span class="n">head</span><span class="p">);</span>
 <span class="p">}</span>
+</code></pre>
+<p>三個函式真正做事的只有 <code>__list_add</code>：把 <code>new</code> 插在 <code>prev</code> 和 <code>next</code> 這兩個<strong>本來相鄰</strong>的節點中間，改四個指標。以「<code>A</code> 和 <code>B</code> 中間插入 <code>N</code>」為例（<code>prev</code> = <code>A</code>，<code>next</code> = <code>B</code>）：</p>
+<pre><code class="language-text">  插入前：                    插入後：
+  ┌───┐ next  ┌───┐           ┌───┐ next ┌───┐ next ┌───┐
+  │ A │──────▶│ B │           │ A │─────▶│ N │─────▶│ B │
+  │   │◀──────│   │           │   │◀─────│   │◀─────│   │
+  └───┘ prev  └───┘           └───┘ prev └───┘ prev └───┘
 
-<span class="k">static</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">list_del</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">entry</span><span class="p">)</span>
+  改了哪四格：
+  ① next-&gt;prev = new;   B.prev  從 A 改成 N
+  ② new-&gt;next  = next;  N.next  設成 B
+  ③ new-&gt;prev  = prev;  N.prev  設成 A
+  ④ prev-&gt;next = new;   A.next  從 B 改成 N
+</code></pre>
+<p><code>list_add</code> 和 <code>list_add_tail</code> 只是決定 <code>prev</code>、<code>next</code> 是誰：</p>
+<table>
+<thead>
+<tr>
+<th>呼叫</th>
+<th>傳給 <code>__list_add</code> 的 <code>prev</code>、<code>next</code></th>
+<th><code>new</code> 插在哪</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list_add(new, head)</code></td>
+<td><code>head</code>、<code>head-&gt;next</code>（頭和第一個）</td>
+<td>頭的後面：變成<strong>第一個</strong></td>
+<td>堆疊（後進先出）</td>
+</tr>
+<tr>
+<td><code>list_add_tail(new, head)</code></td>
+<td><code>head-&gt;prev</code>、<code>head</code>（最後一個和頭）</td>
+<td>頭的前面：環狀串列裡就是<strong>最後一個</strong></td>
+<td>佇列（先進先出）</td>
+</tr>
+</tbody>
+</table>
+<p>串列是空的時候，<code>head-&gt;next</code>、<code>head-&gt;prev</code> 都是 <code>head</code> 自己，所以 <code>prev</code> 和 <code>next</code> 都是 <code>head</code>。四行照樣成立，插完是「頭 ⇄ <code>new</code>」兩個節點互指，不用特別判斷空串列。</p>
+<p><strong>⑥ <code>list_del</code>：拿掉一個節點</strong></p>
+<pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">list_del</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">entry</span><span class="p">)</span>
 <span class="p">{</span>
 <span class="w">	</span><span class="n">entry</span><span class="o">-&gt;</span><span class="n">next</span><span class="o">-&gt;</span><span class="n">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">entry</span><span class="o">-&gt;</span><span class="n">prev</span><span class="p">;</span>
 <span class="w">	</span><span class="n">entry</span><span class="o">-&gt;</span><span class="n">prev</span><span class="o">-&gt;</span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">entry</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">;</span>
 <span class="w">	</span><span class="n">entry</span><span class="o">-&gt;</span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">NULL</span><span class="p">;</span>
 <span class="w">	</span><span class="n">entry</span><span class="o">-&gt;</span><span class="n">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">NULL</span><span class="p">;</span>
 <span class="p">}</span>
-
-<span class="k">static</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">list_empty</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">head</span><span class="p">)</span>
+</code></pre>
+<p>要拿掉 <code>entry</code>（下圖的 <code>N</code>），只要讓它前後兩個鄰居直接互指：</p>
+<pre><code class="language-text">  拿掉前：                                 拿掉後：
+  ┌───┐ next ┌───┐ next ┌───┐               ┌───┐ next ┌───┐
+  │ A │─────▶│ N │─────▶│ B │               │ A │─────▶│ B │
+  │   │◀─────│   │◀─────│   │               │   │◀─────│   │
+  └───┘ prev └───┘ prev └───┘               └───┘ prev └───┘
+                                             N.next = NULL、N.prev = NULL
+  ① entry-&gt;next-&gt;prev = entry-&gt;prev;   B.prev 從 N 改成 A
+  ② entry-&gt;prev-&gt;next = entry-&gt;next;   A.next 從 N 改成 B
+  ③④ N 自己的兩個指標設成 NULL
+</code></pre>
+<ul>
+<li><code>entry</code> 自己就帶著前後鄰居的位址（<code>entry-&gt;prev</code>、<code>entry-&gt;next</code>），所以不用從頭找前一個節點，也不用知道頭在哪。這是雙向串列的好處（<a href="#%E7%92%B0%E7%8B%80%E9%9B%99%E5%90%91%E5%B8%B6%E4%B8%80%E5%80%8B%E9%A0%AD">〈環狀雙向、帶一個頭〉</a>第 1 點）。</li>
+<li>③④ 不是拿掉節點的必要步驟，是為了讓誤用現形：拿掉之後還有人透過 <code>N</code> 走下去，就是對 <code>NULL</code> 取值，馬上 segfault，不會安靜地走回串列裡。kernel 的 <code>list_del</code> 設的不是 <code>NULL</code>，而是 <code>LIST_POISON1</code>、<code>LIST_POISON2</code>（<code>0x100</code>、<code>0x122</code> 再加一個偏移，本機 <a href="https://github.com/torvalds/linux/blob/v7.0/include/linux/poison.h"><code>include/linux/poison.h</code></a>），oops 訊息裡看到 <code>0x…100</code>、<code>0x…122</code> 這種位址，就知道是「刪掉之後還在用」的 bug。</li>
+<li><code>list_del</code> 不會 <code>free</code>：它只把節點從串列上拿下來，物件本身還在，要不要 <code>free</code> 由呼叫的人決定。</li>
+</ul>
+<p><strong>⑦ <code>list_empty</code>、<code>list_for_each</code></strong></p>
+<pre><code class="language-c"><span class="k">static</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">list_empty</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">head</span><span class="p">)</span>
 <span class="p">{</span>
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">head</span><span class="o">-&gt;</span><span class="n">next</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">head</span><span class="p">;</span>
 <span class="p">}</span>
 
 <span class="cp">#define list_for_each(pos, head) \</span>
 <span class="cp">	for (pos = (head)-&gt;next; pos != (head); pos = pos-&gt;next)</span>
-
-<span class="cp">#define list_for_each_entry(pos, head, member)				\</span>
+</code></pre>
+<ul>
+<li><code>list_empty</code>：頭的 <code>next</code> 指回自己，就是空的（② 的圖）。</li>
+<li><code>list_for_each(pos, head)</code>：<code>pos</code> 從第一個節點走到頭為止，每一步 <code>pos = pos-&gt;next</code>。<code>pos</code> 是 <code>struct list_head *</code>，拿到的是節點，不是物件。這個巨集本課沒用到，列出來是要跟下一個對照。</li>
+</ul>
+<p><strong>⑧ <code>list_for_each_entry</code>：直接拿物件走訪</strong></p>
+<pre><code class="language-c"><span class="cp">#define list_for_each_entry(pos, head, member)				\</span>
 <span class="cp">	for (pos = list_entry((head)-&gt;next, typeof(*pos), member);	\</span>
 <span class="cp">	     &amp;pos-&gt;member != (head);					\</span>
 <span class="cp">	     pos = list_entry(pos-&gt;member.next, typeof(*pos), member))</span>
-
-<span class="cm">/* 邊走邊刪：先把下一個存進 n */</span>
+</code></pre>
+<p>這是最常用、也最難讀的一個。拿 <a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a> 的 <code>list_for_each_entry(t, &amp;all_tasks, all)</code> 代進去（<code>pos</code> = <code>t</code>、<code>head</code> = <code>&amp;all_tasks</code>、<code>member</code> = <code>all</code>），先把 <code>typeof(*pos)</code> 換掉：<code>t</code> 的型別是 <code>struct task *</code>，<code>*t</code> 是 <code>struct task</code>，<code>typeof(*t)</code> 就是 <code>struct task</code>。<code>typeof</code> 是 GNU C 的擴充，第 12 課講；這裡只要知道它的用途：讓巨集不用另外傳型別名字。展開後是一個普通的 <code>for</code>：</p>
+<pre><code class="language-c"><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list_entry</span><span class="p">(</span><span class="n">all_tasks</span><span class="p">.</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="p">,</span><span class="w"> </span><span class="n">all</span><span class="p">);</span><span class="w">   </span><span class="cm">/* 第一段：從第一個節點退回第一個 task */</span>
+<span class="w">     </span><span class="o">&amp;</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">;</span><span class="w">                              </span><span class="cm">/* 第二段：t 裡的節點就是頭，就停 */</span>
+<span class="w">     </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list_entry</span><span class="p">(</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="p">.</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="p">,</span><span class="w"> </span><span class="n">all</span><span class="p">))</span><span class="w">      </span><span class="cm">/* 第三段：從下一個節點退回下一個 task */</span>
+</code></pre>
+<p>串列上有 <code>init</code>、<code>sshd</code>、<code>bash</code>、<code>vim</code> 四個 task 時，每一步是這樣：</p>
+<table>
+<thead>
+<tr>
+<th>時機</th>
+<th>這一步算的 <code>t</code></th>
+<th><code>&amp;t-&gt;all</code></th>
+<th>跟 <code>&amp;all_tasks</code> 比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一段</td>
+<td><code>all_tasks.next</code> 是 <code>&amp;init-&gt;all</code>，減 16 → <code>init</code></td>
+<td><code>&amp;init-&gt;all</code></td>
+<td>不同 → 進迴圈</td>
+</tr>
+<tr>
+<td>第三段（第 1 圈後）</td>
+<td><code>init-&gt;all.next</code> 是 <code>&amp;sshd-&gt;all</code>，減 16 → <code>sshd</code></td>
+<td><code>&amp;sshd-&gt;all</code></td>
+<td>不同 → 進迴圈</td>
+</tr>
+<tr>
+<td>第三段（第 2 圈後）</td>
+<td>→ <code>bash</code></td>
+<td><code>&amp;bash-&gt;all</code></td>
+<td>不同 → 進迴圈</td>
+</tr>
+<tr>
+<td>第三段（第 3 圈後）</td>
+<td>→ <code>vim</code></td>
+<td><code>&amp;vim-&gt;all</code></td>
+<td>不同 → 進迴圈</td>
+</tr>
+<tr>
+<td>第三段（第 4 圈後）</td>
+<td><code>vim-&gt;all.next</code> 是 <code>&amp;all_tasks</code>（環狀，最後一個指回頭），減 16 → <code>(char *)&amp;all_tasks - 16</code></td>
+<td><code>&amp;all_tasks</code></td>
+<td><strong>相同 → 停</strong></td>
+</tr>
+</tbody>
+</table>
+<p>最後一列要特別看：<code>all_tasks</code> 是一個獨立的 <code>struct list_head</code> 全域變數，不在任何 <code>struct task</code> 裡。拿它去減 16，得到的位址前面根本沒有 task：</p>
+<pre><code class="language-text">  全域變數區
+               ┌────────────────┐ ◀── 最後的 t = &amp;all_tasks − 16
+               │ 不知道是什麼    │      （別的變數或空白，不是 task）
+               │ （16 byte）     │
+  &amp;all_tasks ─▶├────────────────┤ ◀── &amp;t-&gt;all = t + 16 = &amp;all_tasks
+               │ all_tasks.next │
+               │ all_tasks.prev │
+               └────────────────┘
+</code></pre>
+<p>第二段只算 <code>&amp;t-&gt;all</code>，也就是 <code>t + 16</code>，又加回 <code>&amp;all_tasks</code>，剛好等於頭，所以停下來。整個過程沒有讀那個假 <code>t</code> 的任何欄位，所以不會出事。<strong>迴圈結束後的 <code>t</code> 不能拿來讀欄位</strong>（<code>t-&gt;pid</code> 讀到的是頭前面的不知道什麼東西）。</p>
+<p><strong>⑨ <code>list_for_each_entry_safe</code>：邊走邊刪的版本</strong></p>
+<pre><code class="language-c"><span class="cm">/* 邊走邊刪：先把下一個存進 n */</span>
 <span class="cp">#define list_for_each_entry_safe(pos, n, head, member)			\</span>
 <span class="cp">	for (pos = list_entry((head)-&gt;next, typeof(*pos), member),	\</span>
 <span class="cp">	     n = list_entry(pos-&gt;member.next, typeof(*pos), member);	\</span>
@@ -1361,14 +1589,16 @@ exit=0
 
 <span class="cp">#endif</span>
 </code></pre>
-<p>幾個要看的地方：</p>
+<p>多一個同型別的變數 <code>n</code>，永遠比 <code>pos</code> 早一步：</p>
 <ul>
-<li><code>LIST_HEAD(name)</code> 宣告一個頭，初值 <code>{ &amp;(name), &amp;(name) }</code>：<code>next</code>、<code>prev</code> 都指向自己，空串列。</li>
-<li><code>list_del</code> 把前後鄰居接起來，再把自己的兩個指標設成 <code>NULL</code>；kernel 的 <code>list_del</code> 設成 <code>LIST_POISON1</code>、<code>LIST_POISON2</code>（<code>0x100</code>、<code>0x122</code> 加上一個偏移，本機 <code>include/linux/poison.h</code>），刪掉之後還誤用的話，oops 訊息裡看到 <code>0x…100</code> 就知道是這種 bug。</li>
-<li><code>list_for_each_entry(pos, head, member)</code> 讓 <code>pos</code> 直接是物件的指標：從 <code>head-&gt;next</code> 開始，每一步都用 <code>list_entry</code>（就是 <code>container_of</code>）退回物件；走到「<code>pos</code> 裡的節點就是頭」時停。<code>typeof(*pos)</code> 是 GNU 擴充，取得 <code>pos</code> 指向的型別，所以不用另外傳型別。注意它算出來的最後一個 <code>pos</code> 是<strong>拿頭去退</strong>的，指向頭前面某處的無效位址——只能拿來比 <code>&amp;pos-&gt;member</code>，不能讀欄位。</li>
-<li><code>list_for_each_entry_safe</code> 多一個 <code>n</code>：先把下一個存起來，迴圈裡就可以把 <code>pos</code> 刪掉、<code>free</code> 掉（下面〈邊走邊 <code>free</code>〉）。</li>
+<li>第一段：<code>pos</code> 設成第一個，<code>n</code> 立刻設成第二個。</li>
+<li>迴圈體：這時就算把 <code>pos</code> 刪掉、<code>free</code> 掉也沒關係，下一個已經存在 <code>n</code> 裡了。</li>
+<li>第三段：<code>pos = n</code>，<code>n</code> 再往前一步。這一步讀的是 <code>n-&gt;member.next</code>，不碰 <code>pos</code>。</li>
 </ul>
-<p><code>tasks.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a>）：每個 <code>struct task</code> 嵌兩個節點，同時掛在「全部」和「可執行」兩條串列上：</p>
+<p>普通版的第三段要讀 <code>pos-&gt;member.next</code>，<code>pos</code> 在迴圈體裡被 <code>free</code> 掉的話，讀的就是已經還回去的記憶體。下面<a href="#%E9%82%8A%E8%B5%B0%E9%82%8A-free%E7%82%BA%E4%BB%80%E9%BA%BC%E8%A6%81-_safe">〈邊走邊 <code>free</code>：為什麼要 <code>_safe</code>〉</a>實際跑一次。最後一行 <code>#endif</code> 結束 ① 開頭的 include guard。</p>
+<hr />
+<p><strong><a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a>：一個 task 同時掛在兩條串列上</strong></p>
+<p><code>tasks.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a>）建 4 個 task，全部掛在 <code>all_tasks</code> 上，其中 pid 是偶數的再掛到 <code>run_queue</code> 上：</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdlib.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string.h&gt;</span>
@@ -1436,6 +1666,27 @@ exit=0
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
+<p><code>main</code> 依序做五件事：</p>
+<ol>
+<li><strong>印偏移</strong>：<code>all</code> 在 16、<code>run</code> 在 32、整個 48 byte（版面圖見上一段〈<code>container_of</code>〉第 1 步）。</li>
+<li><strong>建 4 個 task</strong>：<code>task_new</code> 每次 <code>malloc</code> 一個 task，用 <code>list_add_tail</code> 把 <code>&amp;t-&gt;all</code> 接到 <code>all_tasks</code> 尾巴，所以順序是 1、2、3、4。<code>t-&gt;run</code> 用 <code>INIT_LIST_HEAD</code> 設成指向自己，表示還不在可執行串列上。</li>
+<li><strong>掛可執行串列</strong>：走一遍 <code>all_tasks</code>，pid 是偶數的（<code>sshd</code>、<code>vim</code>）把 <code>&amp;t-&gt;run</code> 接到 <code>run_queue</code> 尾巴。</li>
+<li><strong>印兩條串列</strong>：走 <code>all_tasks</code> 時第三個參數寫 <code>all</code>，走 <code>run_queue</code> 時寫 <code>run</code>。</li>
+<li><strong>全部釋放</strong>：用 <code>_safe</code> 版一邊 <code>list_del</code> 一邊 <code>free</code>。</li>
+</ol>
+<p>做完第 3 步，記憶體裡是這樣（只畫 <code>next</code> 方向；<code>prev</code> 方向剛好反過來，最後一個都指回頭）：</p>
+<pre><code class="language-text">  all_tasks ──▶ init.all ──▶ sshd.all ──▶ bash.all ──▶ vim.all ──▶（回 all_tasks）
+
+  run_queue ─────────────▶ sshd.run ─────────────────▶ vim.run ──▶（回 run_queue）
+
+  每個 task 一塊 48 byte：
+  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐
+  │ 1  init      │  │ 2  sshd      │  │ 3  bash      │  │ 4  vim       │
+  │ all ⇄ 串 all │  │ all ⇄ 串 all │  │ all ⇄ 串 all │  │ all ⇄ 串 all │
+  │ run：指自己   │  │ run ⇄ 串 run │  │ run：指自己   │  │ run ⇄ 串 run │
+  └──────────────┘  └──────────────┘  └──────────────┘  └──────────────┘
+</code></pre>
+<p><code>sshd</code> 和 <code>vim</code> 只 <code>malloc</code> 了一次，卻同時在兩條串列上：兩條串列用的是同一塊記憶體裡<strong>不同的兩個欄位</strong>（<code>all</code> 和 <code>run</code>），互不干擾。<code>init</code>、<code>bash</code> 的 <code>run</code> 還是第 2 步設的「指向自己」。</p>
 <pre><code class="language-text">$ gcc -Wall -Wextra -g -fsanitize=address,undefined tasks.c -o tasks &amp;&amp; ./tasks; echo &quot;exit=$?&quot;
 offsetof(all) = 16, offsetof(run) = 32, sizeof = 48
 第一個 task = 0x504000000010，&amp;t-&gt;all = 0x504000000020，差 16
@@ -1445,13 +1696,14 @@ all 空了？是
 exit=0
 </code></pre>
 <ul>
-<li>版面：<code>pid</code> 0～3、<code>name</code> 4～15、<code>all</code> 16～31、<code>run</code> 32～47，共 48 byte。</li>
-<li>串列上存的是 <code>&amp;t-&gt;all</code>（<code>…020</code>），<code>list_entry</code> 減 16 退回 <code>t</code>（<code>…010</code>）。</li>
-<li><code>sshd</code> 和 <code>vim</code> <strong>同時</strong>在兩條串列上，只配置了一次。從 <code>all_tasks</code> 走時用成員名 <code>all</code>，從 <code>run_queue</code> 走時用 <code>run</code>——成員名決定要減多少。kernel 的 <code>struct task_struct</code> 裡有十幾個 <code>list_head</code>（<code>tasks</code>、<code>children</code>、<code>sibling</code>……），同一個行程同時在全部行程、父行程的子行程、執行佇列等好幾條串列上。</li>
-<li>釋放時沒有從 <code>run_queue</code> 拿下來：反正全部都要 <code>free</code>，<code>run_queue</code> 之後也沒有再用。如果只刪其中一個 task，就要兩條串列都拿掉（作業第 5 題）。</li>
+<li>第 1 行：版面是 <code>pid</code> 0～3、<code>name</code> 4～15、<code>all</code> 16～31、<code>run</code> 32～47，共 48 byte。</li>
+<li>第 2 行：<code>all_tasks.next</code> 存的是 <code>init</code> 的 <code>&amp;t-&gt;all</code>（<code>…020</code>），<code>list_entry</code> 減 16 退回 <code>t</code>（<code>…010</code>）。</li>
+<li>第 3、4 行：同樣的 <code>sshd</code>、<code>vim</code> 在兩條串列上都走得到。走哪一條串列，第三個參數就寫那一條用的成員名：寫 <code>all</code> 減 16，寫 <code>run</code> 減 32。寫錯成員名，就會退到錯的位址。</li>
+<li>第 5 行：<code>_safe</code> 版把每個 task 都 <code>list_del</code> 掉了，<code>all_tasks</code> 回到指向自己，也就是空串列。ASan 沒有報錯：沒有洩漏，也沒有釋放後使用。</li>
 </ul>
+<p>釋放時只從 <code>all_tasks</code> 拿下來，沒有從 <code>run_queue</code> 拿下來。所以 <code>free</code> 完以後，<code>run_queue.next</code> 還指著已經被 <code>free</code> 掉的 <code>sshd</code> 裡的 <code>run</code>。這裡不出事，只是因為程式接著就結束了，再也沒有走 <code>run_queue</code>。如果只刪其中一個 task、程式還要繼續跑，就要兩條串列都拿下來再 <code>free</code>（作業第 5 題）。kernel 的 <code>struct task_struct</code> 裡有十幾個 <code>list_head</code>（<code>tasks</code>、<code>children</code>、<code>sibling</code>……），同一個行程同時在「全部行程」「父行程的子行程」等好幾條串列上，就是這種用法。</p>
 <h3 id="container_of-編出來是一條減法"><code>container_of</code> 編出來是一條減法</h3>
-<p><code>to_task.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/to_task.c"><code>to_task.c</code></a>）：</p>
+<p>這一段要回答：<strong><code>container_of</code> 在執行時要花多少成本？</strong> 把它編成組合語言看。<code>to_task.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/to_task.c"><code>to_task.c</code></a>）：</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;mylist.h&quot;</span>
 
 <span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="p">{</span>
@@ -1480,12 +1732,16 @@ from_run:
 	leaq	-32(%rdi), %rax
 	ret
 </code></pre>
+<p>逐行看 <code>from_all</code>：</p>
 <ul>
-<li>整個 <code>container_of</code> 就是一條 <code>leaq -偏移(%rdi), %rax</code>：<code>%rax = p - 16</code>（<code>lea</code> 拿來做加減，<a href="x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html">第 4 課</a>）。沒有查表、沒有執行時的成本，偏移在編譯時就算好了。</li>
-<li>反過來，如果把 <code>all</code> 放在 <code>struct</code> 的第一個欄位，偏移是 0，<code>container_of</code> 連減法都不用（只剩 <code>movq %rdi, %rax</code>）。</li>
+<li>參數 <code>p</code> 放在 <code>%rdi</code>（第一個參數用 <code>%rdi</code>，<a href="x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80%E4%BA%8C-call%E8%88%87ret%E3%80%81%E5%A0%86%E7%96%8A%E6%A1%86%E3%80%81%E5%8F%83%E6%95%B8%E8%88%87%E5%91%BC%E5%8F%AB%E6%85%A3%E4%BE%8B.html#%E4%BA%94%E5%8F%83%E6%95%B8%E8%88%87%E5%9B%9E%E5%82%B3%E5%80%BC%E6%94%BE%E5%93%AA%E8%A3%A1">第 5 課第五節〈參數與回傳值放哪裡〉</a>）。</li>
+<li><code>leaq -16(%rdi), %rax</code>：<code>%rax = %rdi - 16</code>。<code>lea</code> 只算位址、不讀記憶體（<a href="x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html#lea%E5%8F%AA%E7%AE%97%E4%BD%8D%E5%9D%80%E4%B8%8D%E7%A2%B0%E8%A8%98%E6%86%B6%E9%AB%94">第 4 課〈<code>lea</code>：只算位址，不碰記憶體〉</a>），這裡就是拿來做減法。</li>
+<li><code>ret</code>：回傳值放在 <code>%rax</code>，就是 <code>p - 16</code>。</li>
 </ul>
+<p><code>from_run</code> 一樣，只是減 32。整個 <code>container_of</code> 只剩一條減法：<code>offsetof</code> 在編譯時就算成常數 16、32，執行時沒有查表、沒有讀記憶體、沒有額外成本。</p>
+<p>如果把 <code>all</code> 改成 <code>struct</code> 的第一個欄位，偏移是 0，連減法都不用。本機實測，<code>struct t2 { struct list_head all; int pid; };</code> 的 <code>container_of</code> 編出來只剩一條 <code>movq %rdi, %rax</code>，把參數原樣當回傳值。</p>
 <h3 id="邊走邊-free為什麼要-_safe">邊走邊 <code>free</code>：為什麼要 <code>_safe</code></h3>
-<p><code>unsafe.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/unsafe.c"><code>unsafe.c</code></a>）用普通的 <code>list_for_each_entry</code> 一邊走一邊 <code>free</code>：</p>
+<p>這一段要回答：<strong>用普通的 <code>list_for_each_entry</code>，在迴圈裡 <code>free</code> 目前這個物件，會發生什麼事？</strong> <code>unsafe.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/unsafe.c"><code>unsafe.c</code></a>）建 3 個 <code>struct item</code>，接著一邊走一邊 <code>free</code>。第 24 行是 <code>list_for_each_entry</code> 那行，第 25 行是 <code>printf</code>，第 26 行是 <code>free</code>：</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdlib.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;mylist.h&quot;</span>
@@ -1516,6 +1772,45 @@ from_run:
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
+<p><strong>第 1 步：把第 24 行的巨集展開</strong></p>
+<p>照<a href="#%E5%AF%A6%E9%A9%97mylisth-%E8%88%87-tasksc">〈實驗：<code>mylist.h</code> 與 <code>tasks.c</code>〉</a>⑧ 的方法展開（<code>pos</code> = <code>it</code>、<code>member</code> = <code>node</code>；<code>node</code> 的偏移是 8，<code>list_entry</code> 就是減 8）：</p>
+<pre><code class="language-c"><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">it</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list_entry</span><span class="p">(</span><span class="n">head</span><span class="p">.</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">item</span><span class="p">,</span><span class="w"> </span><span class="n">node</span><span class="p">);</span>
+<span class="w">     </span><span class="o">&amp;</span><span class="n">it</span><span class="o">-&gt;</span><span class="n">node</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="o">&amp;</span><span class="n">head</span><span class="p">;</span>
+<span class="w">     </span><span class="n">it</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list_entry</span><span class="p">(</span><span class="n">it</span><span class="o">-&gt;</span><span class="n">node</span><span class="p">.</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">item</span><span class="p">,</span><span class="w"> </span><span class="n">node</span><span class="p">))</span><span class="w">   </span><span class="cm">/* ← 第三段要讀 it-&gt;node.next */</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;free %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">it</span><span class="o">-&gt;</span><span class="n">val</span><span class="p">);</span>
+<span class="w">	</span><span class="n">free</span><span class="p">(</span><span class="n">it</span><span class="p">);</span><span class="w">                                            </span><span class="cm">/* ← 迴圈體最後把 it free 掉 */</span>
+<span class="p">}</span>
+</code></pre>
+<p>第一圈的執行順序是：第一段讓 <code>it</code> 指向第 1 個 item → 迴圈體印 <code>free 1</code>，然後 <code>free(it)</code> → 第三段讀 <code>it-&gt;node.next</code>。<strong>第三段在 <code>free(it)</code> 之後才執行</strong>，讀的是剛剛還回去的那塊記憶體。</p>
+<p><strong>第 2 步：那塊記憶體在 <code>free</code> 之後裝著什麼</strong></p>
+<p><code>struct item</code> 是 <code>int val</code>（4 byte）、補齊 4 byte、<code>node</code>（16 byte），共 24 byte。<a href="#%E5%AF%A6%E9%A9%97malloc-%E4%B8%8D%E6%B8%85-0calloc-%E6%B8%85-0realloc-%E6%9C%83%E6%90%AC%E5%AE%B6">第二節〈<code>malloc</code> 不清 0、<code>calloc</code> 清 0、<code>realloc</code> 會搬家〉</a>看過：<code>free</code> 時 glibc 把這塊放進 tcache，借用開頭 16 byte，寫進「下一塊的位址」和一個 8 byte 的檢查值。兩邊疊在一起：</p>
+<pre><code class="language-text">  偏移    struct item 的欄位       free 之後 glibc 寫進去的
+  0～3    val                    ┐
+  4～7    （補齊）                ┘ next（下一塊，編碼過）
+  8～15   node.next   ◀── 第三段讀這格 ── 檢查值（亂數）
+  16～23  node.prev                 （沒動）
+</code></pre>
+<p>第三段讀到的 <code>it-&gt;node.next</code> 已經不是第 2 個 item 的節點，而是 glibc 的檢查值，一個亂數。</p>
+<p><strong>第 3 步：拿亂數去退、去讀</strong></p>
+<p>第三段把這個亂數減 8 當成新的 <code>it</code>。第二段比 <code>&amp;it-&gt;node</code>（亂數）跟 <code>&amp;head</code>，不相等，所以進迴圈。迴圈體第 25 行讀 <code>it-&gt;val</code>，去讀一個沒有映射的位址，SIGSEGV。用 gdb 跑到當掉，看 <code>it</code> 是什麼（<code>-g -O0</code> 編譯，讓 gdb 印得出變數）：</p>
+<pre><code class="language-text">$ gcc -g -O0 unsafe.c -o unsafe_g
+$ gdb -q -batch -ex run -ex &#39;p it&#39; -ex &#39;p &amp;it-&gt;node&#39; -ex &#39;p it-&gt;val&#39; ./unsafe_g
+free 1
+
+Program received signal SIGSEGV, Segmentation fault.
+0x00005555555552a7 in main () at unsafe.c:25
+25			printf(&quot;free %d\n&quot;, it-&gt;val);
+$1 = (struct item *) 0xad833f6819347895
+$2 = (struct list_head *) 0xad833f681934789d
+Cannot access memory at address 0xad833f6819347895
+</code></pre>
+<ul>
+<li>印出 <code>free 1</code> 之後，當在第 25 行（<code>printf</code> 讀 <code>it-&gt;val</code>），不是第 26 行的 <code>free</code>，也不是第 24 行。</li>
+<li><code>$2</code> 的 <code>&amp;it-&gt;node</code> 就是第三段讀到的檢查值；<code>$1</code> 的 <code>it</code> 是它減 8。檢查值每次執行都不一樣，所以這兩個位址每次跑都不同。</li>
+<li><code>$1</code> 的位址讀不到（<code>Cannot access memory</code>），所以讀 <code>it-&gt;val</code> 就 SIGSEGV。</li>
+</ul>
+<p>不開 gdb 直接跑，結果一樣是 segfault，結束狀態 139。編譯時 <code>-Wall</code> 已經警告了：</p>
 <pre><code class="language-text">$ gcc -Wall -Wextra unsafe.c -o unsafe &amp;&amp; ./unsafe; echo &quot;exit=$?&quot;
 In file included from unsafe.c:3:
 unsafe.c: In function ‘main’:
@@ -1524,28 +1819,46 @@ mylist.h:66:42: warning: pointer ‘it’ used after ‘free’ [-Wuse-after-fre
 free 1
 exit=139
 </code></pre>
+<ul>
+<li>警告指著 <a href="../../small-project/s1-11-malloc-list/examples/klist/mylist.h"><code>mylist.h</code></a> 第 66 行：就是 <code>list_for_each_entry</code> 的第三段 <code>pos = list_entry(pos-&gt;member.next, …)</code>。</li>
+<li>在終端機跑才看得到 <code>free 1</code>。<code>stdout</code> 接到管線時是全緩衝，當掉時還沒寫出去，所以什麼都看不到（<a href="%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#%E8%BC%B8%E5%87%BA%E9%A0%86%E5%BA%8F%E7%82%BA%E4%BB%80%E9%BA%BC%E6%9C%83%E8%AE%8Astdout-%E6%9C%89%E7%B7%A9%E8%A1%9Dstderr-%E6%B2%92%E6%9C%89">第 8 課〈輸出順序為什麼會變〉</a>）。</li>
+</ul>
+<p><strong>用 ASan 跑：抓在讀的那一刻</strong></p>
 <pre><code class="language-text">$ gcc -Wall -Wextra -g -fsanitize=address unsafe.c -o unsafe_asan &amp;&amp; ./unsafe_asan
 （同樣的警告省略）
 free 1
 =================================================================
-==21794==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000048 at pc 0x614910cef631 bp 0x7ffec7cbb6b0 sp 0x7ffec7cbb6a0
+==22679==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000048 at pc 0x5f71fbbb0631 bp 0x7ffd95cf4190 sp 0x7ffd95cf4180
 READ of size 8 at 0x503000000048 thread T0
-    #0 0x614910cef630 in main …/klist/unsafe.c:24
+    #0 0x5f71fbbb0630 in main …/klist/unsafe.c:24
 
+0x503000000048 is located 8 bytes inside of 24-byte region [0x503000000040,0x503000000058)
 freed by thread T0 here:
-    #0 0x7b07ab0fc4d8 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
-    #1 0x614910cef608 in main …/klist/unsafe.c:26
+    #0 0x73d9722fc4d8 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
+    #1 0x5f71fbbb0608 in main …/klist/unsafe.c:26
 （以下省略）
 </code></pre>
 <ul>
-<li><code>for</code> 的第三段是 <code>pos = list_entry(pos-&gt;member.next, …)</code>：<strong><code>free(it)</code> 之後</strong>才執行，讀的是已經還回去的 <code>it-&gt;node.next</code>。ASan 報在第 24 行（<code>for</code> 那行），讀 8 byte（一個指標）。</li>
-<li>一般執行印出 <code>free 1</code> 之後 segfault（139）：第一圈 <code>free</code> 完，要走到第二個節點時就當了。（在終端機跑才看得到 <code>free 1</code>；<code>stdout</code> 接到管線時是全緩衝，當掉時還沒寫出去，什麼都看不到。）為什麼會當：<code>struct item</code> 的 <code>node</code> 在偏移 8，<code>node.next</code> 剛好落在 glibc <code>free</code> 時寫進去的那 8 byte 檢查值上（第二節〈<code>malloc</code> 不清 0〉），讀出來是一個亂數位址。</li>
-<li><code>list_for_each_entry_safe(pos, n, …)</code> 在進迴圈體<strong>之前</strong>就把下一個存進 <code>n</code>，迴圈體裡 <code>free(pos)</code> 不影響下一步。規則：<strong>迴圈裡會刪除或釋放目前這個節點，就用 <code>_safe</code></strong>。</li>
+<li><code>READ of size 8 … unsafe.c:24</code>：在第 24 行（<code>for</code> 的第三段）讀了 8 byte，也就是一個指標 <code>it-&gt;node.next</code>。</li>
+<li><code>located 8 bytes inside of 24-byte region</code>：讀的位置在那塊 24 byte 的第 8 byte，就是第 2 步圖裡 <code>node.next</code> 那一格。</li>
+<li><code>freed by … unsafe.c:26</code>：這塊是第 26 行的 <code>free(it)</code> 還掉的。</li>
 </ul>
+<p>為什麼一般執行當在第 25 行，ASan 卻報第 24 行？一般執行時，第 24 行讀 <code>it-&gt;node.next</code> 本身不會出錯：那塊記憶體還在 heap 裡、讀得到，只是內容變成了檢查值。真正當掉，是下一行拿這個亂數去讀 <code>it-&gt;val</code>。ASan 把 <code>free</code> 掉的記憶體標成不能碰（<a href="#%E2%91%A1-%E9%87%8B%E6%94%BE%E5%BE%8C%E4%BD%BF%E7%94%A8uafc">第三節〈② 釋放後使用〉</a>），所以第 24 行一讀就被抓到，這才是錯誤真正發生的地方。</p>
+<p><strong>改法：用 <code>_safe</code> 版</strong></p>
+<pre><code class="language-c"><span class="k">struct</span><span class="w"> </span><span class="nc">item</span><span class="w"> </span><span class="o">*</span><span class="n">it</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="p">;</span>
+
+<span class="n">list_for_each_entry_safe</span><span class="p">(</span><span class="n">it</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">head</span><span class="p">,</span><span class="w"> </span><span class="n">node</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;free %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">it</span><span class="o">-&gt;</span><span class="n">val</span><span class="p">);</span>
+<span class="w">	</span><span class="n">free</span><span class="p">(</span><span class="n">it</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre>
+<p><code>n</code> 在進迴圈體<strong>之前</strong>就存好了下一個 item（〈實驗〉⑨）。第三段做的是 <code>it = n</code>，再讀 <code>n-&gt;node.next</code>，這兩步都不碰已經 <code>free</code> 掉的 <code>it</code>。</p>
+<p>規則：<strong>迴圈裡會刪除或釋放目前這個節點，就用 <code>_safe</code></strong>。</p>
 <hr />
 <h2 id="七goto-集中清理資源">七、<code>goto</code> 集中清理資源</h2>
 <h3 id="問題拿了三樣東西第二樣失敗了">問題：拿了三樣東西，第二樣失敗了</h3>
-<p>一個函式依序拿好幾樣資源（開檔、配置記憶體、再開一個檔），任何一步失敗，都要把<strong>前面已經拿到的</strong>還回去，而且只能還那些。<code>early_return.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/cleanup/early_return.c"><code>early_return.c</code></a>）是「每個錯誤直接 <code>return</code>」的寫法：</p>
+<p>這一節要回答：<strong>一個函式依序拿好幾樣資源，中途失敗時，怎麼保證「已經拿到的全部還掉、還沒拿到的不碰」？</strong></p>
+<p>例子是複製檔案的 <code>copy_file</code>，依序拿三樣東西：開來源檔（<code>in</code>）、配置緩衝區（<code>buf</code>）、開目的檔（<code>out</code>）。任何一步失敗，都要把<strong>前面已經拿到的</strong>還回去，而且只能還那些：還沒開的檔不能 <code>close</code>，還沒配置的指標不能 <code>free</code>。<code>early_return.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/cleanup/early_return.c"><code>early_return.c</code></a>）是「每個錯誤直接 <code>return</code>」的寫法，它漏還了東西：</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdlib.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;fcntl.h&gt;</span>
@@ -1593,9 +1906,78 @@ freed by thread T0 here:
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">copy_file</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
-<p>要每個 <code>return</code> 前面補上正確的那幾個 <code>close</code>／<code>free</code>，就得在四個地方寫四份不同的清理；以後中間多拿一樣資源，每個出口都要記得改。這正是 bug 的溫床。</p>
+<p>每個出口「這時已經拿到什麼、<code>return</code> 前要還什麼」都不一樣：</p>
+<table>
+<thead>
+<tr>
+<th>出口</th>
+<th>這時已經拿到</th>
+<th><code>return</code> 前要還</th>
+<th><a href="../../small-project/s1-11-malloc-list/examples/cleanup/early_return.c"><code>early_return.c</code></a> 有還嗎</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>open(src)</code> 失敗</td>
+<td>無</td>
+<td>無</td>
+<td>不用還</td>
+</tr>
+<tr>
+<td><code>malloc</code> 失敗</td>
+<td><code>in</code></td>
+<td><code>close(in)</code></td>
+<td>沒有</td>
+</tr>
+<tr>
+<td><code>open(dst)</code> 失敗</td>
+<td><code>in</code>、<code>buf</code></td>
+<td><code>free(buf)</code>、<code>close(in)</code></td>
+<td>沒有</td>
+</tr>
+<tr>
+<td><code>write</code> 失敗</td>
+<td><code>in</code>、<code>buf</code>、<code>out</code></td>
+<td><code>close(out)</code>、<code>free(buf)</code>、<code>close(in)</code></td>
+<td>沒有</td>
+</tr>
+<tr>
+<td>正常結束</td>
+<td><code>in</code>、<code>buf</code>、<code>out</code></td>
+<td><code>close(out)</code>、<code>free(buf)</code>、<code>close(in)</code></td>
+<td>有</td>
+</tr>
+</tbody>
+</table>
+<p>照這張表在每個 <code>return</code> 前補上清理，函式會變成這樣（只列出口的部分）：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="n">buf</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">malloc</span><span class="p">(</span><span class="n">BUFSZ</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">buf</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">perror</span><span class="p">(</span><span class="s">&quot;malloc&quot;</span><span class="p">);</span>
+<span class="w">		</span><span class="n">close</span><span class="p">(</span><span class="n">in</span><span class="p">);</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="mi">-1</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="n">out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">open</span><span class="p">(</span><span class="n">dst</span><span class="p">,</span><span class="w"> </span><span class="n">O_WRONLY</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">O_CREAT</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">O_TRUNC</span><span class="p">,</span><span class="w"> </span><span class="mo">0644</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">perror</span><span class="p">(</span><span class="n">dst</span><span class="p">);</span>
+<span class="w">		</span><span class="n">free</span><span class="p">(</span><span class="n">buf</span><span class="p">);</span>
+<span class="w">		</span><span class="n">close</span><span class="p">(</span><span class="n">in</span><span class="p">);</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="mi">-1</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">while</span><span class="w"> </span><span class="p">((</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">read</span><span class="p">(</span><span class="n">in</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">BUFSZ</span><span class="p">))</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">write</span><span class="p">(</span><span class="n">out</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">			</span><span class="n">close</span><span class="p">(</span><span class="n">out</span><span class="p">);</span>
+<span class="w">			</span><span class="n">free</span><span class="p">(</span><span class="n">buf</span><span class="p">);</span>
+<span class="w">			</span><span class="n">close</span><span class="p">(</span><span class="n">in</span><span class="p">);</span>
+<span class="w">			</span><span class="k">return</span><span class="w"> </span><span class="mi">-1</span><span class="p">;</span>
+<span class="w">		</span><span class="p">}</span>
+<span class="w">	</span><span class="n">close</span><span class="p">(</span><span class="n">out</span><span class="p">);</span>
+<span class="w">	</span><span class="n">free</span><span class="p">(</span><span class="n">buf</span><span class="p">);</span>
+<span class="w">	</span><span class="n">close</span><span class="p">(</span><span class="n">in</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="mi">-1</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+</code></pre>
+<p><code>free(buf)</code> 寫了 3 次，<code>close(in)</code> 寫了 4 次，<code>close(out)</code> 寫了 2 次。每個出口各寫一份不同長度的清理，以後中間再多拿一樣資源（例如在 <code>buf</code> 和 <code>out</code> 之間多配置一塊），它後面的每個出口都要記得補一行，漏一個就是洩漏。而且這種錯誤只在失敗時才會走到，平常測試測不出來。</p>
 <h3 id="寫法標籤依拿的相反順序排在函式尾端">寫法：標籤依「拿的相反順序」排在函式尾端</h3>
-<p><code>copy.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/cleanup/copy.c"><code>copy.c</code></a>）：</p>
+<p><code>copy.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/cleanup/copy.c"><code>copy.c</code></a>）把所有清理寫在函式尾端，<strong>每樣資源只還一次</strong>，失敗時用 <code>goto</code> 跳進去：</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdlib.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;fcntl.h&gt;</span>
@@ -1657,12 +2039,63 @@ freed by thread T0 here:
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">copy_file</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
+<p>先講一個讀這種程式要知道的事實：<strong>標籤（<code>out_free:</code> 這種）只是一個位置的名字，不是函式，也不會讓程式停下來</strong>。執行到標籤時會直接往下一行繼續走，這叫往下掉（fall through）。所以跳到 <code>out_free</code> 之後，會依序執行 <code>free(buf)</code>、<code>close(in)</code>、<code>return ret</code>，一路做到底。</p>
 <p>規則只有三條：</p>
 <ol>
-<li><strong>標籤的順序跟拿資源的順序相反</strong>：最後拿的（<code>out</code>）最先還，像疊盤子。</li>
-<li><strong>失敗時跳到「還前一樣東西」的標籤</strong>：<code>malloc</code> 失敗時，已經拿到的只有 <code>in</code>，就跳 <code>out_close_in</code>；開 <code>dst</code> 失敗時已經拿到 <code>in</code>、<code>buf</code>，跳 <code>out_free</code>，然後一路<strong>往下掉（fall through）</strong>，把 <code>buf</code>、<code>in</code> 依序還掉。</li>
-<li><strong>成功的路也走同一個出口</strong>：<code>ret = 0;</code> 之後直接往下掉，三樣都還，回傳 <code>ret</code>。整個函式只有一個 <code>return</code>。</li>
+<li><strong>標籤的順序跟拿資源的順序相反</strong>：拿的順序是 <code>in</code> → <code>buf</code> → <code>out</code>，尾端的清理就排成 <code>close(out)</code> → <code>free(buf)</code> → <code>close(in)</code>。最後拿的最先還，像疊盤子。</li>
+<li><strong>失敗時，跳到「還前一樣東西」的標籤</strong>：失敗的那一步沒拿到東西，要還的是它前面那一樣。</li>
+<li><strong>成功的路也走同一個出口</strong>：<code>ret</code> 一開始設成 <code>-1</code>（失敗），只有全部做完才設成 <code>0</code>。<code>ret = 0;</code> 的下一行就是 <code>out_close_out:</code>，往下掉把三樣都還掉，再 <code>return ret</code>。整個函式只有一個 <code>return</code>。</li>
 </ol>
+<p>每一種情況實際執行了哪幾行：</p>
+<table>
+<thead>
+<tr>
+<th>情況</th>
+<th>這時已經拿到</th>
+<th>跳到</th>
+<th>往下掉依序執行</th>
+<th>回傳</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>open(src)</code> 失敗</td>
+<td>無</td>
+<td><code>out</code></td>
+<td><code>return ret</code></td>
+<td><code>-1</code></td>
+</tr>
+<tr>
+<td><code>malloc</code> 失敗</td>
+<td><code>in</code></td>
+<td><code>out_close_in</code></td>
+<td><code>close(in)</code> → <code>return ret</code></td>
+<td><code>-1</code></td>
+</tr>
+<tr>
+<td><code>open(dst)</code> 失敗</td>
+<td><code>in</code>、<code>buf</code></td>
+<td><code>out_free</code></td>
+<td><code>free(buf)</code> → <code>close(in)</code> → <code>return ret</code></td>
+<td><code>-1</code></td>
+</tr>
+<tr>
+<td><code>write</code> 或 <code>read</code> 失敗</td>
+<td><code>in</code>、<code>buf</code>、<code>out</code></td>
+<td><code>out_close_out</code></td>
+<td><code>close(out)</code> → <code>free(buf)</code> → <code>close(in)</code> → <code>return ret</code></td>
+<td><code>-1</code></td>
+</tr>
+<tr>
+<td>成功</td>
+<td><code>in</code>、<code>buf</code>、<code>out</code></td>
+<td>不跳，<code>ret = 0</code> 後往下掉</td>
+<td><code>close(out)</code> → <code>free(buf)</code> → <code>close(in)</code> → <code>return ret</code></td>
+<td><code>0</code></td>
+</tr>
+</tbody>
+</table>
+<p>對照上一段的表，每一列「依序執行」的清理，剛好就是「這時已經拿到」的那幾樣，不多也不少。</p>
 <pre class="mermaid">flowchart TD
     A[&quot;open(src)&quot;] --&gt;|失敗| Z[&quot;out: return ret&quot;]
     A --&gt;|成功| B[&quot;malloc(BUFSZ)&quot;]
@@ -1674,8 +2107,9 @@ freed by thread T0 here:
     L --&gt;|成功：ret = 0| F
     F --&gt; D --&gt; E --&gt; Z
 </pre>
-<p>圖要看的是右下那一串：所有路最後都落在同一條「往下掉」的清理鏈上，差別只在從哪一格進去。</p>
+<p>圖要看的是右下那一串：所有路最後都落在同一條「往下掉」的清理鏈上，差別只在從哪一格進去。以後在 <code>buf</code> 和 <code>out</code> 之間多拿一樣資源，只要做兩件事：在清理鏈裡 <code>out_free</code> 的上面加一個標籤和一行還它的程式，再把後面失敗時的 <code>goto</code> 改成跳到新標籤。其他出口都不用動。</p>
 <h3 id="實驗兩個版本在dst-打不開時">實驗：兩個版本在「<code>dst</code> 打不開」時</h3>
+<p>讓目的檔的路徑指向一個不存在的資料夾（<code>nodir/</code>），<code>open(dst)</code> 就會失敗。這時已經拿到 <code>in</code> 和 <code>buf</code>，照上面的表應該還這兩樣。兩個版本都用 ASan 編，看有沒有洩漏：</p>
 <pre><code class="language-text">$ printf &#39;hello\nworld\n&#39; &gt; in.txt
 $ gcc -Wall -Wextra -g -fsanitize=address copy.c -o copy
 $ gcc -Wall -Wextra -g -fsanitize=address early_return.c -o early
@@ -1683,6 +2117,9 @@ $ ./copy in.txt nodir/out.txt; echo &quot;exit=$?&quot;
 nodir/out.txt: No such file or directory
 exit=1
 </code></pre>
+<ul>
+<li><code>goto</code> 版本：<code>perror</code> 印出錯誤，結束狀態 1，ASan 沒有報洩漏，表示 <code>buf</code> 有被 <code>free</code>。</li>
+</ul>
 <pre><code class="language-text">$ ./early in.txt nodir/out.txt; echo &quot;exit=$?&quot;
 nodir/out.txt: No such file or directory
 
@@ -1697,10 +2134,10 @@ SUMMARY: AddressSanitizer: 4096 byte(s) leaked in 1 allocation(s).
 exit=1
 </code></pre>
 <ul>
-<li><code>goto</code> 版本沒有洩漏；直接 <code>return</code> 的版本洩漏了 <code>buf</code> 的 4096 byte。</li>
-<li>正常情況（<code>./copy in.txt out.txt</code>）兩個版本都成功、結束狀態 0、<code>out.txt</code> 內容一樣（本機實測），差別只在錯誤路徑——<strong>平常測試走不到的地方，就是 bug 藏的地方</strong>。</li>
+<li>直接 <code>return</code> 的版本：洩漏 4096 byte，就是 <a href="../../small-project/s1-11-malloc-list/examples/cleanup/early_return.c"><code>early_return.c</code></a> 第 20 行 <code>malloc(BUFSZ)</code> 的那塊 <code>buf</code>。</li>
+<li>正常情況（<code>./copy in.txt out.txt</code>）兩個版本都成功，結束狀態 0，<code>out.txt</code> 內容一樣（本機實測）。差別只在錯誤路徑：<strong>平常測試走不到的地方，就是 bug 藏的地方</strong>。</li>
 </ul>
-<p>LSan 只管記憶體，沒還的檔案描述子（fd）它看不到。不開 ASan 重新編譯，用 <code>strace</code> 看（載入器自己的 <code>openat</code>／<code>close</code> 省略）：</p>
+<p>LSan 只管記憶體，沒還的檔案描述子（fd）它看不到。所以改用 <code>strace</code> 看 <code>in</code> 有沒有被 <code>close</code>：不開 ASan 重新編譯，只追 <code>openat</code> 和 <code>close</code> 兩個系統呼叫（載入器自己開關函式庫的那幾行省略）：</p>
 <pre><code class="language-text">$ gcc -Wall -Wextra copy.c -o copy0 &amp;&amp; gcc -Wall -Wextra early_return.c -o early0
 $ strace -e trace=openat,close ./copy0 in.txt nodir/out.txt
 openat(AT_FDCWD, &quot;in.txt&quot;, O_RDONLY)    = 3
@@ -1718,17 +2155,82 @@ nodir/out.txt: No such file or directory
 +++ exited with 1 +++
 </code></pre>
 <ul>
-<li><code>copy0</code> 最後有 <code>close(3)</code>（<code>in</code>）；<code>early0</code> 沒有，fd 3 一直開到行程結束才被 kernel 收回。在跑很久的程式裡，每次失敗漏一個 fd，最後就會 <code>open</code> 失敗、<code>EMFILE</code>（Too many open files）。</li>
-<li>兩邊都有的 <code>close(4)</code> 不是我們的：那是 <code>perror</code> 自己 <code>dup</code> 了一份 fd 2 再關掉（<a href="%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#6-perror-%E7%82%BA%E4%BB%80%E9%BA%BC%E6%9C%89%E6%99%82%E5%AF%AB%E5%88%B0-fd-3dup2-%E8%88%87-fd-2-%E7%9A%84%E9%96%8B%E6%AA%94%E6%A8%A1%E5%BC%8F">第 8 課課後討論第 6 章</a>）。</li>
+<li>第 1 行：兩個版本都把 <code>in.txt</code> 開成 fd 3，也就是 <code>in</code>。</li>
+<li><code>copy0</code> 最後有 <code>close(3)</code>，<code>in</code> 還掉了；<code>early0</code> 沒有，fd 3 一直開到行程結束，才被 kernel 收回。在跑很久的程式裡，每失敗一次就漏一個 fd，累積到上限以後，<code>open</code> 就會失敗，錯誤是 <code>EMFILE</code>（Too many open files）。</li>
+<li>兩邊都有的 <code>close(4)</code> 不是 <code>copy_file</code> 做的：那是 <code>perror</code> 自己 <code>dup</code> 了一份 fd 2 再關掉（<a href="%E5%AF%AB%E8%87%AA%E5%B7%B1%E7%9A%84wc%E8%88%87cat-%E5%91%BD%E4%BB%A4%E5%88%97%E5%8F%83%E6%95%B8%E3%80%81%E8%AE%80%E5%88%B0EOF%E8%88%87errno%E9%8C%AF%E8%AA%A4%E8%99%95%E7%90%86.html#6-perror-%E7%82%BA%E4%BB%80%E9%BA%BC%E6%9C%89%E6%99%82%E5%AF%AB%E5%88%B0-fd-3dup2-%E8%88%87-fd-2-%E7%9A%84%E9%96%8B%E6%AA%94%E6%A8%A1%E5%BC%8F">第 8 課課後討論第 6 章</a>）。</li>
 </ul>
 <h3 id="kernel-的規定">kernel 的規定</h3>
-<p><code>Documentation/process/coding-style.rst</code> 第 7 節〈Centralized exiting of functions〉（<a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#%E4%B8%89kernel-coding-style-%E5%85%A8%E9%83%A8-22-%E7%AF%80%E9%80%9F%E6%9F%A5">準則速查〈kernel coding style 全部 22 節速查〉</a>）：</p>
-<ul>
-<li>有好幾個出口、又要做共同的清理時，用 <code>goto</code> 跳到函式尾端；不需要清理的就直接 <code>return</code>。</li>
-<li><strong>標籤名說它做什麼</strong>（<code>out_free_buffer:</code>、<code>err_close_in:</code>），不要 <code>err1:</code>、<code>err2:</code>——中間插一個新資源時，數字編號全部要重排。</li>
-<li>小心「one err bug」：所有錯誤都跳同一個 <code>err:</code>，在那裡 <code>kfree(foo-&gt;bar)</code>，可是有些路徑上 <code>foo</code> 還是 <code>NULL</code>。標籤分開、各還各的就沒這個問題。</li>
-</ul>
-<p>為什麼 <code>goto</code> 在這裡可以用：大家反對的是到處亂跳、往回跳、跳進迴圈的 <code>goto</code>；這裡的 <code>goto</code> <strong>只往前跳、只跳到函式尾端的清理區</strong>，讀的人看到 <code>goto out_free</code> 就知道「這裡失敗了，接下來只是收拾」，主線從上往下一路讀完，沒有越包越深的 <code>if</code>／<code>else</code>。kernel 的驅動程式 <code>probe</code> 函式幾乎都長這樣。</p>
+<p>kernel 的 <a href="https://docs.kernel.org/process/coding-style.html#centralized-exiting-of-functions"><code>Documentation/process/coding-style.rst</code></a> 第 7 節〈Centralized exiting of functions〉規定的就是這種寫法（<a href="Linus%E7%9A%84good-taste%E8%88%87kernel-coding-style-%E5%AF%ABC%E7%A8%8B%E5%BC%8F%E7%A2%BC%E7%9A%84%E6%BA%96%E5%89%87%E9%80%9F%E6%9F%A5.html#%E4%B8%89kernel-coding-style-%E5%85%A8%E9%83%A8-22-%E7%AF%80%E9%80%9F%E6%9F%A5">準則速查〈kernel coding style 全部 22 節速查〉</a>），重點有三條：</p>
+<p><strong>① 有好幾個出口、又要做共同的清理時，用 <code>goto</code> 跳到函式尾端；不需要清理的就直接 <code>return</code>。</strong> 例如 <code>copy_file</code> 的 <code>open(src)</code> 失敗時什麼都還沒拿，kernel 的寫法可以直接 <code>return -1</code>，不一定要跳 <code>out</code>。</p>
+<p><strong>② 標籤名寫它做什麼（<code>out_free_buffer:</code>、<code>err_close_in:</code>），不要寫 <code>err1:</code>、<code>err2:</code>。</strong> 用編號的問題，攤開來看。用編號的寫法：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">get_a</span><span class="p">();</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">a</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err1</span><span class="p">;</span>
+<span class="w">	</span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">get_b</span><span class="p">();</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">b</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err2</span><span class="p">;</span>
+<span class="w">	</span><span class="p">...</span>
+<span class="nl">err2</span><span class="p">:</span>
+<span class="w">	</span><span class="n">put_a</span><span class="p">(</span><span class="n">a</span><span class="p">);</span>
+<span class="nl">err1</span><span class="p">:</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">ret</span><span class="p">;</span>
+</code></pre>
+<p>在 <code>a</code> 和 <code>b</code> 之間多拿一樣 <code>c</code> 之後：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">get_a</span><span class="p">();</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">a</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err1</span><span class="p">;</span>
+<span class="w">	</span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">get_c</span><span class="p">();</span><span class="w">		</span><span class="cm">/* 新的 */</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">c</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err2</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 新的 c 用掉了 err2 這個編號 */</span>
+<span class="w">	</span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">get_b</span><span class="p">();</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">b</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err3</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 原本跳 err2，現在要改成 err3 */</span>
+<span class="w">	</span><span class="p">...</span>
+<span class="nl">err3</span><span class="p">:</span>
+<span class="w">	</span><span class="n">put_c</span><span class="p">(</span><span class="n">c</span><span class="p">);</span>
+<span class="nl">err2</span><span class="p">:</span>
+<span class="w">	</span><span class="n">put_a</span><span class="p">(</span><span class="n">a</span><span class="p">);</span>
+<span class="nl">err1</span><span class="p">:</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">ret</span><span class="p">;</span>
+</code></pre>
+<p>在中間插一樣資源，它後面所有的編號都要跟著改，改漏一個就跳錯地方。標籤名寫成「這裡還什麼」（<code>out_put_a:</code>），插新的只要多一個新名字，舊的都不用動。</p>
+<p><strong>③ 小心「one err bug」：所有錯誤都跳同一個 <code>err:</code>。</strong> 文件只給了 <code>err:</code> 那三行，前面拿資源的部分是我補上的：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="n">foo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmalloc</span><span class="p">(</span><span class="k">sizeof</span><span class="p">(</span><span class="o">*</span><span class="n">foo</span><span class="p">),</span><span class="w"> </span><span class="n">GFP_KERNEL</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">foo</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err</span><span class="p">;</span>
+<span class="w">	</span><span class="n">foo</span><span class="o">-&gt;</span><span class="n">bar</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmalloc</span><span class="p">(...);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">foo</span><span class="o">-&gt;</span><span class="n">bar</span><span class="p">)</span>
+<span class="w">		</span><span class="k">goto</span><span class="w"> </span><span class="n">err</span><span class="p">;</span>
+<span class="w">	</span><span class="p">...</span>
+<span class="nl">err</span><span class="p">:</span>
+<span class="w">	</span><span class="n">kfree</span><span class="p">(</span><span class="n">foo</span><span class="o">-&gt;</span><span class="n">bar</span><span class="p">);</span>
+<span class="w">	</span><span class="n">kfree</span><span class="p">(</span><span class="n">foo</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">ret</span><span class="p">;</span>
+</code></pre>
+<p>第一個 <code>kmalloc</code> 失敗時 <code>foo</code> 是 <code>NULL</code>，跳到 <code>err:</code> 以後第一行就要讀 <code>foo-&gt;bar</code>，等於對 <code>NULL</code> 取值。<code>kfree(NULL)</code> 是安全的，可是 <code>foo-&gt;bar</code> 這個讀取不安全。只有一個標籤，就沒辦法分出「這時 <code>foo</code> 有沒有拿到」。改成兩個標籤 <code>err_free_bar:</code>（<code>kfree(foo-&gt;bar)</code>）和 <code>err_free_foo:</code>（<code>kfree(foo)</code>），第一個失敗跳 <code>err_free_foo</code>，第二個失敗跳 <code>err_free_bar</code>，就是上一段「各還各的」的寫法。</p>
+<p><strong>為什麼這裡可以用 <code>goto</code></strong>：大家反對 <code>goto</code>，是因為到處亂跳、往回跳、跳進迴圈，讀的人追不到程式怎麼走。這裡的 <code>goto</code> <strong>只往前跳、只跳到函式尾端的清理區</strong>。讀的人看到 <code>goto out_free</code>，就知道「這裡失敗了，接下來只是收拾」。不用 <code>goto</code>、只用 <code>if</code> 也寫得出來，但會變成每拿一樣東西就多包一層：</p>
+<pre><code class="language-c"><span class="w">	</span><span class="n">in</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">open</span><span class="p">(</span><span class="n">src</span><span class="p">,</span><span class="w"> </span><span class="n">O_RDONLY</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">in</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">buf</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">malloc</span><span class="p">(</span><span class="n">BUFSZ</span><span class="p">);</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">buf</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">			</span><span class="n">out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">open</span><span class="p">(</span><span class="n">dst</span><span class="p">,</span><span class="w"> </span><span class="n">O_WRONLY</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">O_CREAT</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">O_TRUNC</span><span class="p">,</span><span class="w"> </span><span class="mo">0644</span><span class="p">);</span>
+<span class="w">			</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">				</span><span class="cm">/* 真正的工作（read／write 迴圈）在第 4 層 */</span>
+<span class="w">				</span><span class="n">close</span><span class="p">(</span><span class="n">out</span><span class="p">);</span>
+<span class="w">			</span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">				</span><span class="n">perror</span><span class="p">(</span><span class="n">dst</span><span class="p">);</span>
+<span class="w">			</span><span class="p">}</span>
+<span class="w">			</span><span class="n">free</span><span class="p">(</span><span class="n">buf</span><span class="p">);</span>
+<span class="w">		</span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">			</span><span class="n">perror</span><span class="p">(</span><span class="s">&quot;malloc&quot;</span><span class="p">);</span>
+<span class="w">		</span><span class="p">}</span>
+<span class="w">		</span><span class="n">close</span><span class="p">(</span><span class="n">in</span><span class="p">);</span>
+<span class="w">	</span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">perror</span><span class="p">(</span><span class="n">src</span><span class="p">);</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">ret</span><span class="p">;</span>
+</code></pre>
+<p>真正要做的事被擠到第 4 層縮排，每樣資源的「失敗處理」也離「拿它的那一行」越來越遠，例如 <code>perror(src)</code> 在最下面。<code>goto</code> 版的主線從上往下一路讀完，縮排只有一層。kernel 驅動程式的 <code>probe</code> 函式（裝置接上時拿一堆資源的那個函式）幾乎都長這樣。</p>
 <hr />
 <h2 id="八本課用到的工具選項與完整清單">八、本課用到的工具、選項與完整清單</h2>
 <h3 id="gcc本課用到的選項"><code>gcc</code>：本課用到的選項</h3>
@@ -1852,7 +2354,7 @@ nodir/out.txt: No such file or directory
 </tbody>
 </table>
 <h3 id="kernel-的串列-api">kernel 的串列 API</h3>
-<p>本課 <code>mylist.h</code> 寫了 11 個（<code>LIST_HEAD_INIT</code>、<code>LIST_HEAD</code>、<code>INIT_LIST_HEAD</code>、<code>container_of</code>、<code>list_entry</code>、<code>list_add</code>、<code>list_add_tail</code>、<code>list_del</code>、<code>list_empty</code>、<code>list_for_each</code>、<code>list_for_each_entry</code>、<code>list_for_each_entry_safe</code>，加上內部用的 <code>__list_add</code>）。kernel 的 <code>include/linux/list.h</code> 有上百個（<code>list_move</code>、<code>list_splice</code>、<code>list_first_entry</code>、<code>list_for_each_entry_reverse</code>、<code>list_del_init</code>、<code>list_is_last</code>……，還有單向頭的雜湊串列 <code>hlist_*</code>），完整清單直接讀 <code>list.h</code>，每個都有註解。</p>
+<p>本課 <code>mylist.h</code> 寫了 12 個（<code>LIST_HEAD_INIT</code>、<code>LIST_HEAD</code>、<code>INIT_LIST_HEAD</code>、<code>container_of</code>、<code>list_entry</code>、<code>list_add</code>、<code>list_add_tail</code>、<code>list_del</code>、<code>list_empty</code>、<code>list_for_each</code>、<code>list_for_each_entry</code>、<code>list_for_each_entry_safe</code>，加上內部用的 <code>__list_add</code>）。kernel 的 <code>include/linux/list.h</code> 有上百個（<code>list_move</code>、<code>list_splice</code>、<code>list_first_entry</code>、<code>list_for_each_entry_reverse</code>、<code>list_del_init</code>、<code>list_is_last</code>……，還有單向頭的雜湊串列 <code>hlist_*</code>），完整清單直接讀 <code>list.h</code>，每個都有註解。</p>
 <h3 id="valgrind">Valgrind</h3>
 <p>不用重新編譯、在執行時檢查的記憶體工具；<code>valgrind --leak-check=full ./程式</code>。比 ASan 慢 10～50 倍，但抓得到未初始化。<strong>本機沒有安裝，本課沒有實測</strong>。</p>
 <hr />

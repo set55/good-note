@@ -1033,7 +1033,7 @@ struct list_head {
 };
 ```
 
-（本機 `include/linux/types.h` 第 204 行。）
+（本機 [`include/linux/types.h`](https://github.com/torvalds/linux/blob/v7.0/include/linux/types.h#L204) 第 204 行。本節 kernel 檔案的連結都指向上游 v7.0 的同一個檔案，行號跟本機一樣。）
 
 ### 環狀雙向、帶一個頭
 
@@ -1053,7 +1053,7 @@ kernel 的串列有三個特點：
    都指回自己                     │  └──────────────────────────────────────────────────────┘
 ```
 
-這三點加起來，就是第五節「消除特殊情況」的另一個答案：插入、刪除時，前後一定有節點（最差也是頭自己），**完全沒有 `NULL` 要檢查**。kernel 的 `list_add` 與 `list_add_tail` 是同一個函式，只是給的前後鄰居不同（本機 `include/linux/list.h`，`__list_add_valid` 是開了除錯選項才有作用的檢查）：
+這三點加起來，就是第五節「消除特殊情況」的另一個答案：插入、刪除時，前後一定有節點（最差也是頭自己），**完全沒有 `NULL` 要檢查**。kernel 的 `list_add` 與 `list_add_tail` 是同一個函式，只是給的前後鄰居不同（本機 [`include/linux/list.h`](https://github.com/torvalds/linux/blob/v7.0/include/linux/list.h)，`__list_add_valid` 是開了除錯選項才有作用的檢查）：
 
 ```c
 static __always_inline void __list_add(struct list_head *new,
@@ -1104,7 +1104,7 @@ struct task {
 };
 ```
 
-`t` 是 `malloc` 拿到的一個 `struct task *`。各欄位的偏移是下面〈實驗：`mylist.h` 與 `tasks.c`〉第一行印出來的實測值（`offsetof(all) = 16, offsetof(run) = 32, sizeof = 48`）：
+`t` 是 `malloc` 拿到的一個 `struct task *`。各欄位的偏移是下面〈實驗：[`mylist.h`](../small-project/s1-11-malloc-list/examples/klist/mylist.h) 與 [`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c)〉第一行印出來的實測值（`offsetof(all) = 16, offsetof(run) = 32, sizeof = 48`）：
 
 ```text
   t ─────────────▶ ┌──────────────────┐  第 0 byte
@@ -1164,7 +1164,7 @@ struct task {
 
 **同一個巨集也能從 `run` 退回去**：從 `run` 串列拿到的是 `&t->run`，寫 `container_of(p, struct task, run)`，`offsetof` 換成 32，`&t->run − 32` 一樣回到 `t`。第三個參數就是在告訴巨集「這個指標指的是哪一個欄位」。
 
-**kernel 的真正定義**（本機 `include/linux/container_of.h` 第 19～24 行）做的事跟上面一樣，只多一個編譯時的檢查：
+**kernel 的真正定義**（本機 [`include/linux/container_of.h`](https://github.com/torvalds/linux/blob/v7.0/include/linux/container_of.h#L19-L24) 第 19～24 行）做的事跟上面一樣，只多一個編譯時的檢查：
 
 ```c
 #define container_of(ptr, type, member) ({				\
@@ -1176,12 +1176,86 @@ struct task {
 ```
 
 - `static_assert(__same_type(…))`：確認 `ptr` 真的是 `type` 裡 `member` 那個欄位的型別，傳錯欄位就**編譯錯誤**，不會安靜地算出錯的位址。
+  - 補充：`((type *)0)->member` 是什麼？它只是拿來**取得型別**的運算式，不會真的去讀記憶體。拆兩段看：
+
+    **第 1 段：`(type *)0`**：套進例子是 `(struct task *)0`，把整數 0 轉型成「指向 `struct task` 的指標」。它的值是 0（就是 NULL），型別是 `struct task *`。
+
+    **第 2 段：`->member`**：套進例子是 `((struct task *)0)->all`，跟平常寫 `t->all` 是同一個語法，只是 `t` 換成上面那個指標。這種運算式的型別，就是那個欄位的型別：
+
+    ```text
+      運算式                          型別
+      (struct task *)0               struct task *
+      ((struct task *)0)->all        struct list_head    ← all 欄位的型別
+      ((struct task *)0)->pid        int
+      ((struct task *)0)->name       char[12]
+    ```
+
+    **0 是 NULL，`->` 不就是對 NULL 取值嗎？** 真的執行的話會去讀位址 0 附近、SIGSEGV。它不出事，是因為它只放在 `typeof` 裡（`__same_type(a, b)` 展開是 `__builtin_types_compatible_p(typeof(a), typeof(b))`，本機 [`include/linux/compiler_types.h`](https://github.com/torvalds/linux/blob/v7.0/include/linux/compiler_types.h#L617) 第 617 行）：`typeof` 和 `sizeof` 只在編譯時看運算式的型別，不會為它產生讀記憶體的指令。
+
+    ```text
+      一般寫法：    x = ((struct task *)0)->pid;          → 真的去讀，SIGSEGV
+      放進 typeof： typeof(((struct task *)0)->pid)       → 編譯時就變成 int，不執行
+    ```
+
+    本機實測（檔案：[`null_member.c`](../small-project/s1-11-malloc-list/examples/klist/null_member.c)）完整原始碼：
+
+    ```c
+    /* null_member.c：((struct task *)0)->member 放進 sizeof／typeof 只取型別，不會去讀位址 0 */
+    #include <stdio.h>
+
+    struct list_head {
+    	struct list_head *next, *prev;
+    };
+
+    struct task {
+    	int pid;
+    	char name[12];
+    	struct list_head all;
+    	struct list_head run;
+    };
+
+    int main(void)
+    {
+    	printf("%zu %zu\n", sizeof(((struct task *)0)->name),
+    	       sizeof(((struct task *)0)->all));
+    	printf("%d\n", __builtin_types_compatible_p(typeof(((struct task *)0)->all),
+    						    struct list_head));
+    	printf("%d\n", __builtin_types_compatible_p(typeof(((struct task *)0)->pid),
+    						    struct list_head));
+    	return 0;
+    }
+    ```
+
+    ```text
+    $ gcc -Wall -Wextra -o null_member null_member.c && ./null_member; echo "exit=$?"
+    12 16
+    1
+    0
+    exit=0
+    ```
+
+    第 1 行：`name` 12 byte、`all` 16 byte，正常印出、沒有 SIGSEGV（最後 `exit=0`）。第 2、3 行：`all` 的型別跟 `struct list_head` 相同（1），`pid` 不同（0）。
+
+    **為什麼要這樣繞一圈**：`container_of` 要檢查「`ptr` 指的東西，跟 `type` 裡 `member` 那個欄位，是不是同一種型別」。`ptr` 那邊寫 `*(ptr)` 就有；`member` 那邊，巨集手上只有型別名字 `struct task` 和欄位名字 `all`，沒有任何一個 `struct task` 變數可以寫 `t->all`。所以拿 0 當一個假的指標，借它把「`struct task` 的 `all` 欄位」這個運算式寫出來，再用 `typeof` 取型別：
+
+    ```text
+      __same_type( *(p),             ((struct task *)0)->all )
+                   struct list_head  struct list_head          → 一樣，通過
+    ```
+
+    傳錯成 `container_of(p, struct task, pid)`，右邊變成 `int`，兩邊不一樣，`static_assert` 讓編譯失敗。`typeof` 是第 12 課的內容，這裡只要知道「它取運算式的型別、不執行」。
 - `__mptr - offsetof(…)`：跟上面的 `(char *)(ptr) - …` 一樣是退幾 byte，只是寫成對 `void *` 做減法（GNU 擴充，把 `void *` 當成 1 byte 為單位）。
 - `({ … })`（敘述運算式，statement expression）、`__same_type` 都是 GNU C 的語法，第 12 課才教；現在只要知道它「多檢查型別、算法不變」。
 
 ### 實驗：`mylist.h` 與 `tasks.c`
 
-kernel 的 `list.h` 依賴一堆 kernel 內部的標頭檔，不能直接在使用者程式 `#include`。`mylist.h`（檔案：[`mylist.h`](../small-project/s1-11-malloc-list/examples/klist/mylist.h)）照它的介面自己寫一份簡化版：
+這一段要回答兩個問題：**kernel 的串列 API 每個函式到底改了哪幾個指標？實際拿來串 `struct task` 時，程式長什麼樣？**
+
+kernel 的 [`include/linux/list.h`](https://github.com/torvalds/linux/blob/v7.0/include/linux/list.h) 會 `#include` 一堆只有 kernel 裡才有的標頭檔，使用者程式沒辦法直接用。所以這裡照它的介面（函式名稱、參數、行為）自己寫一份簡化版 `mylist.h`（檔案：[`mylist.h`](../small-project/s1-11-malloc-list/examples/klist/mylist.h)），拿掉的只有兩樣：開了除錯選項才有作用的檢查（`__list_add_valid` 那類），和 `WRITE_ONCE`（給不拿鎖的讀者看的，單執行緒的程式用不到，見[〈環狀雙向、帶一個頭〉](#環狀雙向帶一個頭)）。
+
+下面把 [`mylist.h`](../small-project/s1-11-malloc-list/examples/klist/mylist.h) 從頭到尾一塊一塊看，每一塊後面接它在做什麼；**各塊依序接起來就是完整的 [`mylist.h`](../small-project/s1-11-malloc-list/examples/klist/mylist.h)**。
+
+**① 檔頭與 `struct list_head`**
 
 ```c
 /* mylist.h：照 kernel include/linux/list.h 的介面自己寫的簡化版（拿掉除錯檢查與 WRITE_ONCE） */
@@ -1193,22 +1267,71 @@ kernel 的 `list.h` 依賴一堆 kernel 內部的標頭檔，不能直接在使�
 struct list_head {
 	struct list_head *next, *prev;
 };
+```
 
+- `#ifndef MYLIST_H` … `#endif`（在檔尾）是 include guard，同一個檔案被 `#include` 兩次也只展開一次（[第 6 課〈include guard：同一個標頭檔被貼兩次〉](./多檔案的C程式-標頭檔、static與extern、連結錯誤與make.md#include-guard同一個標頭檔被貼兩次)）。
+- `<stddef.h>` 是為了下面 `container_of` 用的 `offsetof`。
+- `struct list_head` 跟 kernel 一模一樣：兩個指標，16 byte。
+
+**② `LIST_HEAD`：宣告一個空串列的頭**
+
+```c
 #define LIST_HEAD_INIT(name) { &(name), &(name) }
 #define LIST_HEAD(name) struct list_head name = LIST_HEAD_INIT(name)
+```
 
+[`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c) 裡寫 `static LIST_HEAD(all_tasks);`，前置處理器把它換成：
+
+```c
+static struct list_head all_tasks = { &(all_tasks), &(all_tasks) };
+```
+
+也就是 `all_tasks.next = &all_tasks`、`all_tasks.prev = &all_tasks`。C 允許在變數自己的初值裡寫 `&變數名`：變數名在 `=` 之前就已經宣告好了，而 `&all_tasks` 是一個固定的位址，可以拿來當全域變數的初值。結果是一個「自己指向自己」的頭，也就是空串列（[〈環狀雙向、帶一個頭〉](#環狀雙向帶一個頭)第 3 點）：
+
+```text
+  all_tasks
+  ┌──────────┐
+  │ next ──┐ │◀─┐
+  │ prev ──┼─┼──┤   next、prev 都指向 all_tasks 自己
+  └────────┼─┘  │
+           └────┘
+```
+
+**③ `container_of` 與 `list_entry`**
+
+```c
 /* 從成員的位址退回整個 struct 的位址 */
 #define container_of(ptr, type, member) \
 	((type *)((char *)(ptr) - offsetof(type, member)))
 
 #define list_entry(ptr, type, member) container_of(ptr, type, member)
+```
 
+- `container_of` 就是上一段[〈`container_of`：從成員退回整個 `struct`〉](#container_of從成員退回整個-struct)講的那個減法（這裡用的是沒有型別檢查的簡化版）。
+- `list_entry` 只是 `container_of` 的另一個名字，一個字都沒改。kernel 也是這樣定義的。走訪串列的巨集習慣用 `list_entry`，意思是「從串列的節點拿到那個物件」。
+
+**④ `INIT_LIST_HEAD`：把一個已經存在的節點設成「自己指向自己」**
+
+```c
 static inline void INIT_LIST_HEAD(struct list_head *list)
 {
 	list->next = list;
 	list->prev = list;
 }
+```
 
+跟 `LIST_HEAD` 的結果一樣，差在使用時機：
+
+| | 什麼時候用 | 例子 |
+|---|---|---|
+| `LIST_HEAD(name)` | **宣告**一個新的頭變數時，寫在宣告裡 | `static LIST_HEAD(all_tasks);` |
+| `INIT_LIST_HEAD(ptr)` | 節點**已經存在**（例如在 `malloc` 來的 `struct` 裡），執行時才設 | `INIT_LIST_HEAD(&t->run);` |
+
+`malloc` 來的記憶體不會清 0（[第二節〈`malloc` 不清 0、`calloc` 清 0、`realloc` 會搬家〉](#實驗malloc-不清-0calloc-清-0realloc-會搬家)），`t->run` 的兩個指標一開始是垃圾值。[`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c) 的 `task_new` 先用 `INIT_LIST_HEAD(&t->run)` 把它設成指向自己，意思是「這個 task 現在不在可執行串列上」；之後要判斷它在不在串列上，就可以用 `list_empty(&t->run)` 問，不會讀到垃圾。
+
+**⑤ `__list_add`、`list_add`、`list_add_tail`：插入**
+
+```c
 static inline void __list_add(struct list_head *new,
 			      struct list_head *prev, struct list_head *next)
 {
@@ -1229,7 +1352,36 @@ static inline void list_add_tail(struct list_head *new, struct list_head *head)
 {
 	__list_add(new, head->prev, head);
 }
+```
 
+三個函式真正做事的只有 `__list_add`：把 `new` 插在 `prev` 和 `next` 這兩個**本來相鄰**的節點中間，改四個指標。以「`A` 和 `B` 中間插入 `N`」為例（`prev` = `A`，`next` = `B`）：
+
+```text
+  插入前：                    插入後：
+  ┌───┐ next  ┌───┐           ┌───┐ next ┌───┐ next ┌───┐
+  │ A │──────▶│ B │           │ A │─────▶│ N │─────▶│ B │
+  │   │◀──────│   │           │   │◀─────│   │◀─────│   │
+  └───┘ prev  └───┘           └───┘ prev └───┘ prev └───┘
+
+  改了哪四格：
+  ① next->prev = new;   B.prev  從 A 改成 N
+  ② new->next  = next;  N.next  設成 B
+  ③ new->prev  = prev;  N.prev  設成 A
+  ④ prev->next = new;   A.next  從 B 改成 N
+```
+
+`list_add` 和 `list_add_tail` 只是決定 `prev`、`next` 是誰：
+
+| 呼叫 | 傳給 `__list_add` 的 `prev`、`next` | `new` 插在哪 | 用途 |
+|---|---|---|---|
+| `list_add(new, head)` | `head`、`head->next`（頭和第一個） | 頭的後面：變成**第一個** | 堆疊（後進先出） |
+| `list_add_tail(new, head)` | `head->prev`、`head`（最後一個和頭） | 頭的前面：環狀串列裡就是**最後一個** | 佇列（先進先出） |
+
+串列是空的時候，`head->next`、`head->prev` 都是 `head` 自己，所以 `prev` 和 `next` 都是 `head`。四行照樣成立，插完是「頭 ⇄ `new`」兩個節點互指，不用特別判斷空串列。
+
+**⑥ `list_del`：拿掉一個節點**
+
+```c
 static inline void list_del(struct list_head *entry)
 {
 	entry->next->prev = entry->prev;
@@ -1237,7 +1389,29 @@ static inline void list_del(struct list_head *entry)
 	entry->next = NULL;
 	entry->prev = NULL;
 }
+```
 
+要拿掉 `entry`（下圖的 `N`），只要讓它前後兩個鄰居直接互指：
+
+```text
+  拿掉前：                                 拿掉後：
+  ┌───┐ next ┌───┐ next ┌───┐               ┌───┐ next ┌───┐
+  │ A │─────▶│ N │─────▶│ B │               │ A │─────▶│ B │
+  │   │◀─────│   │◀─────│   │               │   │◀─────│   │
+  └───┘ prev └───┘ prev └───┘               └───┘ prev └───┘
+                                             N.next = NULL、N.prev = NULL
+  ① entry->next->prev = entry->prev;   B.prev 從 N 改成 A
+  ② entry->prev->next = entry->next;   A.next 從 N 改成 B
+  ③④ N 自己的兩個指標設成 NULL
+```
+
+- `entry` 自己就帶著前後鄰居的位址（`entry->prev`、`entry->next`），所以不用從頭找前一個節點，也不用知道頭在哪。這是雙向串列的好處（[〈環狀雙向、帶一個頭〉](#環狀雙向帶一個頭)第 1 點）。
+- ③④ 不是拿掉節點的必要步驟，是為了讓誤用現形：拿掉之後還有人透過 `N` 走下去，就是對 `NULL` 取值，馬上 segfault，不會安靜地走回串列裡。kernel 的 `list_del` 設的不是 `NULL`，而是 `LIST_POISON1`、`LIST_POISON2`（`0x100`、`0x122` 再加一個偏移，本機 [`include/linux/poison.h`](https://github.com/torvalds/linux/blob/v7.0/include/linux/poison.h)），oops 訊息裡看到 `0x…100`、`0x…122` 這種位址，就知道是「刪掉之後還在用」的 bug。
+- `list_del` 不會 `free`：它只把節點從串列上拿下來，物件本身還在，要不要 `free` 由呼叫的人決定。
+
+**⑦ `list_empty`、`list_for_each`**
+
+```c
 static inline int list_empty(const struct list_head *head)
 {
 	return head->next == head;
@@ -1245,12 +1419,56 @@ static inline int list_empty(const struct list_head *head)
 
 #define list_for_each(pos, head) \
 	for (pos = (head)->next; pos != (head); pos = pos->next)
+```
 
+- `list_empty`：頭的 `next` 指回自己，就是空的（② 的圖）。
+- `list_for_each(pos, head)`：`pos` 從第一個節點走到頭為止，每一步 `pos = pos->next`。`pos` 是 `struct list_head *`，拿到的是節點，不是物件。這個巨集本課沒用到，列出來是要跟下一個對照。
+
+**⑧ `list_for_each_entry`：直接拿物件走訪**
+
+```c
 #define list_for_each_entry(pos, head, member)				\
 	for (pos = list_entry((head)->next, typeof(*pos), member);	\
 	     &pos->member != (head);					\
 	     pos = list_entry(pos->member.next, typeof(*pos), member))
+```
 
+這是最常用、也最難讀的一個。拿 [`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c) 的 `list_for_each_entry(t, &all_tasks, all)` 代進去（`pos` = `t`、`head` = `&all_tasks`、`member` = `all`），先把 `typeof(*pos)` 換掉：`t` 的型別是 `struct task *`，`*t` 是 `struct task`，`typeof(*t)` 就是 `struct task`。`typeof` 是 GNU C 的擴充，第 12 課講；這裡只要知道它的用途：讓巨集不用另外傳型別名字。展開後是一個普通的 `for`：
+
+```c
+for (t = list_entry(all_tasks.next, struct task, all);   /* 第一段：從第一個節點退回第一個 task */
+     &t->all != &all_tasks;                              /* 第二段：t 裡的節點就是頭，就停 */
+     t = list_entry(t->all.next, struct task, all))      /* 第三段：從下一個節點退回下一個 task */
+```
+
+串列上有 `init`、`sshd`、`bash`、`vim` 四個 task 時，每一步是這樣：
+
+| 時機 | 這一步算的 `t` | `&t->all` | 跟 `&all_tasks` 比 |
+|---|---|---|---|
+| 第一段 | `all_tasks.next` 是 `&init->all`，減 16 → `init` | `&init->all` | 不同 → 進迴圈 |
+| 第三段（第 1 圈後） | `init->all.next` 是 `&sshd->all`，減 16 → `sshd` | `&sshd->all` | 不同 → 進迴圈 |
+| 第三段（第 2 圈後） | → `bash` | `&bash->all` | 不同 → 進迴圈 |
+| 第三段（第 3 圈後） | → `vim` | `&vim->all` | 不同 → 進迴圈 |
+| 第三段（第 4 圈後） | `vim->all.next` 是 `&all_tasks`（環狀，最後一個指回頭），減 16 → `(char *)&all_tasks - 16` | `&all_tasks` | **相同 → 停** |
+
+最後一列要特別看：`all_tasks` 是一個獨立的 `struct list_head` 全域變數，不在任何 `struct task` 裡。拿它去減 16，得到的位址前面根本沒有 task：
+
+```text
+  全域變數區
+               ┌────────────────┐ ◀── 最後的 t = &all_tasks − 16
+               │ 不知道是什麼    │      （別的變數或空白，不是 task）
+               │ （16 byte）     │
+  &all_tasks ─▶├────────────────┤ ◀── &t->all = t + 16 = &all_tasks
+               │ all_tasks.next │
+               │ all_tasks.prev │
+               └────────────────┘
+```
+
+第二段只算 `&t->all`，也就是 `t + 16`，又加回 `&all_tasks`，剛好等於頭，所以停下來。整個過程沒有讀那個假 `t` 的任何欄位，所以不會出事。**迴圈結束後的 `t` 不能拿來讀欄位**（`t->pid` 讀到的是頭前面的不知道什麼東西）。
+
+**⑨ `list_for_each_entry_safe`：邊走邊刪的版本**
+
+```c
 /* 邊走邊刪：先把下一個存進 n */
 #define list_for_each_entry_safe(pos, n, head, member)			\
 	for (pos = list_entry((head)->next, typeof(*pos), member),	\
@@ -1261,14 +1479,19 @@ static inline int list_empty(const struct list_head *head)
 #endif
 ```
 
-幾個要看的地方：
+多一個同型別的變數 `n`，永遠比 `pos` 早一步：
 
-- `LIST_HEAD(name)` 宣告一個頭，初值 `{ &(name), &(name) }`：`next`、`prev` 都指向自己，空串列。
-- `list_del` 把前後鄰居接起來，再把自己的兩個指標設成 `NULL`；kernel 的 `list_del` 設成 `LIST_POISON1`、`LIST_POISON2`（`0x100`、`0x122` 加上一個偏移，本機 `include/linux/poison.h`），刪掉之後還誤用的話，oops 訊息裡看到 `0x…100` 就知道是這種 bug。
-- `list_for_each_entry(pos, head, member)` 讓 `pos` 直接是物件的指標：從 `head->next` 開始，每一步都用 `list_entry`（就是 `container_of`）退回物件；走到「`pos` 裡的節點就是頭」時停。`typeof(*pos)` 是 GNU 擴充，取得 `pos` 指向的型別，所以不用另外傳型別。注意它算出來的最後一個 `pos` 是**拿頭去退**的，指向頭前面某處的無效位址——只能拿來比 `&pos->member`，不能讀欄位。
-- `list_for_each_entry_safe` 多一個 `n`：先把下一個存起來，迴圈裡就可以把 `pos` 刪掉、`free` 掉（下面〈邊走邊 `free`〉）。
+- 第一段：`pos` 設成第一個，`n` 立刻設成第二個。
+- 迴圈體：這時就算把 `pos` 刪掉、`free` 掉也沒關係，下一個已經存在 `n` 裡了。
+- 第三段：`pos = n`，`n` 再往前一步。這一步讀的是 `n->member.next`，不碰 `pos`。
 
-`tasks.c`（檔案：[`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c)）：每個 `struct task` 嵌兩個節點，同時掛在「全部」和「可執行」兩條串列上：
+普通版的第三段要讀 `pos->member.next`，`pos` 在迴圈體裡被 `free` 掉的話，讀的就是已經還回去的記憶體。下面[〈邊走邊 `free`：為什麼要 `_safe`〉](#邊走邊-free為什麼要-_safe)實際跑一次。最後一行 `#endif` 結束 ① 開頭的 include guard。
+
+---
+
+**[`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c)：一個 task 同時掛在兩條串列上**
+
+`tasks.c`（檔案：[`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c)）建 4 個 task，全部掛在 `all_tasks` 上，其中 pid 是偶數的再掛到 `run_queue` 上：
 
 ```c
 #include <stdio.h>
@@ -1339,6 +1562,31 @@ int main(void)
 }
 ```
 
+`main` 依序做五件事：
+
+1. **印偏移**：`all` 在 16、`run` 在 32、整個 48 byte（版面圖見上一段〈`container_of`〉第 1 步）。
+2. **建 4 個 task**：`task_new` 每次 `malloc` 一個 task，用 `list_add_tail` 把 `&t->all` 接到 `all_tasks` 尾巴，所以順序是 1、2、3、4。`t->run` 用 `INIT_LIST_HEAD` 設成指向自己，表示還不在可執行串列上。
+3. **掛可執行串列**：走一遍 `all_tasks`，pid 是偶數的（`sshd`、`vim`）把 `&t->run` 接到 `run_queue` 尾巴。
+4. **印兩條串列**：走 `all_tasks` 時第三個參數寫 `all`，走 `run_queue` 時寫 `run`。
+5. **全部釋放**：用 `_safe` 版一邊 `list_del` 一邊 `free`。
+
+做完第 3 步，記憶體裡是這樣（只畫 `next` 方向；`prev` 方向剛好反過來，最後一個都指回頭）：
+
+```text
+  all_tasks ──▶ init.all ──▶ sshd.all ──▶ bash.all ──▶ vim.all ──▶（回 all_tasks）
+
+  run_queue ─────────────▶ sshd.run ─────────────────▶ vim.run ──▶（回 run_queue）
+
+  每個 task 一塊 48 byte：
+  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐
+  │ 1  init      │  │ 2  sshd      │  │ 3  bash      │  │ 4  vim       │
+  │ all ⇄ 串 all │  │ all ⇄ 串 all │  │ all ⇄ 串 all │  │ all ⇄ 串 all │
+  │ run：指自己   │  │ run ⇄ 串 run │  │ run：指自己   │  │ run ⇄ 串 run │
+  └──────────────┘  └──────────────┘  └──────────────┘  └──────────────┘
+```
+
+`sshd` 和 `vim` 只 `malloc` 了一次，卻同時在兩條串列上：兩條串列用的是同一塊記憶體裡**不同的兩個欄位**（`all` 和 `run`），互不干擾。`init`、`bash` 的 `run` 還是第 2 步設的「指向自己」。
+
 ```text
 $ gcc -Wall -Wextra -g -fsanitize=address,undefined tasks.c -o tasks && ./tasks; echo "exit=$?"
 offsetof(all) = 16, offsetof(run) = 32, sizeof = 48
@@ -1349,14 +1597,16 @@ all 空了？是
 exit=0
 ```
 
-- 版面：`pid` 0～3、`name` 4～15、`all` 16～31、`run` 32～47，共 48 byte。
-- 串列上存的是 `&t->all`（`…020`），`list_entry` 減 16 退回 `t`（`…010`）。
-- `sshd` 和 `vim` **同時**在兩條串列上，只配置了一次。從 `all_tasks` 走時用成員名 `all`，從 `run_queue` 走時用 `run`——成員名決定要減多少。kernel 的 `struct task_struct` 裡有十幾個 `list_head`（`tasks`、`children`、`sibling`……），同一個行程同時在全部行程、父行程的子行程、執行佇列等好幾條串列上。
-- 釋放時沒有從 `run_queue` 拿下來：反正全部都要 `free`，`run_queue` 之後也沒有再用。如果只刪其中一個 task，就要兩條串列都拿掉（作業第 5 題）。
+- 第 1 行：版面是 `pid` 0～3、`name` 4～15、`all` 16～31、`run` 32～47，共 48 byte。
+- 第 2 行：`all_tasks.next` 存的是 `init` 的 `&t->all`（`…020`），`list_entry` 減 16 退回 `t`（`…010`）。
+- 第 3、4 行：同樣的 `sshd`、`vim` 在兩條串列上都走得到。走哪一條串列，第三個參數就寫那一條用的成員名：寫 `all` 減 16，寫 `run` 減 32。寫錯成員名，就會退到錯的位址。
+- 第 5 行：`_safe` 版把每個 task 都 `list_del` 掉了，`all_tasks` 回到指向自己，也就是空串列。ASan 沒有報錯：沒有洩漏，也沒有釋放後使用。
+
+釋放時只從 `all_tasks` 拿下來，沒有從 `run_queue` 拿下來。所以 `free` 完以後，`run_queue.next` 還指著已經被 `free` 掉的 `sshd` 裡的 `run`。這裡不出事，只是因為程式接著就結束了，再也沒有走 `run_queue`。如果只刪其中一個 task、程式還要繼續跑，就要兩條串列都拿下來再 `free`（作業第 5 題）。kernel 的 `struct task_struct` 裡有十幾個 `list_head`（`tasks`、`children`、`sibling`……），同一個行程同時在「全部行程」「父行程的子行程」等好幾條串列上，就是這種用法。
 
 ### `container_of` 編出來是一條減法
 
-`to_task.c`（檔案：[`to_task.c`](../small-project/s1-11-malloc-list/examples/klist/to_task.c)）：
+這一段要回答：**`container_of` 在執行時要花多少成本？** 把它編成組合語言看。`to_task.c`（檔案：[`to_task.c`](../small-project/s1-11-malloc-list/examples/klist/to_task.c)）：
 
 ```c
 #include "mylist.h"
@@ -1390,12 +1640,19 @@ from_run:
 	ret
 ```
 
-- 整個 `container_of` 就是一條 `leaq -偏移(%rdi), %rax`：`%rax = p - 16`（`lea` 拿來做加減，[第 4 課](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md)）。沒有查表、沒有執行時的成本，偏移在編譯時就算好了。
-- 反過來，如果把 `all` 放在 `struct` 的第一個欄位，偏移是 0，`container_of` 連減法都不用（只剩 `movq %rdi, %rax`）。
+逐行看 `from_all`：
+
+- 參數 `p` 放在 `%rdi`（第一個參數用 `%rdi`，[第 5 課第五節〈參數與回傳值放哪裡〉](./x86-64組合語言入門二-call與ret、堆疊框、參數與呼叫慣例.md#五參數與回傳值放哪裡)）。
+- `leaq -16(%rdi), %rax`：`%rax = %rdi - 16`。`lea` 只算位址、不讀記憶體（[第 4 課〈`lea`：只算位址，不碰記憶體〉](./x86-64組合語言入門-暫存器、mov與lea、cmp與條件跳躍.md#lea只算位址不碰記憶體)），這裡就是拿來做減法。
+- `ret`：回傳值放在 `%rax`，就是 `p - 16`。
+
+`from_run` 一樣，只是減 32。整個 `container_of` 只剩一條減法：`offsetof` 在編譯時就算成常數 16、32，執行時沒有查表、沒有讀記憶體、沒有額外成本。
+
+如果把 `all` 改成 `struct` 的第一個欄位，偏移是 0，連減法都不用。本機實測，`struct t2 { struct list_head all; int pid; };` 的 `container_of` 編出來只剩一條 `movq %rdi, %rax`，把參數原樣當回傳值。
 
 ### 邊走邊 `free`：為什麼要 `_safe`
 
-`unsafe.c`（檔案：[`unsafe.c`](../small-project/s1-11-malloc-list/examples/klist/unsafe.c)）用普通的 `list_for_each_entry` 一邊走一邊 `free`：
+這一段要回答：**用普通的 `list_for_each_entry`，在迴圈裡 `free` 目前這個物件，會發生什麼事？** `unsafe.c`（檔案：[`unsafe.c`](../small-project/s1-11-malloc-list/examples/klist/unsafe.c)）建 3 個 `struct item`，接著一邊走一邊 `free`。第 24 行是 `list_for_each_entry` 那行，第 25 行是 `printf`，第 26 行是 `free`：
 
 ```c
 #include <stdio.h>
@@ -1429,6 +1686,59 @@ int main(void)
 }
 ```
 
+**第 1 步：把第 24 行的巨集展開**
+
+照[〈實驗：`mylist.h` 與 `tasks.c`〉](#實驗mylisth-與-tasksc)⑧ 的方法展開（`pos` = `it`、`member` = `node`；`node` 的偏移是 8，`list_entry` 就是減 8）：
+
+```c
+for (it = list_entry(head.next, struct item, node);
+     &it->node != &head;
+     it = list_entry(it->node.next, struct item, node))   /* ← 第三段要讀 it->node.next */
+{
+	printf("free %d\n", it->val);
+	free(it);                                            /* ← 迴圈體最後把 it free 掉 */
+}
+```
+
+第一圈的執行順序是：第一段讓 `it` 指向第 1 個 item → 迴圈體印 `free 1`，然後 `free(it)` → 第三段讀 `it->node.next`。**第三段在 `free(it)` 之後才執行**，讀的是剛剛還回去的那塊記憶體。
+
+**第 2 步：那塊記憶體在 `free` 之後裝著什麼**
+
+`struct item` 是 `int val`（4 byte）、補齊 4 byte、`node`（16 byte），共 24 byte。[第二節〈`malloc` 不清 0、`calloc` 清 0、`realloc` 會搬家〉](#實驗malloc-不清-0calloc-清-0realloc-會搬家)看過：`free` 時 glibc 把這塊放進 tcache，借用開頭 16 byte，寫進「下一塊的位址」和一個 8 byte 的檢查值。兩邊疊在一起：
+
+```text
+  偏移    struct item 的欄位       free 之後 glibc 寫進去的
+  0～3    val                    ┐
+  4～7    （補齊）                ┘ next（下一塊，編碼過）
+  8～15   node.next   ◀── 第三段讀這格 ── 檢查值（亂數）
+  16～23  node.prev                 （沒動）
+```
+
+第三段讀到的 `it->node.next` 已經不是第 2 個 item 的節點，而是 glibc 的檢查值，一個亂數。
+
+**第 3 步：拿亂數去退、去讀**
+
+第三段把這個亂數減 8 當成新的 `it`。第二段比 `&it->node`（亂數）跟 `&head`，不相等，所以進迴圈。迴圈體第 25 行讀 `it->val`，去讀一個沒有映射的位址，SIGSEGV。用 gdb 跑到當掉，看 `it` 是什麼（`-g -O0` 編譯，讓 gdb 印得出變數）：
+
+```text
+$ gcc -g -O0 unsafe.c -o unsafe_g
+$ gdb -q -batch -ex run -ex 'p it' -ex 'p &it->node' -ex 'p it->val' ./unsafe_g
+free 1
+
+Program received signal SIGSEGV, Segmentation fault.
+0x00005555555552a7 in main () at unsafe.c:25
+25			printf("free %d\n", it->val);
+$1 = (struct item *) 0xad833f6819347895
+$2 = (struct list_head *) 0xad833f681934789d
+Cannot access memory at address 0xad833f6819347895
+```
+
+- 印出 `free 1` 之後，當在第 25 行（`printf` 讀 `it->val`），不是第 26 行的 `free`，也不是第 24 行。
+- `$2` 的 `&it->node` 就是第三段讀到的檢查值；`$1` 的 `it` 是它減 8。檢查值每次執行都不一樣，所以這兩個位址每次跑都不同。
+- `$1` 的位址讀不到（`Cannot access memory`），所以讀 `it->val` 就 SIGSEGV。
+
+不開 gdb 直接跑，結果一樣是 segfault，結束狀態 139。編譯時 `-Wall` 已經警告了：
+
 ```text
 $ gcc -Wall -Wextra unsafe.c -o unsafe && ./unsafe; echo "exit=$?"
 In file included from unsafe.c:3:
@@ -1439,24 +1749,47 @@ free 1
 exit=139
 ```
 
+- 警告指著 [`mylist.h`](../small-project/s1-11-malloc-list/examples/klist/mylist.h) 第 66 行：就是 `list_for_each_entry` 的第三段 `pos = list_entry(pos->member.next, …)`。
+- 在終端機跑才看得到 `free 1`。`stdout` 接到管線時是全緩衝，當掉時還沒寫出去，所以什麼都看不到（[第 8 課〈輸出順序為什麼會變〉](./寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.md#輸出順序為什麼會變stdout-有緩衝stderr-沒有)）。
+
+**用 ASan 跑：抓在讀的那一刻**
+
 ```text
 $ gcc -Wall -Wextra -g -fsanitize=address unsafe.c -o unsafe_asan && ./unsafe_asan
 （同樣的警告省略）
 free 1
 =================================================================
-==21794==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000048 at pc 0x614910cef631 bp 0x7ffec7cbb6b0 sp 0x7ffec7cbb6a0
+==22679==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000048 at pc 0x5f71fbbb0631 bp 0x7ffd95cf4190 sp 0x7ffd95cf4180
 READ of size 8 at 0x503000000048 thread T0
-    #0 0x614910cef630 in main …/klist/unsafe.c:24
+    #0 0x5f71fbbb0630 in main …/klist/unsafe.c:24
 
+0x503000000048 is located 8 bytes inside of 24-byte region [0x503000000040,0x503000000058)
 freed by thread T0 here:
-    #0 0x7b07ab0fc4d8 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
-    #1 0x614910cef608 in main …/klist/unsafe.c:26
+    #0 0x73d9722fc4d8 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
+    #1 0x5f71fbbb0608 in main …/klist/unsafe.c:26
 （以下省略）
 ```
 
-- `for` 的第三段是 `pos = list_entry(pos->member.next, …)`：**`free(it)` 之後**才執行，讀的是已經還回去的 `it->node.next`。ASan 報在第 24 行（`for` 那行），讀 8 byte（一個指標）。
-- 一般執行印出 `free 1` 之後 segfault（139）：第一圈 `free` 完，要走到第二個節點時就當了。（在終端機跑才看得到 `free 1`；`stdout` 接到管線時是全緩衝，當掉時還沒寫出去，什麼都看不到。）為什麼會當：`struct item` 的 `node` 在偏移 8，`node.next` 剛好落在 glibc `free` 時寫進去的那 8 byte 檢查值上（第二節〈`malloc` 不清 0〉），讀出來是一個亂數位址。
-- `list_for_each_entry_safe(pos, n, …)` 在進迴圈體**之前**就把下一個存進 `n`，迴圈體裡 `free(pos)` 不影響下一步。規則：**迴圈裡會刪除或釋放目前這個節點，就用 `_safe`**。
+- `READ of size 8 … unsafe.c:24`：在第 24 行（`for` 的第三段）讀了 8 byte，也就是一個指標 `it->node.next`。
+- `located 8 bytes inside of 24-byte region`：讀的位置在那塊 24 byte 的第 8 byte，就是第 2 步圖裡 `node.next` 那一格。
+- `freed by … unsafe.c:26`：這塊是第 26 行的 `free(it)` 還掉的。
+
+為什麼一般執行當在第 25 行，ASan 卻報第 24 行？一般執行時，第 24 行讀 `it->node.next` 本身不會出錯：那塊記憶體還在 heap 裡、讀得到，只是內容變成了檢查值。真正當掉，是下一行拿這個亂數去讀 `it->val`。ASan 把 `free` 掉的記憶體標成不能碰（[第三節〈② 釋放後使用〉](#②-釋放後使用uafc)），所以第 24 行一讀就被抓到，這才是錯誤真正發生的地方。
+
+**改法：用 `_safe` 版**
+
+```c
+struct item *it, *n;
+
+list_for_each_entry_safe(it, n, &head, node) {
+	printf("free %d\n", it->val);
+	free(it);
+}
+```
+
+`n` 在進迴圈體**之前**就存好了下一個 item（〈實驗〉⑨）。第三段做的是 `it = n`，再讀 `n->node.next`，這兩步都不碰已經 `free` 掉的 `it`。
+
+規則：**迴圈裡會刪除或釋放目前這個節點，就用 `_safe`**。
 
 ---
 
@@ -1464,7 +1797,9 @@ freed by thread T0 here:
 
 ### 問題：拿了三樣東西，第二樣失敗了
 
-一個函式依序拿好幾樣資源（開檔、配置記憶體、再開一個檔），任何一步失敗，都要把**前面已經拿到的**還回去，而且只能還那些。`early_return.c`（檔案：[`early_return.c`](../small-project/s1-11-malloc-list/examples/cleanup/early_return.c)）是「每個錯誤直接 `return`」的寫法：
+這一節要回答：**一個函式依序拿好幾樣資源，中途失敗時，怎麼保證「已經拿到的全部還掉、還沒拿到的不碰」？**
+
+例子是複製檔案的 `copy_file`，依序拿三樣東西：開來源檔（`in`）、配置緩衝區（`buf`）、開目的檔（`out`）。任何一步失敗，都要把**前面已經拿到的**還回去，而且只能還那些：還沒開的檔不能 `close`，還沒配置的指標不能 `free`。`early_return.c`（檔案：[`early_return.c`](../small-project/s1-11-malloc-list/examples/cleanup/early_return.c)）是「每個錯誤直接 `return`」的寫法，它漏還了東西：
 
 ```c
 #include <stdio.h>
@@ -1515,11 +1850,50 @@ int main(int argc, char *argv[])
 }
 ```
 
-要每個 `return` 前面補上正確的那幾個 `close`／`free`，就得在四個地方寫四份不同的清理；以後中間多拿一樣資源，每個出口都要記得改。這正是 bug 的溫床。
+每個出口「這時已經拿到什麼、`return` 前要還什麼」都不一樣：
+
+| 出口 | 這時已經拿到 | `return` 前要還 | [`early_return.c`](../small-project/s1-11-malloc-list/examples/cleanup/early_return.c) 有還嗎 |
+|---|---|---|---|
+| `open(src)` 失敗 | 無 | 無 | 不用還 |
+| `malloc` 失敗 | `in` | `close(in)` | 沒有 |
+| `open(dst)` 失敗 | `in`、`buf` | `free(buf)`、`close(in)` | 沒有 |
+| `write` 失敗 | `in`、`buf`、`out` | `close(out)`、`free(buf)`、`close(in)` | 沒有 |
+| 正常結束 | `in`、`buf`、`out` | `close(out)`、`free(buf)`、`close(in)` | 有 |
+
+照這張表在每個 `return` 前補上清理，函式會變成這樣（只列出口的部分）：
+
+```c
+	buf = malloc(BUFSZ);
+	if (!buf) {
+		perror("malloc");
+		close(in);
+		return -1;
+	}
+	out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (out < 0) {
+		perror(dst);
+		free(buf);
+		close(in);
+		return -1;
+	}
+	while ((n = read(in, buf, BUFSZ)) > 0)
+		if (write(out, buf, n) != n) {
+			close(out);
+			free(buf);
+			close(in);
+			return -1;
+		}
+	close(out);
+	free(buf);
+	close(in);
+	return n < 0 ? -1 : 0;
+```
+
+`free(buf)` 寫了 3 次，`close(in)` 寫了 4 次，`close(out)` 寫了 2 次。每個出口各寫一份不同長度的清理，以後中間再多拿一樣資源（例如在 `buf` 和 `out` 之間多配置一塊），它後面的每個出口都要記得補一行，漏一個就是洩漏。而且這種錯誤只在失敗時才會走到，平常測試測不出來。
 
 ### 寫法：標籤依「拿的相反順序」排在函式尾端
 
-`copy.c`（檔案：[`copy.c`](../small-project/s1-11-malloc-list/examples/cleanup/copy.c)）：
+`copy.c`（檔案：[`copy.c`](../small-project/s1-11-malloc-list/examples/cleanup/copy.c)）把所有清理寫在函式尾端，**每樣資源只還一次**，失敗時用 `goto` 跳進去：
 
 ```c
 #include <stdio.h>
@@ -1584,11 +1958,25 @@ int main(int argc, char *argv[])
 }
 ```
 
+先講一個讀這種程式要知道的事實：**標籤（`out_free:` 這種）只是一個位置的名字，不是函式，也不會讓程式停下來**。執行到標籤時會直接往下一行繼續走，這叫往下掉（fall through）。所以跳到 `out_free` 之後，會依序執行 `free(buf)`、`close(in)`、`return ret`，一路做到底。
+
 規則只有三條：
 
-1. **標籤的順序跟拿資源的順序相反**：最後拿的（`out`）最先還，像疊盤子。
-2. **失敗時跳到「還前一樣東西」的標籤**：`malloc` 失敗時，已經拿到的只有 `in`，就跳 `out_close_in`；開 `dst` 失敗時已經拿到 `in`、`buf`，跳 `out_free`，然後一路**往下掉（fall through）**，把 `buf`、`in` 依序還掉。
-3. **成功的路也走同一個出口**：`ret = 0;` 之後直接往下掉，三樣都還，回傳 `ret`。整個函式只有一個 `return`。
+1. **標籤的順序跟拿資源的順序相反**：拿的順序是 `in` → `buf` → `out`，尾端的清理就排成 `close(out)` → `free(buf)` → `close(in)`。最後拿的最先還，像疊盤子。
+2. **失敗時，跳到「還前一樣東西」的標籤**：失敗的那一步沒拿到東西，要還的是它前面那一樣。
+3. **成功的路也走同一個出口**：`ret` 一開始設成 `-1`（失敗），只有全部做完才設成 `0`。`ret = 0;` 的下一行就是 `out_close_out:`，往下掉把三樣都還掉，再 `return ret`。整個函式只有一個 `return`。
+
+每一種情況實際執行了哪幾行：
+
+| 情況 | 這時已經拿到 | 跳到 | 往下掉依序執行 | 回傳 |
+|---|---|---|---|---|
+| `open(src)` 失敗 | 無 | `out` | `return ret` | `-1` |
+| `malloc` 失敗 | `in` | `out_close_in` | `close(in)` → `return ret` | `-1` |
+| `open(dst)` 失敗 | `in`、`buf` | `out_free` | `free(buf)` → `close(in)` → `return ret` | `-1` |
+| `write` 或 `read` 失敗 | `in`、`buf`、`out` | `out_close_out` | `close(out)` → `free(buf)` → `close(in)` → `return ret` | `-1` |
+| 成功 | `in`、`buf`、`out` | 不跳，`ret = 0` 後往下掉 | `close(out)` → `free(buf)` → `close(in)` → `return ret` | `0` |
+
+對照上一段的表，每一列「依序執行」的清理，剛好就是「這時已經拿到」的那幾樣，不多也不少。
 
 ```mermaid
 flowchart TD
@@ -1603,9 +1991,11 @@ flowchart TD
     F --> D --> E --> Z
 ```
 
-圖要看的是右下那一串：所有路最後都落在同一條「往下掉」的清理鏈上，差別只在從哪一格進去。
+圖要看的是右下那一串：所有路最後都落在同一條「往下掉」的清理鏈上，差別只在從哪一格進去。以後在 `buf` 和 `out` 之間多拿一樣資源，只要做兩件事：在清理鏈裡 `out_free` 的上面加一個標籤和一行還它的程式，再把後面失敗時的 `goto` 改成跳到新標籤。其他出口都不用動。
 
 ### 實驗：兩個版本在「`dst` 打不開」時
+
+讓目的檔的路徑指向一個不存在的資料夾（`nodir/`），`open(dst)` 就會失敗。這時已經拿到 `in` 和 `buf`，照上面的表應該還這兩樣。兩個版本都用 ASan 編，看有沒有洩漏：
 
 ```text
 $ printf 'hello\nworld\n' > in.txt
@@ -1615,6 +2005,8 @@ $ ./copy in.txt nodir/out.txt; echo "exit=$?"
 nodir/out.txt: No such file or directory
 exit=1
 ```
+
+- `goto` 版本：`perror` 印出錯誤，結束狀態 1，ASan 沒有報洩漏，表示 `buf` 有被 `free`。
 
 ```text
 $ ./early in.txt nodir/out.txt; echo "exit=$?"
@@ -1631,10 +2023,10 @@ SUMMARY: AddressSanitizer: 4096 byte(s) leaked in 1 allocation(s).
 exit=1
 ```
 
-- `goto` 版本沒有洩漏；直接 `return` 的版本洩漏了 `buf` 的 4096 byte。
-- 正常情況（`./copy in.txt out.txt`）兩個版本都成功、結束狀態 0、`out.txt` 內容一樣（本機實測），差別只在錯誤路徑——**平常測試走不到的地方，就是 bug 藏的地方**。
+- 直接 `return` 的版本：洩漏 4096 byte，就是 [`early_return.c`](../small-project/s1-11-malloc-list/examples/cleanup/early_return.c) 第 20 行 `malloc(BUFSZ)` 的那塊 `buf`。
+- 正常情況（`./copy in.txt out.txt`）兩個版本都成功，結束狀態 0，`out.txt` 內容一樣（本機實測）。差別只在錯誤路徑：**平常測試走不到的地方，就是 bug 藏的地方**。
 
-LSan 只管記憶體，沒還的檔案描述子（fd）它看不到。不開 ASan 重新編譯，用 `strace` 看（載入器自己的 `openat`／`close` 省略）：
+LSan 只管記憶體，沒還的檔案描述子（fd）它看不到。所以改用 `strace` 看 `in` 有沒有被 `close`：不開 ASan 重新編譯，只追 `openat` 和 `close` 兩個系統呼叫（載入器自己開關函式庫的那幾行省略）：
 
 ```text
 $ gcc -Wall -Wextra copy.c -o copy0 && gcc -Wall -Wextra early_return.c -o early0
@@ -1656,18 +2048,99 @@ nodir/out.txt: No such file or directory
 +++ exited with 1 +++
 ```
 
-- `copy0` 最後有 `close(3)`（`in`）；`early0` 沒有，fd 3 一直開到行程結束才被 kernel 收回。在跑很久的程式裡，每次失敗漏一個 fd，最後就會 `open` 失敗、`EMFILE`（Too many open files）。
-- 兩邊都有的 `close(4)` 不是我們的：那是 `perror` 自己 `dup` 了一份 fd 2 再關掉（[第 8 課課後討論第 6 章](./寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.md#6-perror-為什麼有時寫到-fd-3dup2-與-fd-2-的開檔模式)）。
+- 第 1 行：兩個版本都把 `in.txt` 開成 fd 3，也就是 `in`。
+- `copy0` 最後有 `close(3)`，`in` 還掉了；`early0` 沒有，fd 3 一直開到行程結束，才被 kernel 收回。在跑很久的程式裡，每失敗一次就漏一個 fd，累積到上限以後，`open` 就會失敗，錯誤是 `EMFILE`（Too many open files）。
+- 兩邊都有的 `close(4)` 不是 `copy_file` 做的：那是 `perror` 自己 `dup` 了一份 fd 2 再關掉（[第 8 課課後討論第 6 章](./寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.md#6-perror-為什麼有時寫到-fd-3dup2-與-fd-2-的開檔模式)）。
 
 ### kernel 的規定
 
-`Documentation/process/coding-style.rst` 第 7 節〈Centralized exiting of functions〉（[準則速查〈kernel coding style 全部 22 節速查〉](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#三kernel-coding-style-全部-22-節速查)）：
+kernel 的 [`Documentation/process/coding-style.rst`](https://docs.kernel.org/process/coding-style.html#centralized-exiting-of-functions) 第 7 節〈Centralized exiting of functions〉規定的就是這種寫法（[準則速查〈kernel coding style 全部 22 節速查〉](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#三kernel-coding-style-全部-22-節速查)），重點有三條：
 
-- 有好幾個出口、又要做共同的清理時，用 `goto` 跳到函式尾端；不需要清理的就直接 `return`。
-- **標籤名說它做什麼**（`out_free_buffer:`、`err_close_in:`），不要 `err1:`、`err2:`——中間插一個新資源時，數字編號全部要重排。
-- 小心「one err bug」：所有錯誤都跳同一個 `err:`，在那裡 `kfree(foo->bar)`，可是有些路徑上 `foo` 還是 `NULL`。標籤分開、各還各的就沒這個問題。
+**① 有好幾個出口、又要做共同的清理時，用 `goto` 跳到函式尾端；不需要清理的就直接 `return`。** 例如 `copy_file` 的 `open(src)` 失敗時什麼都還沒拿，kernel 的寫法可以直接 `return -1`，不一定要跳 `out`。
 
-為什麼 `goto` 在這裡可以用：大家反對的是到處亂跳、往回跳、跳進迴圈的 `goto`；這裡的 `goto` **只往前跳、只跳到函式尾端的清理區**，讀的人看到 `goto out_free` 就知道「這裡失敗了，接下來只是收拾」，主線從上往下一路讀完，沒有越包越深的 `if`／`else`。kernel 的驅動程式 `probe` 函式幾乎都長這樣。
+**② 標籤名寫它做什麼（`out_free_buffer:`、`err_close_in:`），不要寫 `err1:`、`err2:`。** 用編號的問題，攤開來看。用編號的寫法：
+
+```c
+	a = get_a();
+	if (!a)
+		goto err1;
+	b = get_b();
+	if (!b)
+		goto err2;
+	...
+err2:
+	put_a(a);
+err1:
+	return ret;
+```
+
+在 `a` 和 `b` 之間多拿一樣 `c` 之後：
+
+```c
+	a = get_a();
+	if (!a)
+		goto err1;
+	c = get_c();		/* 新的 */
+	if (!c)
+		goto err2;	/* 新的 c 用掉了 err2 這個編號 */
+	b = get_b();
+	if (!b)
+		goto err3;	/* 原本跳 err2，現在要改成 err3 */
+	...
+err3:
+	put_c(c);
+err2:
+	put_a(a);
+err1:
+	return ret;
+```
+
+在中間插一樣資源，它後面所有的編號都要跟著改，改漏一個就跳錯地方。標籤名寫成「這裡還什麼」（`out_put_a:`），插新的只要多一個新名字，舊的都不用動。
+
+**③ 小心「one err bug」：所有錯誤都跳同一個 `err:`。** 文件只給了 `err:` 那三行，前面拿資源的部分是我補上的：
+
+```c
+	foo = kmalloc(sizeof(*foo), GFP_KERNEL);
+	if (!foo)
+		goto err;
+	foo->bar = kmalloc(...);
+	if (!foo->bar)
+		goto err;
+	...
+err:
+	kfree(foo->bar);
+	kfree(foo);
+	return ret;
+```
+
+第一個 `kmalloc` 失敗時 `foo` 是 `NULL`，跳到 `err:` 以後第一行就要讀 `foo->bar`，等於對 `NULL` 取值。`kfree(NULL)` 是安全的，可是 `foo->bar` 這個讀取不安全。只有一個標籤，就沒辦法分出「這時 `foo` 有沒有拿到」。改成兩個標籤 `err_free_bar:`（`kfree(foo->bar)`）和 `err_free_foo:`（`kfree(foo)`），第一個失敗跳 `err_free_foo`，第二個失敗跳 `err_free_bar`，就是上一段「各還各的」的寫法。
+
+**為什麼這裡可以用 `goto`**：大家反對 `goto`，是因為到處亂跳、往回跳、跳進迴圈，讀的人追不到程式怎麼走。這裡的 `goto` **只往前跳、只跳到函式尾端的清理區**。讀的人看到 `goto out_free`，就知道「這裡失敗了，接下來只是收拾」。不用 `goto`、只用 `if` 也寫得出來，但會變成每拿一樣東西就多包一層：
+
+```c
+	in = open(src, O_RDONLY);
+	if (in >= 0) {
+		buf = malloc(BUFSZ);
+		if (buf) {
+			out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+			if (out >= 0) {
+				/* 真正的工作（read／write 迴圈）在第 4 層 */
+				close(out);
+			} else {
+				perror(dst);
+			}
+			free(buf);
+		} else {
+			perror("malloc");
+		}
+		close(in);
+	} else {
+		perror(src);
+	}
+	return ret;
+```
+
+真正要做的事被擠到第 4 層縮排，每樣資源的「失敗處理」也離「拿它的那一行」越來越遠，例如 `perror(src)` 在最下面。`goto` 版的主線從上往下一路讀完，縮排只有一層。kernel 驅動程式的 `probe` 函式（裝置接上時拿一堆資源的那個函式）幾乎都長這樣。
 
 ---
 
@@ -1715,7 +2188,7 @@ LSan 另有 `LSAN_OPTIONS`（例如 `suppressions=檔案`，忽略已知的洩�
 
 ### kernel 的串列 API
 
-本課 `mylist.h` 寫了 11 個（`LIST_HEAD_INIT`、`LIST_HEAD`、`INIT_LIST_HEAD`、`container_of`、`list_entry`、`list_add`、`list_add_tail`、`list_del`、`list_empty`、`list_for_each`、`list_for_each_entry`、`list_for_each_entry_safe`，加上內部用的 `__list_add`）。kernel 的 `include/linux/list.h` 有上百個（`list_move`、`list_splice`、`list_first_entry`、`list_for_each_entry_reverse`、`list_del_init`、`list_is_last`……，還有單向頭的雜湊串列 `hlist_*`），完整清單直接讀 `list.h`，每個都有註解。
+本課 `mylist.h` 寫了 12 個（`LIST_HEAD_INIT`、`LIST_HEAD`、`INIT_LIST_HEAD`、`container_of`、`list_entry`、`list_add`、`list_add_tail`、`list_del`、`list_empty`、`list_for_each`、`list_for_each_entry`、`list_for_each_entry_safe`，加上內部用的 `__list_add`）。kernel 的 `include/linux/list.h` 有上百個（`list_move`、`list_splice`、`list_first_entry`、`list_for_each_entry_reverse`、`list_del_init`、`list_is_last`……，還有單向頭的雜湊串列 `hlist_*`），完整清單直接讀 `list.h`，每個都有註解。
 
 ### Valgrind
 
