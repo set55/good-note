@@ -2386,9 +2386,9 @@ s     ├───────────────────────�
 <p><strong>核心關鍵</strong>（答到這幾點就算對）：</p>
 <ol>
 <li>錯。</li>
-<li>結果會少於 200 萬：<code>count++</code> 是「讀、加 1、寫回」三步，兩條執行緒交錯時，一邊的寫回蓋掉另一邊的，加 1 就遺失了；<code>volatile</code> 只保證每次都真的讀寫記憶體，不保證這三步不被打斷（不是原子操作）。</li>
+<li>結果會少於 200 萬；出事的是 <code>count++</code> 的「讀、加 1、寫回」被另一條執行緒插進來：兩邊讀到同一個舊值，各自寫回同一個新值，有一次加 1 遺失。</li>
 </ol>
-<p><strong>詳細說明</strong>：筆記的 <code>lostinc.c</code> 實測結果不到 200 萬，而且每次跑都不一樣。要正確就要用原子操作（kernel 的 <code>atomic_t</code>／<code>atomic_inc()</code>）或鎖。</p>
+<p><strong>詳細說明</strong>：<code>volatile</code> 只保證每次都真的讀寫記憶體，不保證這三步不被打斷（不是原子操作）；題目沒問 <code>volatile</code> 為什麼救不了，沒寫不扣（2026-11-27 改判後從核心關鍵移到這裡）。筆記的 <code>lostinc.c</code> 實測結果不到 200 萬，而且每次跑都不一樣。要正確就要用原子操作（kernel 的 <code>atomic_t</code>／<code>atomic_inc()</code>）或鎖。</p>
 </details>
 </li>
 <li>
@@ -2539,7 +2539,7 @@ s     ├───────────────────────�
 <span class="w">	</span><span class="nf">movq</span><span class="w">	</span><span class="mi">8</span><span class="p">(</span><span class="nv">%rax</span><span class="p">),</span><span class="w"> </span><span class="nv">%rax</span>
 <span class="w">	</span><span class="nf">jmp</span><span class="w">	</span><span class="p">*</span><span class="mi">8</span><span class="p">(</span><span class="nv">%rax</span><span class="p">)</span>
 </code></pre>
-<p>(1) <code>int (*op)(int, int);</code> 和 <code>int *op(int, int);</code> 各宣告了什麼？各用一句話寫。(2) 抓錯：<code>cmp_sub</code> 把 −2147483648 排到最後。指出錯的那一行，寫出改好的那一行。(3) 要在 <code>devread.c</code> 加一個新裝置 <code>random</code>，要改哪幾個地方？列出來就好（不用寫程式碼）。(4) <code>devices[]</code> 宣告成 <code>const</code>，決定性的好處是什麼？寫一句。(5) 預測：<code>dev_read</code> 的組合語言裡兩個 <code>8</code> 各是哪個欄位的偏移？如果在 <code>struct ops</code> 的 <code>open</code> <strong>前面</strong>再加一個 <code>int (*close)(void);</code>，<code>jmp</code> 那一行會變成什麼？</p>
+<p>(1) <code>int (*op)(int, int);</code> 和 <code>int *op(int, int);</code> 各宣告了什麼？各用一句話寫。(2) 抓錯：<code>cmp_sub</code> 把 −2147483648 排到最後。指出錯的那一行，寫出改好的那一行。(3) 要在 <code>devread.c</code> 加一個新裝置 <code>random</code>，要改哪幾個地方？列出來就好（不用寫程式碼）。(4) <code>devices[]</code> 宣告成 <code>const</code>，決定性的好處是什麼？寫一句。(5) 預測：<code>dev_read</code> 的組合語言裡兩個 <code>8</code> 各是哪個欄位的偏移？如果在 <code>struct ops</code> 的 <code>open</code> <strong>前面</strong>再加一個 <code>int (*close)(void);</code>，重新編譯後，<code>jmp</code> 那一行會變成什麼？（2026-11-27 補「重新編譯後」，內容沒變）</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>5-1</strong>【<a href="#%E5%87%BD%E5%BC%8F%E4%B9%9F%E6%9C%89%E4%BD%8D%E5%9D%80">第七節〈函式也有位址〉</a>】</p>
