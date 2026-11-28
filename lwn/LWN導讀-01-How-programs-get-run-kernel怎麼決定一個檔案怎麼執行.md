@@ -11,7 +11,7 @@
 **一句話結論：`execve()` 進到 kernel 之後，kernel 先把檔案開頭讀進一塊緩衝區，再拿去問每一個「格式處理器」（binfmt）認不認得；
 `#!` 腳本的處理器只是把直譯器換上去、改寫 `argv`，然後**重新問一輪**，直到遇到真正的 ELF 執行檔為止。**
 
-> 這篇是**導讀**，不是原文的翻譯：每一段在講什麼用我的話摘要，細節請讀原文。導讀的問題（[第八節](#八讀完要能回答的問題)）在對話裡回答，不排間隔複習。
+> 這篇是**逐段對照的導讀**：照原文的順序，每一段原文先引一句英文關鍵句，再用中文把整段完整重述（不是全文翻譯：原文有版權）；讀完[第三節](#三分段導讀)就不必再開原網頁。導讀的問題（[第八節](#八讀完要能回答的問題)）在對話裡回答，不排間隔複習。
 
 ---
 
@@ -26,6 +26,7 @@
 - [七、社群觀察](#七社群觀察)
 - [八、讀完要能回答的問題](#八讀完要能回答的問題)
 - [九、課後討論](#九課後討論)
+- [十、commit message 精讀](#十commit-message-精讀)
 
 ---
 
@@ -55,7 +56,7 @@
 
 ## 三、分段導讀
 
-原文分七段（第一段沒有標題）。
+原文分七段（第一段沒有標題）。下面照原文順序逐段對照：原文每一段是一則（¶1、¶2……），先引那段的一句英文關鍵句，再用中文把整段完整講一遍。原文的圖重畫在對應的那一則，下面附原圖連結；kernel 檔案連到原文根據的版本（v3.18）。
 
 **總覽圖：第 1 週七段在 `execve` 裡的位置**（方框裡的【段 N】是下面的第幾段；第 1 段是作者寫作的緣由，第 5 段是格式清單，不是步驟，所以圖上沒有）
 
@@ -79,40 +80,407 @@ flowchart TD
 - 看三個地方：字串在**問格式處理器之前**就放好了；`#!` 和 `binfmt_misc` 都只是「換一個要執行的檔案、再問一輪」，最後幾乎都落到 ELF；整張圖都在**一次** `execve` 裡發生。
 - 接下來 ELF 處理器做的事，見第 2 週[第三節的總覽圖](./LWN導讀-02-How-programs-get-run-ELF-binaries-kernel怎麼把ELF載入記憶體並跳進去.md#三分段導讀)。
 
-**1.（開頭）作者為什麼寫這篇**
-作者當時在實作一個新的系統呼叫 `execveat()`：跟 `execve()` 一樣，但用「已經開好的檔案描述符＋路徑」指定要執行的檔案（跟 `openat()` 那一族一樣）。
-做這件事的過程中把 `execve` 的路徑整個讀了一遍，於是寫成這兩篇文章。
+### 第 1 段：（開頭，沒有標題）作者為什麼寫這篇
 
-**2. The view from user space：從使用者空間看**
-- 到 3.18 為止，啟動新程式只有 `execve()` 這一條路。
-- `argv[0]` 是**呼叫者愛填什麼就填什麼**，kernel 不檢查它是不是程式的名字。
-- 執行腳本時，程式收到的 `argv` 會被改寫：直譯器的名字擠到最前面、腳本的路徑排在後面；`#!` 行如果有選項，會多一格。
-- 腳本可以拿另一個腳本當直譯器，一層包一層；包太多層會失敗，錯誤是 `ELOOP`。（[第四節](#四在本機實際看一次)實際跑給你看。）
+**¶1**
 
-**3. Into the kernel: struct linux_binprm：進到 kernel**
-- kernel 為這次執行準備一個 `struct linux_binprm`（binprm ＝ binary program），把「要執行的檔案」的所有資訊放進去。逐個欄位介紹：打開的檔案、檔名、直譯器名（為什麼要兩個名字：因為腳本）、新的記憶體空間、`argc`／`envc`、安全相關的欄位、身分（credentials）。
-- **最重要的一個欄位是 `buf`**：檔案開頭的一小段（當時 128 byte，現在 256 byte），拿來判斷這是什麼格式。
-- 然後把檔名、環境變數、`argv` 字串**複製到新程式的堆疊頂端**。文章用一個文字圖畫出這時堆疊上有什麼。
+> *"This is the first in pair of articles that describe how the kernel runs programs"*
 
-**4. Binary format handler iteration：輪流問每個格式處理器**
-- kernel 有一串 `struct linux_binfmt`，每個代表一種執行檔格式，裡面的 `load_binary` 是函式指標。
-- `search_binary_handler()` 拿著 `linux_binprm` **一個一個問**：回傳負的「不認得」就換下一個，認得就由它接手載入。
-- 處理器可以**遞迴**再問一輪（腳本就是這樣），有層數上限，超過就是 `ELOOP`。
-- 當時還有個舊機制：都不認得、看起來又像二進位檔時，試著載入名叫 `binfmt-XXXX` 的模組（現在已經拿掉，見第五節）。
+這是兩篇一組的文章的第一篇，講 kernel 怎麼執行程式，起點是使用者空間呼叫 [`execve()`](https://man7.org/linux/man-pages/man2/execve.2.html)。作者剛實作了一個新的系統呼叫 [`execveat()`](https://man7.org/linux/man-pages/man2/execveat.2.html)：它是 `*at()` 那一族的寫法，用「一個已經打開的檔案描述符＋一個路徑」指定要執行的檔案（跟 `openat()` 一樣）。有了它，[`fexecve()`](https://man7.org/linux/man-pages/man3/fexecve.3.html)（直接執行一個 fd 指向的檔案）就不必再靠 `/proc` 檔案系統來實作；這對 [Capsicum](https://lwn.net/Articles/604015/) 這類沙箱很重要，因為沙箱裡的程式通常碰不到 `/proc`。這一篇講「各種格式共用的執行機制」，下一篇（第 2 週）講 ELF。
 
-**5. Binary formats：有哪些格式**
-列出當時所有的格式處理器：`#!` 腳本、`binfmt_misc`、ELF、a.out、flat、還有幾個很冷門的。設定在 `fs/Kconfig.binfmt`。
+**¶2**
 
-**6. Script invocation: binfmt_script.c：`#!` 是怎麼處理的**
-- 開頭是 `#!` 的檔案由 `fs/binfmt_script.c` 處理：從 `buf` 裡解析出直譯器路徑和（可能有的）一個參數字串。
-- 改寫堆疊上的參數：拿掉原本的 `argv[0]`，依序放進腳本路徑、`#!` 行的參數、直譯器名。
-- 把「要執行的檔案」換成直譯器、重讀它的開頭到 `buf`，然後**回去重新問一輪**格式處理器。
-- 只看 `buf` 那一段，所以 `#!` 行太長會被截斷。
+> *"I explored the existing execve() implementation, and so these articles present the details of that functionality."*
 
-**7. Miscellaneous interpreter detection: binfmt_misc.c：用設定檔加新格式**
-- `binfmt_misc` 讓系統管理者**在執行期**告訴 kernel：「開頭是這幾個 byte（或副檔名是 X）的檔案，用這個直譯器跑」，設定介面是 `/proc/sys/fs/binfmt_misc/` 這個特殊檔案系統。
-- 文章的例子是 Java 的 `.class`（開頭 `0xCAFEBABE`）；鏈可以是 misc → 腳本 → ELF。
-- 第四節有本機現成的例子：Ubuntu 用它讓 `.pyc` 檔可以直接執行。
+做 `execveat()` 的過程中，作者把現有的 `execve()` 實作整個讀過一遍，這兩篇就是把讀到的細節寫下來。
+
+### 第 2 段：The view from user space——從使用者空間看
+
+**¶1**
+
+> *"Before diving into the kernel, we'll start by exploring the behavior of program execution from user space"*
+
+進 kernel 之前，先從使用者空間看「執行一支程式」的行為（作者也推薦 [The Linux Programming Interface](https://man7.org/tlpi/index.html) 第 27 章講同一件事）。到 Linux 3.18 為止，**啟動新程式的系統呼叫只有 `execve()` 一個**，原型是：
+
+```c
+int execve(const char *filename, char *const argv[], char *const envp[]);
+```
+
+**¶2**
+
+> *"The filename argument specifies the program to be executed"*
+
+`filename` 是要執行的程式；`argv` 和 `envp` 是兩個以 NULL 結尾的字串陣列，分別是參數和環境變數。作者寫了兩支小程式來觀察：一支「呼叫端」程式 `do_execve`，固定拿參數 `"zero"`、`"one"`、`"two"` 和環境變數 `ENVVAR1=1`、`ENVVAR2=2` 去 `execve` 命令列指定的檔案；另一支「被執行端」`show_info`，把自己收到的 `argv` 和 [`environ`](https://man7.org/linux/man-pages/man7/environ.7.html) 全部印出來。（兩支程式在原文的附錄頁；本機自己寫的版本與實測在[第四節](#四在本機實際看一次)。）
+
+**¶3**
+
+> *"Notice, though, that the argv[0] for the invoked binary is just the value specified by the caller of execve()"*
+
+用 `do_execve` 去執行 `show_info`（一支編譯好的執行檔）：參數和環境變數原封不動傳過去，`show_info` 印出 `argv[0]` 是 `zero`、`argv[1]` 是 `one`、`argv[2]` 是 `two`，環境變數只有那兩個。要注意的是 **`argv[0]` 就是呼叫端填的值**（這裡是 `"zero"`）：`execve()` 既不要求、也不檢查它是不是程式的名字，「`argv[0]` 是程式名」只是慣例。
+
+**¶4**
+
+> *"Things change slightly when the program being invoked is a script rather than a binary program."*
+
+被執行的換成腳本，情況就有點不一樣。作者寫了一個做同樣事情的 shell 腳本 `show_info.sh`，同樣用 `do_execve` 去執行它：這次印出 `$0` 是 `./show_info.sh`、`$1` 是 `one`、`$2` 是 `two`，環境變數除了那兩個，還多了一個 `PWD=…`（作者的目前目錄）。
+
+**¶5**
+
+> *"First, the environment has gained an extra PWD value, indicating the current directory."*
+
+跟上一個實驗比有兩個差別：一是環境多了 `PWD`（目前目錄）；二是 `$0`（相當於 `argv[0]`）變成腳本的檔名，不是呼叫端填的 `"zero"`。這兩個差別來源不同：`PWD` 是直譯器 `/bin/sh` 自己加的，**參數的改變卻是 kernel 做的**。為了證明是 kernel，作者寫了一個腳本 `wrapper`，內容只有一行 `#!./show_info`（拿 `show_info` 這支執行檔當直譯器），再用 `do_execve` 去執行 `wrapper`。這次中間沒有 shell，`show_info` 印出來的是：
+
+| | 值 |
+|---|---|
+| `argv[0]` | `./show_info`（`#!` 行寫的直譯器） |
+| `argv[1]` | `./wrapper`（腳本的路徑） |
+| `argv[2]`、`argv[3]` | `one`、`two`（呼叫端原本的參數） |
+| 環境變數 | 只有 `ENVVAR1=1`、`ENVVAR2=2`（沒有 `PWD`：沒有 shell 經手） |
+
+**¶6**
+
+> *"More specifically, the kernel has removed the first ("zero") argument and replaced it with two arguments"*
+
+更精確地說：kernel 拿掉了第一個參數（`"zero"`），換成兩個參數——直譯器的名字（從腳本第一行讀來的）和腳本的檔名。如果第一行在直譯器後面還有選項（作者舉的例子是 `awk -f` 這種用法），會**再多一個參數**，裡面是**全部選項合成的一個字串**。作者的 `wrapper_args` 第一行是 `#!./show_info -a -b -c`，執行後 `argv[0]` 是 `./show_info`、`argv[1]` 是 **`-a -b -c`（一個字串，不是三個）**、`argv[2]` 是 `./wrapper_args`，後面才是 `one`、`two`。
+
+**¶7**
+
+> *"each such alteration effectively pushes the wrapper script name in at argv[1]"*
+
+腳本的直譯器可以又是一個腳本，一層包一層，每包一層就把那一層腳本的名字擠進 `argv[1]`，其他的往後推。作者用一張表排出 `./wrapper2`～`./wrapper5`（`wrapperN` 的直譯器是 `wrapper(N-1)`，最裡面的 `wrapper` 直譯器是 `show_info`）各自收到的參數。重畫成表（每一欄是一次執行，往下讀是 `argv[0]`、`argv[1]`……）：
+
+| | 執行 `./wrapper` | 執行 `./wrapper2` | 執行 `./wrapper3` |
+|---|---|---|---|
+| `argv[0]` | `./show_info` | `./show_info` | `./show_info` |
+| `argv[1]` | `./wrapper` | `./wrapper` | `./wrapper` |
+| `argv[2]` | `one` | `./wrapper2` | `./wrapper2` |
+| `argv[3]` | `two` | `one` | `./wrapper3` |
+| `argv[4]` | | `two` | `one` |
+| `argv[5]` | | | `two` |
+
+原圖：[How programs get run〈The view from user space〉](https://lwn.net/Articles/630727/)（原圖是文字畫的格子，畫到 `./wrapper5`；作者是從「每一層把 `argv[0]` 換掉」的方向畫：`zero` → `./wrapper4` → `./wrapper3` → … → `./show_info`）。
+
+**¶8**
+
+> *"once there are too many levels of wrappers, the process fails with ELOOP"*
+
+但層數有上限：包太多層，執行就失敗，錯誤是 `ELOOP`。作者的 `./wrapper6` 執行失敗，印出 `Too many levels of symbolic links`——這是 `ELOOP` 的 `strerror` 文字，本來是給「符號連結繞圈」用的，這裡借來表示「直譯器包太多層」。
+
+### 第 3 段：Into the kernel: struct linux_binprm——進到 kernel
+
+**¶1**
+
+> *"build a new struct linux_binprm instance that describes the current program invocation operation"*
+
+進到 kernel 這一邊（系統呼叫怎麼從使用者空間進來，作者連到[之前的一篇文章](https://lwn.net/Articles/604515/)），起點是 [`fs/exec.c`](https://github.com/torvalds/linux/blob/v3.18/fs/exec.c) 的 `do_execve_common()`。它的主要工作是建立一個新的 `struct linux_binprm`（定義在 [`include/linux/binfmts.h`](https://github.com/torvalds/linux/blob/v3.18/include/linux/binfmts.h)；binprm ＝ binary program），描述「這一次執行」。接下來逐個介紹它的欄位。
+
+**¶2**
+
+> *"this allows the kernel to read the file contents and decide how to handle the file."*
+
+- `file`：指向要執行的檔案打開後的 `struct file`。有了它，kernel 才能讀檔案的內容，決定怎麼處理這個檔案。
+
+**¶3**
+
+> *"we'll see later why there are two distinct fields here."*
+
+- `filename` 和 `interp`：一開始**兩個都設成同一個名字**（要執行的檔名）。為什麼要兩個欄位，第 6 段會講（答案：腳本）。
+
+**¶4**
+
+> *"In particular, the new program's virtual memory ends at the highest possible address for the architecture"*
+
+- `bprm_mm_init()` 配置並設定新程式的記憶體結構：一個 `struct mm_struct`（整個行程的記憶體描述）和一個 `struct vm_area_struct`（一段位址區間，這裡先給堆疊用）。新程式的虛擬記憶體結束在**這個架構最高的可用位址**，堆疊從那裡往下長。
+
+**¶5**
+
+> *"The value of p will be updated (downward) as more information is added to the new program's stack."*
+
+- `p`：一開始指著新程式記憶體空間的最頂端（留一格給最後的 NULL 結尾標記）。之後每往新堆疊放一樣東西，`p` 就往下移。
+
+**¶6**
+
+> *"so that this information can be propagated to the new program later in the invocation process."*
+
+- `argc`、`envc`：參數和環境變數各有幾個。先記在這裡，後面才能交給新程式。
+
+**¶7**
+
+> *"The Linux Security Module (LSM) may subsequently use this information to deny the program execution operation."*
+
+- `unsafe`：一個位元遮罩，記錄「這次執行可能不安全」的理由，例如這個行程正被 [`ptrace()`](https://man7.org/linux/man-pages/man2/ptrace.2.html) 追蹤，或設了 [`PR_SET_NO_NEW_PRIVS`](https://lwn.net/Articles/475678/)（保證之後不會再拿到更高權限）。LSM（Linux Security Module，Linux 安全模組）之後可以根據它拒絕這次執行。
+
+**¶8**
+
+> *"These are generally inherited from the process that called execve()"*
+
+- `cred`：另外配置的 `struct cred`，新程式的身分（credentials：UID、GID、能力）。通常照抄呼叫 `execve()` 的那個行程；但程式檔設了 setuid 或 setgid 位元時，身分會改變。setuid／setgid 也會關掉一些「相容舊系統」的 [personality](https://man7.org/linux/man-pages/man2/personality.2.html) 功能（它們可能被拿來繞過安全機制），要清掉哪幾個位元先記在 `per_clear`，之後才清。
+
+**¶9**
+
+> *"other LSM implementations chain this behavior into their own implementations of the hook"*
+
+- `security`：給 LSM 放自己資料的地方。kernel 透過 `security_bprm_set_creds()`（LSM 的 `bprm_set_creds` 掛勾）通知 LSM 這次執行。預設的實作只做一件事：依照程式檔的「檔案能力」（file capabilities）調整新程式的 [Linux capabilities](https://man7.org/linux/man-pages/man7/capabilities.7.html)；Smack、SELinux 這些 LSM 在自己的掛勾裡先做預設那件事，再加上自己的處理。
+
+**¶10**
+
+> *"This data will be used later to detect the binary format so it can be processed appropriately."*
+
+- `buf`：存放檔案的**前 128 byte**（大小定義在 [`include/uapi/linux/binfmts.h`](https://github.com/torvalds/linux/blob/v3.18/include/uapi/linux/binfmts.h) 的 `BINPRM_BUF_SIZE`；現在是 256），之後拿來判斷這是哪一種格式。
+
+**¶11**
+
+> *"this function can be called again later to update those fields if a different file"*
+
+上面跟「檔案本身」有關的欄位（例如 `buf`、身分）是在裡面一層的 `prepare_binprm()` 設定的。之所以拆出來，是因為之後如果改成執行**另一個檔案**（例如腳本的直譯器），要再呼叫一次 `prepare_binprm()` 更新這些欄位。
+
+**¶12**
+
+> *"First, the program filename is pushed to the stack"*
+
+`linux_binprm` 準備好後，用 `copy_strings()`、`copy_strings_kernel()` 把字串複製到新程式堆疊的最上面，順序是：**先放程式的檔名**（它的位置記在 `exec` 欄位），**再放環境變數字串，最後放參數字串**。重畫原文的圖（上面是高位址）：
+
+```text
+        ┌──────────────────────────────┐ ← 記憶體上限（這個架構最高的位址）
+        │ NULL 指標（結尾標記）          │
+        ├──────────────────────────────┤
+        │ program_filename 字串         │ ← bprm->exec 記著它的位置
+        ├──────────────────────────────┤
+        │ envp[envc-1] 字串             │
+        │ …                             │
+        │ envp[0] 字串                  │
+        ├──────────────────────────────┤
+        │ argv[argc-1] 字串             │
+        │ …                             │
+        │ argv[0] 字串                  │ ← bprm->p 現在指著這裡（往下還會再放東西）
+        └──────────────────────────────┘
+```
+
+原圖：[How programs get run〈Into the kernel: struct linux_binprm〉](https://lwn.net/Articles/630727/)。這時放的只是**字串本身**；指向它們的指標陣列（`argv[]`、`envp[]`）要等第 2 週 ELF 處理器的 `create_elf_tables()` 才排。
+
+### 第 4 段：Binary format handler iteration: struct linux_binfmt——輪流問每個格式處理器
+
+**¶1**
+
+> *"the real business of program execution is performed in exec_binprm()"*
+
+真正的工作在 `exec_binprm()`，最主要的是它呼叫的 `search_binary_handler()`：它走過一串 `struct linux_binfmt`（同樣定義在 [`include/linux/binfmts.h`](https://github.com/torvalds/linux/blob/v3.18/include/linux/binfmts.h)），每一個代表一種執行檔格式的處理器。處理器可能放在可載入的模組裡，所以每用一個之前先 `try_module_get()`，保證用到一半它的模組不會被卸載。
+
+**¶2**
+
+> *"it does whatever is needed to prepare the program for execution and returns success"*
+
+每個處理器的 `load_binary()` 函式（函式指標）拿到這個 `linux_binprm`。如果它認得這種格式，就做完準備執行所需的一切，回傳成功（≥ 0）；不認得就回傳負的錯誤碼，迴圈接著問下一個處理器。
+
+**¶3**
+
+> *"However, recursion depth is limited to prevent infinite recursion, giving the ELOOP error behavior seen earlier."*
+
+腳本要靠直譯器才能跑，所以處理器（例如 `#!` 的處理器）可以**遞迴**地再呼叫 `search_binary_handler()`，而且沿用同一個 `linux_binprm`。遞迴深度有上限，避免無限遞迴——第 2 段 ¶8 的 `ELOOP` 就是這個上限造成的。
+
+**¶4**
+
+> *"allowing the LSM to make a decision on whether to allow the operation"*
+
+開始輪流問之前，先觸發 LSM 的 `bprm_check_security` 掛勾，讓 LSM 根據 `linux_binprm.security` 裡的狀態決定准不准這次執行。
+
+**¶5**
+
+> *"to allow for a more dynamic way of associating binary format handlers with formats"*
+
+如果每個處理器都不認得，而檔案開頭四個 byte 看起來像二進位檔，kernel 會試著載入一個名叫 `binfmt-XXXX` 的模組，`XXXX` 是第 3、4 個 byte 的十六進位值——這是 Linux 1.3.57（1996 年）加的老機制，讓「格式 → 處理器」的對應可以動態一點。後來有了更有彈性的 `binfmt_misc`（第 7 段）。（這個老機制現在已經拿掉，見[第五節](#五2015-年到現在改了什麼)。）
+
+### 第 5 段：Binary formats——有哪些格式
+
+**¶1**
+
+> *"gives us quite a collection of possible formats"*
+
+在原始碼裡找 `register_binfmt()` 和 `insert_binfmt()`（把處理器加進那一串的函式）的呼叫，可以找出不少格式，它們的設定選項在 [`fs/Kconfig.binfmt`](https://github.com/torvalds/linux/blob/v3.18/fs/Kconfig.binfmt)（原文寫成 `Kconfig.binfmts`，多了一個 s）：
+
+**¶2～¶9**（每一項一則）
+
+> *"Support for interpreted scripts, starting with a #! line."*
+
+| 檔案（v3.18） | 處理什麼 |
+|---|---|
+| [`fs/binfmt_script.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_script.c) | 開頭是 `#!` 的直譯式腳本 |
+| [`fs/binfmt_misc.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_misc.c) | 依**執行期設定**認得的各種格式 |
+| [`fs/binfmt_elf.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_elf.c) | ELF 執行檔（第 2 週的主角） |
+| [`fs/binfmt_aout.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_aout.c) | 傳統的 a.out 執行檔 |
+| [`fs/binfmt_flat.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_flat.c) | [flat 格式](https://elinux.org/UClinux_Shared_Library#Shared_FLAT)（沒有 MMU 的 uClinux 用） |
+| [`fs/binfmt_em86.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_em86.c) | 在 Alpha 機器上跑 Intel 的 ELF 執行檔 |
+| [`fs/binfmt_elf_fdpic.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_elf_fdpic.c) | [ELF FDPIC](https://elinux.org/UClinux_Shared_Library#FDPIC_ELF)（沒有 MMU 的系統用的 ELF 變體） |
+| [`fs/binfmt_som.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_som.c) | SOM 格式（HP-UX 在 PA-RISC 上的格式） |
+
+**¶10**
+
+> *"(plus a couple of other architecture-specific formats)."*
+
+另外還有幾個只屬於某個架構的格式。
+
+**¶11**
+
+> *"the next article will examine the ELF binary format"*
+
+這一篇接下來只看腳本和 `binfmt_misc` 兩個；大多數執行最後都落到 ELF，那留給下一篇。
+
+### 第 6 段：Script invocation: binfmt_script.c——`#!` 是怎麼處理的
+
+**¶1**
+
+> *"Files that start with the character sequence #! (and have the execute bit set) are treated as scripts"*
+
+開頭是 `#!`（而且有執行權限）的檔案當作腳本，由 [`fs/binfmt_script.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_script.c) 處理。它先看前兩個 byte 是不是 `#!`，是的話就切開第一行：**直譯器名字**是 `#!` 後面到第一個空白為止；**參數**是那行剩下的部分，去掉前後的空白（整段當成一個字串，所以第 2 段 ¶6 的 `-a -b -c` 是一個參數）。
+
+**¶2**
+
+> *"back when the struct linux_binprm object was created, only the first 128 bytes of the program were retrieved."*
+
+要注意：建立 `linux_binprm` 時只讀了檔案的前 128 byte（`buf`），所以 `#!` 那一行比這更長的部分會被**截掉**。
+
+**¶3**
+
+> *"the code then removes argv[0] from the top of the new program's stack"*
+
+解析完，程式碼把新堆疊最上方（位址最低的那一端，因為參數最後放）的 `argv[0]` 拿掉，換成下面三樣東西推進去，`argc` 跟著調整：
+
+**¶4～¶6**（三則各是一項）
+
+> *"the name of the interpreter program"*
+
+1. 程式的名字（腳本的路徑）——先推；
+2. （如果有）收集到的直譯器參數——再推；
+3. 直譯器程式的名字——最後推。
+
+因為堆疊往下長、最後推的在最低位址，所以讀出來的順序正好反過來：直譯器名、參數、腳本路徑。
+
+**¶7**
+
+> *"Taken together, this explains the user space behavior we observed at the beginning of the article"*
+
+這幾步合起來，就解釋了第 2 段看到的使用者空間行為。重畫原文的圖（上面是高位址）：
+
+```text
+        ┌──────────────────────────────┐ ← 記憶體上限
+        │ NULL 指標                     │
+        │ program_filename 字串         │
+        │ envp[envc-1] … envp[0] 字串   │
+        │ argv[argc-1] … argv[1] 字串   │ ← 原本的 argv[0]（"zero"）已經拿掉
+        ├──────────────────────────────┤
+        │ program_filename（腳本路徑）   │ ← 新的 argv[2]
+        │ (interpreter_args)            │ ← 新的 argv[1]，有參數才有
+        │ interpreter_filename          │ ← 新的 argv[0]
+        └──────────────────────────────┘
+```
+
+原圖：[How programs get run〈Script invocation: binfmt_script.c〉](https://lwn.net/Articles/630727/)。
+
+**¶8**
+
+> *"This explains why the linux_binprm structure refers to two strings"*
+
+接著它把 `linux_binprm` 改成指向直譯器：`interp` 改成直譯器的檔名，`filename` **保留**原本被執行的名字；`file` 換成打開直譯器得到的檔案，再把直譯器的前 128 byte 讀進 `buf`。這就是 `linux_binprm` 需要兩個名字的原因（第 3 段 ¶3 的伏筆）。
+
+**¶9**
+
+> *"If the interpreter is itself a script, then the interp value will be changed once again"*
+
+最後它遞迴呼叫 `search_binary_handler()`，用直譯器重新問一輪。如果直譯器本身又是腳本，`interp` 會再被改一次，而 `filename` 始終不變。
+
+### 第 7 段：Miscellaneous interpreter detection: binfmt_misc.c——用設定檔加新格式
+
+**¶1**
+
+> *"only searching on a couple of bytes is very limited"*
+
+第 4 段 ¶5 那個「看兩個 byte 載入模組」的機制很有限：比一比 [`file`](https://man7.org/linux/man-pages/man1/file.1.html) 指令認格式用的[一大堆特徵](https://github.com/file/file/tree/master/magic/Magdir)就知道；而且每加一種格式都要寫一個 kernel 模組，門檻很高。
+
+**¶2**
+
+> *"allows a more flexible and dynamic method of dealing with new formats"*
+
+`binfmt_misc`（「雜項二進位格式處理器」）提供更有彈性、可以動態調整的做法：系統管理者在**執行期**設定，設定介面是掛在 `/proc/sys/fs/binfmt_misc` 的一個特殊檔案系統。要設定兩件事：
+
+**¶3**
+
+> *"How to recognize a supported format, based on filename extension or a magic value at a particular offset."*
+
+- 怎麼認出這種格式：看**副檔名**，或看檔案開頭**某個位置的特定 byte**（魔術數字；位置必須在前 128 byte 內，因為只讀了那麼多）。
+
+**¶4**
+
+> *"The interpreter program to invoke, which will get the program filename passed to it as argv[1]"*
+
+- 要執行哪一支直譯器：它收到的 `argv[1]` 就是被執行的程式檔名。
+
+**¶5**
+
+> *"automatically invoke the JVM executable on them"*
+
+典型的用法是 Java：用開頭的 `0xCAFEBABE` 認出 `.class` 檔、用副檔名認出 `.jar` 檔，自動交給 JVM 執行。因為 `binfmt_misc` 沒辦法設定額外的參數，實際上要再包一層腳本。所以一條完整的鏈會是：`binfmt_misc` 處理器 → `#!` 腳本處理器 → ELF 處理器（執行 JVM 那支 ELF 執行檔）——而 ELF 處理器大概又會再去啟動 `ld.so`（那是第 2 週的故事）。
+
+**¶6**
+
+> *"is similar to the handler for script programs described above"*
+
+kernel 裡的實作（[`fs/binfmt_misc.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_misc.c)）跟上面的 `#!` 處理器很像，差別是：它先要在設定裡找有沒有符合的項目；而且像「拿掉 `argv[0]`」這類步驟變成**可以設定要不要做**。
+
+**¶7**
+
+> *"This recursion has to end at some point"*
+
+`#!` 和 `binfmt_misc` 兩個處理器最後都遞迴去執行直譯器，這個遞迴總要停下來。在現代的 Linux 上，幾乎都停在 ELF 執行檔——下一篇（第 2 週）的主題。
+
+### 句型拆解
+
+從上面的關鍵句挑 3 句結構最難的，拆開來讀。讀法：先找**主幹**（主詞＋動詞），其他部分都是掛在主幹上的修飾。
+
+**① 第 2 段 ¶3**
+
+> *"Notice, though, that the argv[0] for the invoked binary is just the value specified by the caller of execve()"*
+
+| 塊 | 原文 | 是什麼 | 中文 |
+|---|---|---|---|
+| 1 | **Notice**, | **主幹**：祈使句，主詞（you）省略 | 注意 |
+| 2 | though, | 插入語，夾在兩個逗號之間，「不過」 | 不過， |
+| 3 | that the argv[0] for the invoked binary | `notice` 的受詞是一個 `that` 子句；子句的主詞是 `the argv[0]`，`for the invoked binary` 修飾它 | 被執行的那支程式的 `argv[0]` |
+| 4 | is just the value | 子句的動詞＋補語 | 只是那個值 |
+| 5 | specified by the caller of execve() | 過去分詞片語，修飾 `the value`（＝ which is specified by …） | 由 `execve()` 的呼叫者指定的 |
+
+- 中文要倒過來排：「不過要注意，被執行程式的 `argv[0]`，只是 `execve()` 的呼叫者指定的那個值。」英文的修飾語放在名詞**後面**（`the value specified by …`），中文放在**前面**（「呼叫者指定的值」）。
+- **帶走的句型**：`Notice that X is just Y.`（注意 X 只是 Y）；`the N specified by …`（由……指定的 N）在文件裡到處都是。
+
+**② 第 2 段 ¶6**
+
+> *"More specifically, the kernel has removed the first ("zero") argument and replaced it with two arguments"*
+
+| 塊 | 原文 | 是什麼 | 中文 |
+|---|---|---|---|
+| 1 | More specifically, | 句首的副詞片語：「更精確地說」，承接上一句 | 更精確地說， |
+| 2 | **the kernel has removed** | **主幹**：主詞＋現在完成式（`has` ＋ 過去分詞） | kernel 拿掉了 |
+| 3 | the first ("zero") argument | `removed` 的受詞；括號是插入的說明（第一個參數就是 `"zero"`） | 第一個參數（`"zero"`） |
+| 4 | and replaced it | 第二個動詞，**跟第 2 塊共用 `has`**（＝ and has replaced it），`it` 指第一個參數 | 並把它換成 |
+| 5 | with two arguments | `replace A with B`（把 A 換成 B）的 B | 兩個參數 |
+
+- 兩個動詞共用一個 `has`，第二個動詞前面就不再寫 `has`：讀到 `and replaced` 要知道它也是現在完成式。
+- **帶走的句型**：`replace A with B`（把 A 換成 B）。寫 commit message 很常用：*Replace the open-coded loop with list_for_each_entry().*
+
+**③ 第 6 段 ¶1**
+
+> *"Files that start with the character sequence #! (and have the execute bit set) are treated as scripts"*
+
+| 塊 | 原文 | 是什麼 | 中文 |
+|---|---|---|---|
+| 1 | **Files** | **主詞** | 檔案 |
+| 2 | that start with the character sequence #! | 關係子句，修飾 `Files` | 開頭是 `#!` 這串字元的 |
+| 3 | (and have the execute bit set) | 括號裡是關係子句的第二個動詞（＝ that … and that have …）；`have X set` ＝「X 被設了」 | （而且設了執行權限位元的） |
+| 4 | **are treated** | **主幹的動詞**：被動式 | 被當成 |
+| 5 | as scripts | `treat A as B`（把 A 當成 B）的 B | 腳本 |
+
+- 主詞很長：從 `Files` 一直到右括號都是主詞，**動詞要等到 `are treated` 才出現**。讀長主詞的句子，先跳著找動詞（這裡是 `are`），主幹就出來了。
+- **帶走的句型**：`X that … are treated as Y.`（……的 X 被當成 Y）；`have the bit set`（設了那個位元）。
+
 
 ## 四、在本機實際看一次
 
@@ -546,3 +914,168 @@ strace -f -e trace=execve bash -c '(exec -a FAKE ./opt.sh x y)'   # 看 exec -a 
 - 常見的誤會是以為送出的是 `execve(FAKE, [FAKE, ./opt.sh, x, y])`。實際上：`pathname` 還是 `opt.sh` 的路徑（`FAKE` 不是檔案，填進去 kernel 會找不到）；`-a FAKE` 是**取代**第 0 格，不是多插一格，所以 `argv` 是 `["FAKE", "x", "y"]`。
 - 套上步驟三：第 1 步丟掉 `argv[0]`，`FAKE` 就在這裡消失；第 2 步插入的腳本路徑取自 `pathname`，所以第 3 行的 `argv[2]` 是完整路徑。
 - 這就是正文 ① 那句「腳本路徑是 kernel 另外放進去的」的證據：平常 `pathname` 與 `argv[0]` 一樣，看不出腳本路徑是從哪一個來的；把 `argv[0]` 換成 `FAKE`，結果 `FAKE` 沒出現，出現的是 `pathname`。
+
+## 十、commit message 精讀
+
+這週讀原文第 1 段 ¶1 提到的那一個系統呼叫——作者自己送進 kernel 的 `execveat()`。原文說他是做這個 patch 時把 `execve` 讀了一遍；這則 commit message 就是他說服維護者「為什麼需要它」的那份說明。
+
+> commit：[`51f39a1f0cea1cacf8c787f652f26dfee9611874`](https://github.com/torvalds/linux/commit/51f39a1f0cea1cacf8c787f652f26dfee9611874)（作者 David Drysdale；Linux 3.19；13 個檔案 +145 −15，最多的是 [`fs/exec.c`](https://github.com/torvalds/linux/blob/51f39a1f0cea1cacf8c787f652f26dfee9611874/fs/exec.c) +100 −13）。
+> （放在第十節，是因為這篇已經有第九節〈課後討論〉；規則是新的一節接在最後，不重排舊的編號。）
+
+### 1. 完整的 commit message
+
+```text
+syscalls: implement execveat() system call
+
+This patchset adds execveat(2) for x86, and is derived from Meredydd
+Luff's patch from Sept 2012 (https://lkml.org/lkml/2012/9/11/528).
+
+The primary aim of adding an execveat syscall is to allow an
+implementation of fexecve(3) that does not rely on the /proc
+filesystem, at least for executables (rather than scripts).  The
+current glibc version of fexecve(3) is implemented via /proc, which
+causes problems in sandboxed or otherwise restricted environments.
+
+Given the desire for a /proc-free fexecve() implementation, HPA
+suggested (https://lkml.org/lkml/2006/7/11/556) that an execveat(2)
+syscall would be an appropriate generalization.
+
+Also, having a new syscall means that it can take a flags argument
+without back-compatibility concerns.  The current implementation just
+defines the AT_EMPTY_PATH and AT_SYMLINK_NOFOLLOW flags, but other
+flags could be added in future -- for example, flags for new namespaces
+(as suggested at https://lkml.org/lkml/2006/7/11/474).
+
+Related history:
+ - https://lkml.org/lkml/2006/12/27/123 is an example of someone
+   realizing that fexecve() is likely to fail in a chroot environment.
+ - http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=514043 covered
+   documenting the /proc requirement of fexecve(3) in its manpage, to
+   "prevent other people from wasting their time".
+ - https://bugzilla.redhat.com/show_bug.cgi?id=241609 described a
+   problem where a process that did setuid() could not fexecve()
+   because it no longer had access to /proc/self/fd; this has since
+   been fixed.
+
+This patch (of 4):
+
+Add a new execveat(2) system call.  execveat() is to execve() as
+openat() is to open(): it takes a file descriptor that refers to a
+directory, and resolves the filename relative to that.
+
+In addition, if the filename is empty and AT_EMPTY_PATH is specified,
+execveat() executes the file to which the file descriptor refers.  This
+replicates the functionality of fexecve(), which is a system call in
+other UNIXen, but in Linux glibc it depends on opening
+"/proc/self/fd/<fd>" (and so relies on /proc being mounted).
+
+The filename fed to the executed program as argv[0] (or the name of the
+script fed to a script interpreter) will be of the form "/dev/fd/<fd>"
+(for an empty filename) or "/dev/fd/<fd>/<filename>", effectively
+reflecting how the executable was found.  This does however mean that
+execution of a script in a /proc-less environment won't work; also,
+script execution via an O_CLOEXEC file descriptor fails (as the file
+will not be accessible after exec).
+
+Based on patches by Meredydd Luff.
+
+Signed-off-by: David Drysdale
+Cc: Meredydd Luff
+Cc: Shuah Khan
+Cc: Eric W. Biederman
+Cc: Andy Lutomirski
+Cc: Alexander Viro
+Cc: Thomas Gleixner
+Cc: Ingo Molnar
+Cc: H. Peter Anvin
+Cc: Kees Cook
+Cc: Arnd Bergmann
+Cc: Rich Felker
+Cc: Christoph Hellwig
+Cc: Michael Kerrisk
+Signed-off-by: Andrew Morton
+Signed-off-by: Linus Torvalds
+```
+
+（GitHub 網頁把內文的換行壓平了，這裡照 kernel 慣例每行約 72 字重排、段落照內容分；文字一字不改。trailer 原本後面都有 email，這裡拿掉。）
+
+### 2. 格式：這則比上週那則多了什麼
+
+| 部分 | 這則的內容 | 說明 |
+|---|---|---|
+| **標題** | `syscalls: implement execveat() system call` | `子系統: ` ＋ 祈使句（`implement`，動詞原形） |
+| **系列說明**（cover letter） | 從 `This patchset adds…` 到 `Related history` 的清單 | 一組 patch（這組有 4 個）的總說明：**為什麼**需要這個功能、以前誰提過、相關的 bug。Andrew Morton 收 patch 時把它併進第一個 patch 的 commit message 裡 |
+| **這個 patch 的說明** | `This patch (of 4):` 之後 | 這一個 patch 做了什麼、行為細節、已知的限制 |
+| **致謝** | `Based on patches by Meredydd Luff.` | 根據別人的舊 patch 改寫時要寫明 |
+| **trailer** | 1 個作者的 Signed-off-by、13 個 Cc、2 個收的人的 Signed-off-by | 見下面 |
+
+trailer 的路徑：作者 David Drysdale 簽名 → 副本寄給 13 個相關的人（系統呼叫、安全、man page 的維護者，例如 Michael Kerrisk 是 man page 維護者、Kees Cook 管安全加固）→ Andrew Morton 收進他的 `-mm` 樹並簽名 → Linus Torvalds 合進主線並簽名。**每經過一個人的手就多一個 Signed-off-by**，所以從 trailer 讀得出這個 patch 走了哪條路。
+
+### 3. 逐句讀
+
+**系列說明**
+
+| 原文 | 中文 |
+|---|---|
+| This patchset adds execveat(2) for x86, and is derived from Meredydd Luff's patch from Sept 2012. | 這組 patch 替 x86 加上 `execveat(2)`，是從 Meredydd Luff 2012 年 9 月的 patch 改來的。 |
+| The primary aim of adding an execveat syscall is to allow an implementation of fexecve(3) that does not rely on the /proc filesystem, at least for executables (rather than scripts). | 加 `execveat` 的主要目的，是讓 `fexecve(3)` 可以不靠 `/proc` 檔案系統來實作——至少對執行檔（不是腳本）是這樣。 |
+| The current glibc version of fexecve(3) is implemented via /proc, which causes problems in sandboxed or otherwise restricted environments. | 目前 glibc 的 `fexecve(3)` 是透過 `/proc` 實作的，這在沙箱或其他受限制的環境裡會出問題。 |
+| Given the desire for a /proc-free fexecve() implementation, HPA suggested that an execveat(2) syscall would be an appropriate generalization. | 既然大家想要一個不用 `/proc` 的 `fexecve()`，HPA（H. Peter Anvin）建議：做一個 `execveat(2)` 系統呼叫，會是恰當的一般化做法。 |
+| Also, having a new syscall means that it can take a flags argument without back-compatibility concerns. | 另外，開一個新的系統呼叫，就能加一個旗標參數，不必擔心向下相容。 |
+| The current implementation just defines the AT_EMPTY_PATH and AT_SYMLINK_NOFOLLOW flags, but other flags could be added in future. | 目前只定義了 `AT_EMPTY_PATH` 和 `AT_SYMLINK_NOFOLLOW` 兩個旗標，但以後可以再加別的（例如跟新的命名空間有關的）。 |
+| Related history: … | 相關的歷史：有人發現 `fexecve()` 在 chroot 環境裡大概會失敗；Debian 有個 bug 要求在 man page 寫明它需要 `/proc`，「免得別人白費時間」；Red Hat 有個 bug 是做過 `setuid()` 的行程因為碰不到 `/proc/self/fd` 而不能 `fexecve()`（這個已經修好了）。 |
+
+**這個 patch 的說明**
+
+| 原文 | 中文 |
+|---|---|
+| Add a new execveat(2) system call. | 新增 `execveat(2)` 系統呼叫。（祈使句，跟標題同一個語氣） |
+| execveat() is to execve() as openat() is to open(): it takes a file descriptor that refers to a directory, and resolves the filename relative to that. | `execveat()` 之於 `execve()`，就像 `openat()` 之於 `open()`：它拿一個指向目錄的檔案描述符，檔名從那個目錄算起。 |
+| In addition, if the filename is empty and AT_EMPTY_PATH is specified, execveat() executes the file to which the file descriptor refers. | 另外，檔名是空字串而且指定了 `AT_EMPTY_PATH` 時，`execveat()` 執行的就是那個 fd 本身指向的檔案。 |
+| This replicates the functionality of fexecve(), which is a system call in other UNIXen, but in Linux glibc it depends on opening "/proc/self/fd/<fd>". | 這就是 `fexecve()` 的功能；它在別的 Unix 上是系統呼叫，但在 Linux 的 glibc 裡要靠打開 `/proc/self/fd/<fd>`（所以需要掛載 `/proc`）。 |
+| The filename fed to the executed program as argv[0] … will be of the form "/dev/fd/<fd>" … or "/dev/fd/<fd>/<filename>", effectively reflecting how the executable was found. | 交給被執行程式當 `argv[0]` 的檔名（或交給直譯器的腳本名），會是 `/dev/fd/<fd>`（檔名空的時候）或 `/dev/fd/<fd>/<檔名>` 這種形式，等於反映出「這個執行檔是怎麼找到的」。 |
+| This does however mean that execution of a script in a /proc-less environment won't work; also, script execution via an O_CLOEXEC file descriptor fails. | 不過這也表示：在沒有 `/proc` 的環境裡執行腳本會失敗；透過設了 `O_CLOEXEC` 的 fd 執行腳本也會失敗（exec 之後那個 fd 已經關了，直譯器打不開腳本）。 |
+
+- 最後一句接回第 1 週：腳本要靠直譯器**再打開一次**腳本檔（第 6 段 ¶3 的 `argv` 改寫，腳本路徑就是 `/dev/fd/<fd>`），而 `/dev/fd` 是連到 `/proc/self/fd` 的。這就是 `execveat` 說「至少對執行檔」的原因。
+- `X is to Y as A is to B`（X 之於 Y，就像 A 之於 B）：英文說明新介面最常用的類比句型。
+- `This does however mean that …`：`does` 是強調，「不過這**確實**表示……」——commit message 講限制時常用。
+
+### 4. 對照程式碼
+
+[`fs/exec.c`](https://github.com/torvalds/linux/blob/51f39a1f0cea1cacf8c787f652f26dfee9611874/fs/exec.c) 新增的系統呼叫入口（縮排照 kernel 風格重排；GPL）：
+
+```c
+SYSCALL_DEFINE5(execveat,
+		int, fd, const char __user *, filename,
+		const char __user *const __user *, argv,
+		const char __user *const __user *, envp,
+		int, flags)
+{
+	int lookup_flags = (flags & AT_EMPTY_PATH) ? LOOKUP_EMPTY : 0;
+
+	return do_execveat(fd,
+			   getname_flags(filename, lookup_flags, NULL),
+			   argv, envp, flags);
+}
+```
+
+- `SYSCALL_DEFINE5` 定義一個 5 個參數的系統呼叫；比 `execve` 多了最前面的 `fd` 和最後面的 `flags`。
+- 只做一件事：有 `AT_EMPTY_PATH` 就允許空檔名（`LOOKUP_EMPTY`），然後交給共用的 `do_execveat()`——`execve` 也改成走同一條路，所以第 1 週講的 `linux_binprm`、輪流問格式處理器，兩個系統呼叫完全共用。
+
+### 5. 生字
+
+| 字 | 這裡的意思 |
+|---|---|
+| patchset | 一組 patch |
+| derive (be derived from) | 從……衍生、改來 |
+| aim | 目的 |
+| rely on | 依賴 |
+| sandboxed | 在沙箱裡的 |
+| restricted | 受限制的 |
+| generalization | 一般化（把特例推廣成通用的做法） |
+| back-compatibility（backward compatibility） | 向下相容 |
+| replicate | 複製、重現（功能） |
+| effectively | 實際上、等於 |
+| reflect | 反映 |
+
+還有不認得的字，寫進 [`small-project/lwn-w01-how-programs-run/README.md`〈生字〉](../small-project/lwn-w01-how-programs-run/README.md#生字)。

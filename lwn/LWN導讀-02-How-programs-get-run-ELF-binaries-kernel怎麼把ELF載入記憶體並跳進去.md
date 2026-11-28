@@ -10,7 +10,7 @@
 **一句話結論：ELF 處理器只看程式標頭（program header）裡的三種：`PT_LOAD` 告訴 kernel 把檔案哪幾段映射到哪裡、`PT_INTERP` 告訴它還要載入哪支動態載入器、`PT_GNU_STACK` 決定堆疊能不能執行；
 清掉舊程式、映射好新程式、在堆疊頂端排好 `argc`／`argv`／`envp`／輔助向量（auxv）之後，把「回到使用者空間時的 `%rip`」改成進入點——動態連結的程式，這個進入點是 `ld.so` 的，不是你的 `main`。**
 
-> 這篇是**導讀**，不是原文的翻譯：每一段在講什麼用我的話摘要，細節請讀原文。導讀的問題（[第八節](#八讀完要能回答的問題)）在對話裡回答，不排間隔複習。
+> 這篇是**逐段對照的導讀**：照原文的順序，每一段原文先引一句英文關鍵句，再用中文把整段完整重述（不是全文翻譯：原文有版權）；讀完[第三節](#三分段導讀)就不必再開原網頁。導讀的問題（[第八節](#八讀完要能回答的問題)）在對話裡回答，不排間隔複習。
 
 ---
 
@@ -25,6 +25,7 @@
 - [七、社群觀察](#七社群觀察)
 - [八、讀完要能回答的問題](#八讀完要能回答的問題)
 - [九、課後討論](#九課後討論)
+- [十、commit message 精讀](#十commit-message-精讀)
 
 ---
 
@@ -52,7 +53,7 @@
 
 ## 三、分段導讀
 
-原文分七段（第一段沒有標題）。
+原文分七段（第一段沒有標題）。下面照原文順序逐段對照：原文每一段是一則（¶1、¶2……），先引那段的一句英文關鍵句，再用中文把整段完整講一遍。原文的圖重畫在對應的那一則，下面附原圖連結；kernel 檔案連到原文根據的版本（v3.18）。
 
 **總覽圖：第 2 週各段在 `execve` 裡的位置**（方框裡的【段 N-M】是下面第 N 段的第 M 步；第 1 段是開場、第 6 段講 32 位元相容、第 7 段是結語，不是步驟，所以圖上沒有）
 
@@ -83,42 +84,304 @@ flowchart TD
 - 看三個地方：kernel 只映射**程式本身和 `ld.so`**，`libc` 是 `ld.so` 回到使用者空間後自己載入的；「清掉舊程式」是不能回頭的那一刻；整個 kernel 方框都在同一次 `execve` 裡，`execve`「返回」就到了新程式的第一個指令。
 - 函式名照原文（3.18）；現在主線「清掉舊程式」和大半的「設定新程式」都併進 `begin_new_exec()`，見[第五節](#五2015-年到現在改了什麼)。接在這張圖前面的是第 1 週[第三節的總覽圖](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md#三分段導讀)。
 
-**1.（開頭）接上一篇**
-所有格式處理器最後幾乎都會走到 ELF：腳本換成直譯器、直譯器本身就是 ELF。
+### 第 1 段：（開頭，沒有標題）接上一篇
 
-**2. The ELF format：ELF 格式**
-- ELF 支援在 `fs/binfmt_elf.c`，比當時的 a.out 處理器大四倍多；`load_elf_binary()` 一個函式就超過 400 行。
-- 執行檔一定有**程式標頭表**。kernel 只關心三種：
-  - `PT_LOAD`：一段要映射進記憶體的範圍（程式碼、資料，加上 BSS 的大小）；
-  - `PT_INTERP`：還需要哪一支執行時連結器（run-time linker）；
-  - `PT_GNU_STACK`：只用到一個 bit，堆疊要不要可執行。
+**¶1**
 
-**3. Processing ELF binaries：處理 ELF**
-照順序做這幾件事（原文給的是 3.18 的函式名，現在的名字見[第五節](#五2015-年到現在改了什麼)）：
-1. 檢查 ELF 標頭；程式標頭表可能不在 `buf` 的前 128 byte 裡，所以另外讀進來。
-2. 掃一遍程式標頭，找 `PT_INTERP` 和 `PT_GNU_STACK`。
-3. **清掉舊程式**（`flush_old_exec()`）：殺掉其他執行緒（新程式從單一執行緒開始）、訊號處理資料不再共用、清掉 POSIX 計時器、更新 `/proc/<pid>/exe`、釋放舊的記憶體映射、清掉 personality 裡跟安全有關的旗標。
-4. **設定新程式**（`setup_new_exec()`）：決定能不能 core dump／被 `ptrace`（setuid 程式預設不行）、把 `comm`（`ps` 看到的名字）設成檔名、訊號處置除了「忽略」以外都恢復預設、關掉標了 `O_CLOEXEC` 的 fd。
-5. **記憶體**：堆疊頂端往下隨機移一段（ASLR）、把堆疊搬到新位置、每個 `PT_LOAD` 映射進來、替 BSS 準備全 0 的頁、映射 vDSO；為了很舊的程式，可能在位址 0 放一個空頁。
-6. **身分**：通知 LSM、`commit_creds()` 把新身分裝上去（setuid 在這裡生效）。
-7. `create_elf_tables()` 排好堆疊（下一段）。
-8. **起跑**：進 kernel 時存在 `pt_regs` 的暫存器清成 0，`start_thread()` 把存下來的指令指標改成進入點、堆疊指標改成新堆疊頂端（`bprm->p`）。`execve` 一「返回」，就回到新程式的第一個指令。
+> *"That recursion almost always ends with the invocation of an ELF binary program, which is the subject of this article."*
 
-**4. Populating the stack：把堆疊排好**
-- 字串（`argv`、環境變數、檔名）在第 1 週已經放在最上面了。這裡往下再放：平台字串 `"x86_64"`、16 個隨機 byte（給使用者空間的亂數產生器當種子），然後是**輔助向量（auxiliary vector，auxv）**：一串 `(id, 值)` 配對，kernel 用它告訴使用者空間「程式標頭在哪、頁多大、進入點在哪、vDSO 在哪」。
-- 再往下依序是 `envp` 指標陣列（`NULL` 結尾）、`argv` 指標陣列（`NULL` 結尾）、最底下是 `argc`。新程式開始時 `%rsp` 指著 `argc`。
-- 原文畫了一張完整的堆疊圖，有兩個地方是隨機的空隙；程式不需要知道空隙多大，因為從 `argc` 往上一路照指標走就找得到。[第四節 ①](#四在本機實際看一次)用自己寫的程式在本機印出同一張圖。
+[上一篇](https://lwn.net/Articles/630727/)（第 1 週）講了使用者空間呼叫 `execve()` 之後，kernel 執行程式的一般機制：各種格式處理器（`#!` 腳本、`binfmt_misc`）都不自己執行，而是換成直譯器、再呼叫一次 `search_binary_handler()` 遞迴下去。這個遞迴幾乎都停在一個 ELF 執行檔上，這一篇就講 ELF 處理器做了什麼。
 
-**5. Dynamically linked programs：動態連結的程式**
-- 有 `PT_INTERP` 時，ELF 處理器讀出直譯器路徑（例如 `/lib64/ld-linux-x86-64.so.2`），打開它、把它的開頭讀進 `buf`（直譯器也必須是 ELF）。
-- 映射完程式自己的段之後，`load_elf_interp()` 再映射直譯器的 `PT_LOAD`。
-- **起跑位址換成直譯器的進入點**。`ld.so` 載入共享函式庫、解析符號，做完才跳到程式自己的進入點——它從 auxv 的 `AT_ENTRY` 知道在哪。
+### 第 2 段：The ELF format——ELF 格式
 
-**6. Compatibility with other architectures：32 位元程式**
-`fs/compat_binfmt_elf.c` 幾乎沒有自己的程式碼：它 `#include "binfmt_elf.c"`，用前置處理器把型別、常數、幾個函式換成 32 位元的版本，同一份原始碼編兩次。這是第 1 課[第二節〈前處理：`#include` 只是複製貼上〉](../c/hello.c怎麼變成能跑的程式-編譯的四個階段.md#二前處理include-只是複製貼上)的一個很極端的用法：連 `.c` 檔都可以貼進來。
+**¶1**
 
-**7. Epilogue：結語**
-kernel 只做到「段映射好、`ld.so` 跑起來」為止，剩下的交給使用者空間。
+> *"The ELF format ... is the main binary format in use on modern Linux systems"*
+
+[ELF](https://en.wikipedia.org/wiki/Executable_and_Linkable_Format)（Executable and Linkable Format，可執行與可連結格式）是現代 Linux 上主要的執行檔格式，kernel 的支援在 [`fs/binfmt_elf.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_elf.c)。對 kernel 來說它相當複雜：主函式 `load_elf_binary()` 超過 400 行，整個 ELF 支援的程式碼是舊的 a.out 格式（[`fs/binfmt_aout.c`](https://github.com/torvalds/linux/blob/v3.18/fs/binfmt_aout.c)）的四倍多。
+
+**¶2**
+
+> *"must always contain a program header table near the start of the file"*
+
+可執行程式的 ELF 檔（不是共享函式庫或 `.o` 目的檔）一定要在檔案前段、緊接著 [ELF 標頭](http://www.sco.com/developers/gabi/latest/ch4.eheader.html)之後，放一張[程式標頭表](http://www.sco.com/developers/gabi/latest/ch5.pheader.html)（program header table）。表裡每一項都描述執行這支程式需要的一樣資訊。
+
+**¶3**
+
+> *"The kernel only really cares about three types of program header entries."*
+
+kernel 真正在乎的程式標頭只有三種：
+
+- **`PT_LOAD`**：新程式記憶體裡的一塊區域——執行檔裡的程式碼、資料，以及 BSS 的大小。BSS 開頭全是 0，所以檔案裡只需要存它的長度，不必存內容。
+- **`PT_INTERP`**：執行期連結器（run-time linker）是哪一支，由它把程式組裝完整（載入共享函式庫）。作者先假設程式是**靜態連結**的，動態連結留到第 5 段。
+- **`PT_GNU_STACK`**（有的話）：只提供一個位元——這支程式的堆疊要不要設成可執行。
+
+**¶4**
+
+> *"This article only focuses on what's needed to load an ELF program"*
+
+（括號裡的附註）這篇只講**載入** ELF 程式需要的部分，不深入格式的所有細節。想深入的人可以看 Wikipedia ELF 條目列的[參考資料](https://en.wikipedia.org/wiki/Executable_and_Linkable_Format#References)，或用 [`objdump`](https://man7.org/linux/man-pages/man1/objdump.1.html) 實際看真正的執行檔（第 1 課教過）。
+
+### 第 3 段：Processing ELF binaries——處理 ELF
+
+這一段的 8 則正好是總覽圖的【段 3-1】～【段 3-8】。
+
+**¶1【段 3-1】**
+
+> *"The handler needs the whole of the ELF program header"*
+
+`load_elf_binary()` 一開始先檢查 ELF 標頭，確認這看起來是它支援的 ELF 格式（魔術數字、架構等）。它需要**整張**程式標頭表，但表不一定落在 `linux_binprm` 的 `buf` 讀進來的前 128 byte 裡，所以要另外把它讀進一塊暫存空間。
+
+**¶2【段 3-2】**
+
+> *"the code needs to initialize those attributes of the new program that are not inherited from the old program"*
+
+接著用迴圈掃程式標頭：有沒有 `PT_INTERP`（要不要載入執行期連結器）、`PT_GNU_STACK` 說堆疊要不要可執行。準備好之後，就要初始化新程式那些「**不從舊程式繼承**」的屬性。哪些屬性要重設、哪些保留，大部分寫在 [SUSv3](https://en.wikipedia.org/wiki/Single_UNIX_Specification) 的 [`exec` 規範](http://pubs.opengroup.org/onlinepubs/009695399/functions/exec.html)裡；[The Linux Programming Interface](https://man7.org/tlpi/index.html) 的表 28-4 有整理。
+
+**¶3【段 3-3】**
+
+> *"clears up state in the kernel that refers to the previous program"*
+
+設定新程式的第一步是呼叫 `flush_old_exec()`，把 kernel 裡指向**舊程式**的狀態清掉：
+
+- 舊程式的其他執行緒全部殺掉，新程式只剩一條執行緒；
+- 行程的訊號處理資訊取消共用（unshare），之後才能安全地改；
+- 舊程式留著的 POSIX 計時器清掉；
+- 更新 `/proc/<pid>/exe` 看到的執行檔位置；
+- 釋放舊程式的虛擬記憶體映射，順便終止還沒完成的非同步 I/O、釋放 [uprobes](https://lwn.net/Articles/499190/)；
+- 更新行程的 [personality](https://man7.org/linux/man-pages/man2/personality.2.html)，拿掉可能影響安全的功能（第 1 週記在 `per_clear` 的那些）。
+
+另外，ELF 處理器自己呼叫 `SET_PERSONALITY()` 巨集，替新的 64 位元程式設好執行緒旗標。（從這一步開始，失敗也回不去舊程式了：舊的記憶體已經放掉。）
+
+**¶4【段 3-4】**
+
+> *"this is disabled by default for setuid or setgid programs"*
+
+接著呼叫 `setup_new_exec()`，設定 kernel 內部關於新程式的狀態：
+
+- 判斷新程式能不能產生 core dump、能不能被 `ptrace()` 附加：setuid／setgid 程式預設不行；程式檔在目前身分下不可讀時，也不准 dump（不然讀不到的檔案可以從 core 檔拿到內容）。
+- `__set_task_comm()` 把這個 task 的 `comm` 欄位設成被執行檔名的 basename（不含路徑）。這就是執行緒名稱，使用者空間可以用 [`prctl()`](https://man7.org/linux/man-pages/man2/prctl.2.html) 的 `PR_GET_NAME`／`PR_SET_NAME` 讀寫。
+- `flush_signal_handlers()` 重設訊號處置：不是 `SIG_IGN`（忽略）的一律改回 `SIG_DFL`（預設）——舊程式的處理函式在新程式裡已經不存在；但**被忽略的訊號會繼承**給新程式。
+- `do_close_on_exec()` 關掉舊程式裡設了 `O_CLOEXEC` 旗標的檔案描述符；其他 fd 留給新程式（所以 shell 的重新導向在 `execve` 之後還有效）。
+
+**¶5【段 3-5】**
+
+> *"the highest address for the stack is typically moved downward by a random offset"*
+
+接著建新的記憶體版面：
+
+- 為了讓[堆疊溢位攻擊](https://en.wikipedia.org/wiki/Stack_buffer_overflow)更難，堆疊的最高位址通常會往下移一個**隨機**的距離。
+- 呼叫 `setup_arg_pages()`，把 kernel 追蹤這段記憶體的結構建好，並把（第 1 週已經放好字串的）堆疊搬到新的位置。
+- 用迴圈走過每一個 `PT_LOAD`，映射進行程的位址空間；再替 BSS 準備好填 0 的頁。
+- 用 `arch_setup_additional_pages()` 映射 [vDSO](https://lwn.net/Articles/615809/)（virtual dynamic shared object，kernel 放進每個行程的一小段程式碼）這類特殊頁。
+- 最後，為了相容，可能會在**位址 0** 映射一頁空的：作者說舊的 SVr4 程式似乎假設讀 NULL 指標會讀到 0，而不是收到 `SIGSEGV`。
+
+**¶6【段 3-6】**
+
+> *"the inner commit_creds() function performs the assignment"*
+
+接著呼叫 `install_exec_creds()` 換上新程式的身分。它透過 `bprm_committing_creds`、`bprm_committed_creds` 兩個 LSM 掛勾，先後通知啟用中的 LSM「身分要換了」「身分換好了」；真正的賦值在裡面的 `commit_creds()`。
+
+**¶7【段 3-7】**
+
+> *"set up the rest of its stack (in its new randomized location)"*
+
+最後一項準備是在（隨機移過位置的）堆疊上把剩下的部分排好，由 `create_elf_tables()` 做——第 4 段專門講。
+
+**¶8【段 3-8】**
+
+> *"returns to user space — but to a completely different user space"*
+
+準備完成，新程式可以開始了。[之前的一篇文章](https://lwn.net/Articles/604287/)講過：系統呼叫一進來，使用者空間的 CPU 暫存器就被推到 kernel 堆疊上，系統呼叫結束時再還原。那塊存暫存器的區域可以當成 `struct pt_regs` 來用，所以 kernel 可以**直接改寫這些存起來的暫存器**，換成新程式起跑要的值（大部分清成 0）。`start_thread()` 把存起來的指令指標（`rip`）設成程式的進入點（動態連結的話是動態連結器的進入點），把存起來的堆疊指標設成目前堆疊的頂端（`linux_binprm` 的 `p`）。處理器回傳 0 表示成功，`execve()` 就「回到」使用者空間——但已經是**完全不同的使用者空間**：記憶體重新映射過了，暫存器的值讓 CPU 從新程式的第一個指令開始跑。
+
+### 第 4 段：Populating the stack: the auxiliary vector, environment and arguments——把堆疊排好
+
+**¶1**
+
+> *"adds more information to the new program's stack"*
+
+`create_elf_tables()` 在新程式的堆疊上再加資訊，放在第 1 週通用程式碼已經放好的參數與環境變數字串**下面**，分成兩大塊。它先呼叫 `arch_align_stack()`，把目前的堆疊位置往下對齊到 16 byte 邊界，可能再隨機往下移一點。
+
+**¶2**
+
+> *"The first collection of information forms the ELF auxiliary vector"*
+
+第一塊是 ELF 的**輔助向量**（auxiliary vector，auxv）：一串 (id, value) 配對，由 kernel 交給使用者空間，描述這支程式和它的執行環境。建 auxv 之前，要先把「放不進一個 64 位元值」的資料推上堆疊：一是描述平台能力的字串（x86-64 上是 `"x86_64"`），二是 16 byte 的隨機資料（給使用者空間的亂數產生器當種子）。
+
+**¶3**
+
+> *"assembles the (id, value) pairs for the auxiliary vector in the saved_auxv space within the mm_struct"*
+
+接著把 (id, value) 配對先組在 `mm_struct` 的 `saved_auxv` 欄位裡。每一項的意思 Michael Kerrisk 在[另一篇 LWN 文章](https://lwn.net/Articles/519085/)講過，這裡只挑幾個：
+
+- 第一項（跟架構有關）：x86-64 上是 `AT_SYSINFO_EHDR`，指向 vDSO 那一頁（第 3 段 ¶5）；
+- `AT_PLATFORM`：指向剛推上去的 `"x86_64"` 字串；
+- `AT_RANDOM`：指向剛推上去的 16 byte 隨機資料；
+- `AT_EXECFN`：指向第 1 週最先推上堆疊的程式檔名（位置記在 `linux_binprm` 的 `exec` 欄位），在參數和環境變數字串的上面；
+- `AT_ENTRY`：程式碼段的進入點，也就是**程式本身**開始執行的位址。
+
+**¶4**
+
+> *"the code now assembles the rest of the new program's stack"*
+
+auxv 準備好之後，先算出總共要多少空間，再從低位址往高位址依序放：
+
+1. `argc`（參數個數）；
+2. 參數的**指標**陣列，NULL 結尾——之後 `main()` 的 `argv` 就指著這裡；
+3. 環境變數的**指標**陣列，NULL 結尾——[`environ`](https://man7.org/linux/man-pages/man7/environ.7.html) 指著這裡；
+4. auxv，放在這幾塊裡最高的位址，就在它指到的那些值（平台字串、隨機資料）的正下方。
+
+**¶5**
+
+> *"the top of the new program's address space will have contents like the following example"*
+
+全部放好之後，新程式位址空間的頂端長這樣（[這一頁](http://www.win.tue.nl/~aeb/linux/hh/stack-layout.html)也有類似的例子）。重畫原文的圖：原圖是作者用一支 `stackdump` 程式、帶 3 個參數實際印出來的，最頂端在 `0x7fff6c845000`、`argc` 在 `0x7fff6c842e90`；下面把中間的位址換成名字（上面是高位址）：
+
+```text
+0x7fff6c845000 ┌──────────────────────────────────────┐ ← 堆疊頂端（記憶體上限，已隨機往下移過）
+               │ 0（8 byte 的結尾）                    │
+               │ "./stackdump"（程式檔名）              │ ← AT_EXECFN 指這裡
+               │ 環境變數字串 …                         │ ← environ[0]、environ[1] 指這些
+               │ 參數字串 …                            │ ← argv[0]～argv[2] 指這些
+               ├──────────────────────────────────────┤
+               │ 隨機空隙（random gap，對齊到 16 byte）  │
+               │ "x86_64"                             │ ← AT_PLATFORM 指這裡
+               │ 16 byte 隨機資料                      │ ← AT_RANDOM 指這裡
+               │ 填 0 對齊                             │
+               ├──────────────────────────────────────┤
+               │ auxv：AT_NULL(0) 結尾                 │ ← auxv 從這裡往下排：
+               │   AT_PLATFORM、AT_EXECFN、AT_RANDOM、  │
+               │   AT_SECURE、AT_EGID、AT_GID、AT_EUID、 │
+               │   AT_UID、AT_ENTRY、AT_FLAGS、AT_BASE、 │
+               │   AT_PHNUM、AT_PHENT、AT_PHDR、        │
+               │   AT_CLKTCK、AT_PAGESZ、AT_HWCAP、     │
+               │   AT_SYSINFO_EHDR                    │
+               ├──────────────────────────────────────┤
+               │ environ[2] = NULL                    │
+               │ environ[1]、environ[0]（指標）         │
+               ├──────────────────────────────────────┤
+               │ argv[3] = NULL                       │
+               │ argv[2]、argv[1]、argv[0]（指標）      │
+               ├──────────────────────────────────────┤
+0x7fff6c842e90 │ argc = 3                             │ ← 新程式的 %rsp 指著這裡
+               └──────────────────────────────────────┘
+```
+
+原圖：[How programs get run: ELF binaries〈Populating the stack〉](https://lwn.net/Articles/631631/)（原圖每一格都標了實際位址，並用箭頭畫出每個指標指向哪個字串）。本機自己跑的版本在[第四節](#四在本機實際看一次)。
+
+**¶6**
+
+> *"the newly running program can still figure out where all of the information on the stack is"*
+
+這個版面有兩處是隨機的：堆疊頂端的位置，以及字串和 auxv 之間那段空隙的大小。即使這樣，新程式還是找得到堆疊上的每一樣東西：堆疊指標 `%rsp` 指著堆疊頂端（**最低的位址**）的 `argc`；從那裡往高位址走，先是參數指標、NULL，再是環境變數指標、NULL，接著是連續的 auxv、以 `AT_NULL` 結尾。這些值本身就是參數字串、環境變數字串、輔助資料的位址，所以**不需要知道隨機空隙有多大**。
+
+### 第 5 段：Dynamically linked programs——動態連結的程式
+
+**¶1**
+
+> *"most programs are dynamically linked"*
+
+前面一直假設程式是靜態連結的，跳過了有 `PT_INTERP` 時才會做的步驟。但大多數程式是動態連結的：需要的[共享函式庫](http://lurklurk.org/linkers/linkers.html#sharedlibs)要在執行期找出來、連起來。做這件事的是[執行期連結器](https://man7.org/linux/man-pages/man8/ld.so.8.html)，例如 `/lib64/ld-linux-x86-64.so.2`，它是哪一支由 `PT_INTERP` 指定（第 1 課的 `ld.so`）。
+
+**¶2**
+
+> *"the ELF handler first reads the ELF interpreter file name into scratch space"*
+
+為了處理執行期連結器，ELF 處理器先把直譯器的檔名讀進暫存空間，用 `open_exec()` 打開它，再把它的前 128 byte 讀進 `bprm->buf`（蓋掉原本程式檔的內容），以便看它的 ELF 標頭。所以**直譯器本身必須是 ELF 執行檔**，不能是腳本或其他格式。
+
+**¶3**
+
+> *"the ELF handler also loads the ELF interpreter program into memory with load_elf_interp()"*
+
+原程式載入記憶體之後，處理器再用 `load_elf_interp()` 把直譯器也載入記憶體，步驟跟載入原程式差不多：檢查 ELF 標頭的格式資訊、讀進程式標頭表、把直譯器檔案的每一個 `PT_LOAD` 映射進新程式的記憶體，並替直譯器的 BSS 留好空間。
+
+**¶4**
+
+> *"The execution start address for the program is also set to be the entry point of the interpreter"*
+
+程式的起始位址也改成**直譯器的進入點**，不是程式本身的。所以 `execve()` 完成後，先跑的是 ELF 直譯器：它在使用者空間把連結做完——找出並載入程式依賴的共享函式庫，把程式裡沒定義的符號解析到那些函式庫裡的正確定義（作者說這需要比 kernel 懂得多得多的 ELF）。做完之後，直譯器跳到 auxv 裡 `AT_ENTRY` 記的位址，程式本身才開始執行（作者連到 glibc 的 `elf/dl-sysdep.c` 讀 `AT_ENTRY` 的地方）。
+
+### 第 6 段：Compatibility with other architectures——32 位元程式
+
+**¶1**
+
+> *"a modern 64-bit (x86_64) Linux system can also support running 32-bit binaries of two types"*
+
+[之前的文章](https://lwn.net/Articles/604515/)講過，64 位元的 x86-64 Linux 也能跑兩種 32 位元執行檔：一般的 32 位元程式（x86_32），以及 [x32 ABI](https://en.wikipedia.org/wiki/X32_ABI) 的程式（指標是 32 位元，但可以用 x86-64 多出來的暫存器）。kernel 怎麼支援它們？
+
+**¶2**
+
+> *"The key file that provides support for these formats is compat_binfmt_elf.c"*
+
+關鍵是 [`fs/compat_binfmt_elf.c`](https://github.com/torvalds/linux/blob/v3.18/fs/compat_binfmt_elf.c)，設了 `CONFIG_COMPAT_BINFMT_ELF` 才編進 kernel。它自己幾乎沒有程式碼：用 `#include` 把整個 `binfmt_elf.c` 包進來，再用前置處理器把裡面的函式和數值**重新導向**到 32 位元相容版本。除此之外，它的行為跟前面講的 ELF 處理器一模一樣——這也是第 1 週那份格式清單裡沒有它的原因。
+
+**¶3**
+
+> *"which ensures that the compatibility handler only claims support for the relevant ELF binary types"*
+
+其中一組改動是改用 32 位元版本的 ELF 檔案結構和對應的 32 位元常數，確保相容處理器只認領 32 位元的 ELF。特別是 `elf_check_arch()` 換成 `compat_elf_check_arch()`，檢查的是 x86_32，或（有設定的話）x32。
+
+**¶4**
+
+> *"the start_thread() function is replaced with compat_start_thread()"*
+
+前置處理器也把處理器內部的一些功能導到別處：`SET_PERSONALITY()` 改成呼叫 `set_personality_ia32()`，設定 32 位元的執行緒旗標；`arch_setup_additional_pages()` 換成映射 32 位元 vDSO 的版本。更重要的是 `start_thread()` 換成 `compat_start_thread()`（對應到 `start_thread_ia32()`）：傳給內部 `start_thread_common()` 的參數不同，存起來的區段暫存器（segment registers）的初始值跟 x86-64 程式不一樣；`ELF_PLAT_INIT()` 巨集也跟著調整。
+
+### 第 7 段：Epilogue——結語
+
+**¶1**
+
+> *"it only needs to understand just enough ELF to load segments into memory"*
+
+Linux 上每一支程式都要經過 `execve()` 這道門，所以它值得好好理解。kernel 本身支援腳本和其他幾種機器碼格式，但在現代 Linux 上，執行最後通常都落到 ELF。ELF 很複雜，但 kernel 可以忽略大部分細節：它只需要懂**夠把各段載入記憶體**的那一點 ELF，剩下的交給使用者空間的執行期連結器去完成。
+
+### 句型拆解
+
+從上面的關鍵句挑 3 句結構最難的，拆開來讀。讀法：先找**主幹**（主詞＋動詞），其他部分都是掛在主幹上的修飾。
+
+**① 第 1 段 ¶1**
+
+> *"That recursion almost always ends with the invocation of an ELF binary program, which is the subject of this article."*
+
+| 塊 | 原文 | 是什麼 | 中文 |
+|---|---|---|---|
+| 1 | **That recursion almost always ends** | **主幹**：主詞＋頻率副詞＋動詞 | 那個遞迴幾乎總是結束在 |
+| 2 | with the invocation | `end with X`（以 X 結束） | 呼叫……上 |
+| 3 | of an ELF binary program, | `of` 片語，說是呼叫什麼 | 一支 ELF 執行檔 |
+| 4 | which is the subject of this article. | 逗號後的 `which`：**補充說明**，指前面的「呼叫 ELF 執行檔」這件事 | ——那就是這篇的主題。 |
+
+- 逗號＋`which` 是「順便補一句」，拿掉也不影響主句；沒有逗號的 `which`／`that` 才是用來限定前面的名詞。
+- `the invocation of X`：英文喜歡把動詞（invoke）變成名詞（invocation）再接 `of`，中文翻回動詞比較順：「執行 X」。
+- **帶走的句型**：`X almost always ends with Y, which is …`（X 幾乎總是以 Y 收尾，而 Y 正是……）。
+
+**② 第 5 段 ¶4**
+
+> *"The execution start address for the program is also set to be the entry point of the interpreter"*
+
+| 塊 | 原文 | 是什麼 | 中文 |
+|---|---|---|---|
+| 1 | **The execution start address** | **主詞**：三個名詞疊在一起，最後一個 `address` 才是中心，前面兩個當形容詞用 | 執行的起始位址 |
+| 2 | for the program | 修飾主詞 | 這支程式的 |
+| 3 | **is also set to be** | **動詞**：被動式 `is set`＋`to be`（被設成） | 也被設成 |
+| 4 | the entry point of the interpreter | 補語 | 直譯器的進入點 |
+
+- 名詞疊名詞（`execution start address`）要**從最後一個往前讀**：address（位址）← start（起始的）← execution（執行的）。kernel 文件裡很常見：`page table entry`、`file descriptor table`。
+- **帶走的句型**：`X is set to (be) Y.`（X 被設成 Y）。
+
+**③ 第 7 段 ¶1**
+
+> *"it only needs to understand just enough ELF to load segments into memory"*
+
+| 塊 | 原文 | 是什麼 | 中文 |
+|---|---|---|---|
+| 1 | **it only needs** | **主幹**：`it` 指 kernel，`only` 修飾 `needs` | 它只需要 |
+| 2 | to understand | `need` 的受詞：不定詞 | 懂 |
+| 3 | just enough ELF | `understand` 的受詞：`enough` ＋ 名詞 | 剛好夠用的 ELF |
+| 4 | to load segments into memory | 接在 `enough` 後面的不定詞：「夠用來做什麼」 | 把各段載入記憶體 |
+
+- `enough X to V` 是一組：「夠（拿來）做 V 的 X」。中文：「只要懂到能把各段載入記憶體的程度就夠了」。
+- **帶走的句型**：`only need just enough X to V`（只需要剛好夠做 V 的 X）。
+
 
 ## 四、在本機實際看一次
 
@@ -573,3 +836,112 @@ callee 的 y     0x7fff081fd0f4
 
 重點：①②④ 是「放」的順序，一路往下；③ 是「讀」的方向，往上。圖的上下只是約定：正文圖一和第 5 課的堆疊圖都把高位址畫在上面，記住「上面＝高位址」，往下長就是位址變小。
 
+## 十、commit message 精讀
+
+這週讀一則改 `exec` 的 commit，主題是第 3 段 ¶3【段 3-3】那一句「從這一步開始，失敗也回不去舊程式了」：kernel 用一個旗標 `point_of_no_return`（不歸點）記住「已經過了那一刻」，這則 commit 把設旗標的地方往前移。
+
+> commit：[`6834e0bb41bbe144d42b8cd843f3ee30bfe2c825`](https://github.com/torvalds/linux/commit/6834e0bb41bbe144d42b8cd843f3ee30bfe2c825)（作者 Eric W. Biederman；只改 [`fs/exec.c`](https://github.com/torvalds/linux/blob/6834e0bb41bbe144d42b8cd843f3ee30bfe2c825/fs/exec.c) +5 −7）。
+> 這時原文的 `flush_old_exec()` 已經改名叫 `begin_new_exec()`（見[第五節](#五2015-年到現在改了什麼)），所以 diff 裡看到的是新名字。
+> （放在第十節，是因為這篇已經有第九節〈課後討論〉；規則是新的一節接在最後，不重排舊的編號。）
+
+### 1. 完整的 commit message
+
+```text
+exec: Set the point of no return sooner
+
+Make the code more robust by marking the point of no return sooner.
+This ensures that future code changes don't need to worry about how
+they return errors if they are past this point.
+
+This results in no actual change in behavior as __do_execve_file does
+not force SIGSEGV when there is a pending fatal signal pending past
+the point of no return.  Further the only error returns from de_thread
+and exec_mmap that can occur result in fatal signals being pending.
+
+Reviewed-by: Kees Cook
+Link: https://lkml.kernel.org/r/87sgga5klu.fsf_-_@x220.int.ebiederm.org
+Signed-off-by: Eric W. Biederman
+```
+
+（GitHub 網頁把內文的換行壓平了，這裡照 kernel 慣例每行約 72 字重排、段落照內容分；文字一字不改。trailer 原本後面有 email，這裡拿掉。）
+
+### 2. 格式
+
+| 部分 | 這則的內容 | 說明 |
+|---|---|---|
+| **標題** | `exec: Set the point of no return sooner` | 子系統 `exec`，祈使句 `Set`（有些子系統習慣冒號後大寫開頭，有些小寫，跟著那個子系統的歷史走） |
+| **第一段** | 做了什麼、好處是什麼 | `Make the code more robust by …`：改動＋理由 |
+| **第二段** | 為什麼這樣改**不會改變行為** | 重構類的 commit 一定要說明「行為不變」的根據，維護者才敢收 |
+| **trailer** | `Reviewed-by`、`Link`、`Signed-off-by` | 見下面 |
+
+- `Reviewed-by: Kees Cook`：他**仔細審過**程式碼，認為正確。比上週的 `Acked-by`（同意這個方向）強。
+- `Link:`：這個 patch 在郵件論壇上的討論串網址，之後的人可以去看當初的討論。
+- `Signed-off-by: Eric W. Biederman`：作者。他當時也負責整理 exec 這一塊的 patch，放在自己的樹裡、再請 Linus 用 pull 合併；pull 合併不會在每個 commit 加 Signed-off-by，所以這則只有一個。
+
+### 3. 逐句讀
+
+| 原文 | 中文 |
+|---|---|
+| Make the code more robust by marking the point of no return sooner. | 提早標記不歸點，讓程式碼更穩健。 |
+| This ensures that future code changes don't need to worry about how they return errors if they are past this point. | 這保證以後改程式碼的人，只要是在這個點之後，就不用擔心要怎麼回傳錯誤。 |
+| This results in no actual change in behavior as __do_execve_file does not force SIGSEGV when there is a pending fatal signal pending past the point of no return. | 這實際上不改變行為，因為過了不歸點之後，如果已經有一個待處理的致命訊號，`__do_execve_file` 不會再強制送 `SIGSEGV`。 |
+| Further the only error returns from de_thread and exec_mmap that can occur result in fatal signals being pending. | 而且，`de_thread` 和 `exec_mmap` 可能發生的錯誤返回，都只會造成「有致命訊號待處理」的結果。 |
+
+- **為什麼要有不歸點**：舊的記憶體放掉之後（第 3 段 ¶3），就算後面失敗，也沒有舊程式可以回去了，`execve()` 不能像平常一樣回傳 −1。kernel 的做法是：過了不歸點之後出錯，就直接讓行程收到 `SIGSEGV` 死掉。旗標 `point_of_no_return` 就是用來判斷「這個錯誤要回傳，還是要殺掉行程」。
+- **為什麼提早不改變行為**：提早的那一段裡會出錯的只有 `de_thread`（殺掉其他執行緒，第 3 段 ¶3 第一項）和 `exec_mmap`（換上新的記憶體），而它們出錯時都已經有致命訊號在等著了，行程反正會死；所以把旗標提早設，結果一樣。第二段就是在講這個。
+- **原文有一個重複的字**：`a pending fatal signal pending`——`pending` 寫了兩次。跟上週的 `implements` 一樣，連資深維護者的 commit message 也有這種小錯，照樣被收進去。
+- `This results in no actual change in behavior`：「這不會造成實際的行為改變」——重構類 commit 的標準句子，值得背。`result in X`（造成 X）和第二句的 `result in fatal signals being pending` 是同一個片語。
+- `Further`：放在句首當「而且、再者」（＝ Furthermore），後面原文沒加逗號。
+
+### 4. 對照程式碼
+
+[`fs/exec.c`](https://github.com/torvalds/linux/blob/6834e0bb41bbe144d42b8cd843f3ee30bfe2c825/fs/exec.c) 的完整 diff（縮排照 kernel 風格重排；GPL）：
+
+```diff
+@@ -1304,6 +1304,11 @@ int begin_new_exec(struct linux_binprm * bprm)
+ 	struct task_struct *me = current;
+ 	int retval;
+ 
++	/*
++	 * Ensure all future errors are fatal.
++	 */
++	bprm->point_of_no_return = true;
++
+ 	/*
+ 	 * Make this the only thread in the thread group.
+ 	 */
+@@ -1326,13 +1331,6 @@ int begin_new_exec(struct linux_binprm * bprm)
+ 	if (retval)
+ 		goto out;
+ 
+-	/*
+-	 * With the new mm installed it is completely impossible to
+-	 * fail and return to the original process. If anything from
+-	 * here on returns an error, the check in __do_execve_file()
+-	 * will SEGV current.
+-	 */
+-	bprm->point_of_no_return = true;
+-
+ 	bprm->mm = NULL;
+ 
+ #ifdef CONFIG_POSIX_TIMERS
+```
+
+- `-` 開頭的行是刪掉的、`+` 開頭的是加上的。設旗標那一行從「換上新記憶體之後」搬到 `begin_new_exec()` 的**最開頭**、殺掉其他執行緒（`Make this the only thread in the thread group`）之前。
+- 刪掉的那段註解本身就是很好的英文教材：*With the new mm installed it is completely impossible to fail and return to the original process.*（新的 mm 裝上之後，就完全不可能失敗並回到原本的行程）——`With X installed`（X 裝好之後）、`it is impossible to V`（不可能 V）。
+- 新的註解只有一句：*Ensure all future errors are fatal.*（確保之後所有的錯誤都是致命的）——祈使句，跟 commit 標題同一種語氣。
+
+### 5. 生字
+
+| 字 | 這裡的意思 |
+|---|---|
+| point of no return | 不歸點（過了就回不去的那一刻） |
+| robust | 穩健的、不容易壞的 |
+| ensure | 確保 |
+| worry about | 擔心 |
+| result in | 造成、導致 |
+| pending | 待處理的、還沒送達的（訊號） |
+| fatal | 致命的 |
+| further（句首） | 而且、再者 |
+
+還有不認得的字，寫進 [`small-project/lwn-w02-elf-binaries/README.md`〈生字〉](../small-project/lwn-w02-elf-binaries/README.md#生字)。
