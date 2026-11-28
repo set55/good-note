@@ -1520,7 +1520,87 @@ exit=0
 <span class="cp">	     &amp;pos-&gt;member != (head);					\</span>
 <span class="cp">	     pos = list_entry(pos-&gt;member.next, typeof(*pos), member))</span>
 </code></pre>
-<p>這是最常用、也最難讀的一個。拿 <a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a> 的 <code>list_for_each_entry(t, &amp;all_tasks, all)</code> 代進去（<code>pos</code> = <code>t</code>、<code>head</code> = <code>&amp;all_tasks</code>、<code>member</code> = <code>all</code>），先把 <code>typeof(*pos)</code> 換掉：<code>t</code> 的型別是 <code>struct task *</code>，<code>*t</code> 是 <code>struct task</code>，<code>typeof(*t)</code> 就是 <code>struct task</code>。<code>typeof</code> 是 GNU C 的擴充，第 12 課講；這裡只要知道它的用途：讓巨集不用另外傳型別名字。展開後是一個普通的 <code>for</code>：</p>
+<p>這是最常用、也最難讀的一個。這一段要回答：<strong><a href="../../small-project/s1-11-malloc-list/examples/klist/tasks.c"><code>tasks.c</code></a> 的 <code>list_for_each_entry(t, &amp;all_tasks, all)</code>（第 43 行）實際變成什麼程式碼？</strong>做法是先看前置處理器真正產生的東西，再一步一步化簡成好讀的樣子；每一步都標出改了什麼、為什麼意思不變。（2026-11-28 照使用者意見重寫：原本只寫化簡後的版本、叫它「展開後」，讀的人找不到 <code>&amp;all_tasks</code> 的 <code>&amp;</code> 去哪了。）</p>
+<p><strong>第 0 步：前置處理器的原樣輸出</strong></p>
+<p>巨集只做文字替換：定義裡的 <code>pos</code> 換成 <code>t</code>、<code>head</code> 換成 <code>&amp;all_tasks</code>、<code>member</code> 換成 <code>all</code>，連 <code>(head)</code> 外面的括號一起保留；裡面用到的 <code>list_entry</code> 也是巨集，再換成 <code>container_of</code>、<code>container_of</code> 再換成它的定義。用 <code>gcc -E</code> 看實際結果（<code>-E</code> 只做前置處理、<code>-P</code> 不印 <code># 行號</code> 標記；在 <a href="../../small-project/s1-11-malloc-list/examples/klist/"><code>examples/klist/</code></a> 底下執行）：</p>
+<pre><code class="language-sh"><span class="c1"># 前置處理 tasks.c，找出第 43 行展開的那個 for</span>
+gcc<span class="w"> </span>-E<span class="w"> </span>-P<span class="w"> </span>tasks.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s1">&#39;for (t = ((typeof&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-1
+</code></pre>
+<pre><code class="language-text"> for (t = ((typeof(*t) *)((char *)((&amp;all_tasks)-&gt;next) - __builtin_offsetof (typeof(*t), all))); &amp;t-&gt;all != (&amp;all_tasks); t = ((typeof(*t) *)((char *)(t-&gt;all.next) - __builtin_offsetof (typeof(*t), all))))
+</code></pre>
+<ul>
+<li>整個 <code>for</code> 擠在一行；照兩個 <code>;</code> 拆開，就是 <code>for</code> 的三段。</li>
+<li><code>&amp;all_tasks</code> 出現兩次，<code>&amp;</code> 都還在：第一段是 <code>(&amp;all_tasks)-&gt;next</code>，第二段是 <code>(&amp;all_tasks)</code>。</li>
+<li><code>offsetof</code> 變成 <code>__builtin_offsetof</code>：<code>&lt;stddef.h&gt;</code> 的 <code>offsetof</code> 在 gcc 上就是定義成這個內建功能，意思一樣，算「<code>all</code> 在 <code>struct task</code> 裡的偏移」（16）。</li>
+<li><code>typeof(*t)</code> 沒有被換掉：前置處理器只換文字、不懂型別，<code>typeof</code> 是<strong>編譯器</strong>在編譯時才算出來的。</li>
+</ul>
+<p>把三段各放一行（只加換行與空白，字一個沒改）：</p>
+<pre><code class="language-c"><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">((</span><span class="n">typeof</span><span class="p">(</span><span class="o">*</span><span class="n">t</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="p">)((</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)((</span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">__builtin_offsetof</span><span class="w"> </span><span class="p">(</span><span class="n">typeof</span><span class="p">(</span><span class="o">*</span><span class="n">t</span><span class="p">),</span><span class="w"> </span><span class="n">all</span><span class="p">)));</span><span class="w">   </span><span class="cm">/* 第一段 */</span>
+<span class="w">     </span><span class="o">&amp;</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="p">(</span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">);</span><span class="w">                                                                     </span><span class="cm">/* 第二段 */</span>
+<span class="w">     </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">((</span><span class="n">typeof</span><span class="p">(</span><span class="o">*</span><span class="n">t</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="p">)((</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)(</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="p">.</span><span class="n">next</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">__builtin_offsetof</span><span class="w"> </span><span class="p">(</span><span class="n">typeof</span><span class="p">(</span><span class="o">*</span><span class="n">t</span><span class="p">),</span><span class="w"> </span><span class="n">all</span><span class="p">))))</span><span class="w">          </span><span class="cm">/* 第三段 */</span>
+</code></pre>
+<p><strong>第 1 步：<code>typeof(*t)</code> → <code>struct task</code></strong></p>
+<p><code>t</code> 的型別是 <code>struct task *</code>，<code>*t</code> 是 <code>struct task</code>，所以 <code>typeof(*t)</code> 就是 <code>struct task</code>。<code>typeof</code> 是 GNU C 的擴充，第 12 課講；這裡只要知道它的用途：讓巨集不用另外傳型別名字。換掉後：</p>
+<pre><code class="language-c"><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">((</span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="o">*</span><span class="p">)((</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)((</span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">__builtin_offsetof</span><span class="w"> </span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="p">,</span><span class="w"> </span><span class="n">all</span><span class="p">)));</span>
+<span class="w">     </span><span class="o">&amp;</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="p">(</span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">);</span>
+<span class="w">     </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">((</span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="w"> </span><span class="o">*</span><span class="p">)((</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)(</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="p">.</span><span class="n">next</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">__builtin_offsetof</span><span class="w"> </span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="p">,</span><span class="w"> </span><span class="n">all</span><span class="p">))))</span>
+</code></pre>
+<p><strong>第 2 步：整串 <code>container_of</code> 寫回 <code>list_entry</code></strong></p>
+<p>第一段、第三段的 <code>((struct task *)((char *)(X) - __builtin_offsetof (struct task, all)))</code>，就是 <code>list_entry(X, struct task, all)</code> 換出來的樣子：把節點的位址 <code>X</code> 轉成 <code>char *</code>、減掉 <code>all</code> 的偏移 16、再轉回 <code>struct task *</code>（<a href="#container_of%E5%BE%9E%E6%88%90%E5%93%A1%E9%80%80%E5%9B%9E%E6%95%B4%E5%80%8B-struct">〈<code>container_of</code>：從成員退回整個 <code>struct</code>〉</a>）。寫回 <code>list_entry</code>，三段的形狀才看得出來：</p>
+<pre><code class="language-c"><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list_entry</span><span class="p">((</span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="p">,</span><span class="w"> </span><span class="n">all</span><span class="p">);</span>
+<span class="w">     </span><span class="o">&amp;</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="p">(</span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">);</span>
+<span class="w">     </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list_entry</span><span class="p">(</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="p">.</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="p">,</span><span class="w"> </span><span class="n">all</span><span class="p">))</span>
+</code></pre>
+<p><strong>第 3 步：<code>(&amp;all_tasks)-&gt;next</code> → <code>all_tasks.next</code></strong></p>
+<p><code>p-&gt;m</code> 的定義就是 <code>(*p).m</code>。代入 <code>p = &amp;all_tasks</code>：<code>(*(&amp;all_tasks)).next</code>，<code>*</code> 和 <code>&amp;</code> 互相抵銷（先取位址、再照位址拿回來，還是 <code>all_tasks</code> 本身），得到 <code>all_tasks.next</code>。用圖看，兩種寫法讀的是同一格：</p>
+<pre><code class="language-text">  &amp;all_tasks ──▶ ┌────────────────┐  ← all_tasks（全域變數，一個 struct list_head）
+                 │ next  ─────────┼──▶ &amp;init-&gt;all
+                 │ prev           │
+                 └────────────────┘
+
+  (&amp;all_tasks)-&gt;next ：拿著位址 &amp;all_tasks，用 -&gt; 走過去讀 next
+  all_tasks.next     ：直接用變數名字讀 next
+</code></pre>
+<p>第二段的 <code>(&amp;all_tasks)</code> 不能這樣化簡：那裡沒有 <code>-&gt;</code>，比的就是位址本身，只能拿掉多餘的括號，寫成 <code>&amp;all_tasks</code>。</p>
+<p>這一步編出來確實一樣：<a href="../../small-project/s1-11-malloc-list/examples/klist/arrow_dot.c"><code>arrow_dot.c</code></a>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/klist/arrow_dot.c"><code>arrow_dot.c</code></a>）把兩種寫法各寫成一個函式。完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* arrow_dot.c：(&amp;all_tasks)-&gt;next 和 all_tasks.next 讀的是不是同一格 */</span>
+<span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">prev</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="n">all_tasks</span><span class="p">;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">by_arrow</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">list_head</span><span class="w"> </span><span class="o">*</span><span class="n">by_dot</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">all_tasks</span><span class="p">.</span><span class="n">next</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh"><span class="c1"># 編成組合語言，濾掉 . 開頭的組譯器指示</span>
+gcc<span class="w"> </span>-O0<span class="w"> </span>-S<span class="w"> </span>-fno-asynchronous-unwind-tables<span class="w"> </span>-fcf-protection<span class="o">=</span>none<span class="w"> </span>arrow_dot.c<span class="w"> </span>-o<span class="w"> </span>-<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span><span class="s1">&#39;^\s*\.\|^all_tasks:&#39;</span>
+</code></pre>
+<pre><code class="language-text">by_arrow:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	movq	all_tasks(%rip), %rax
+	popq	%rbp
+	ret
+by_dot:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	movq	all_tasks(%rip), %rax
+	popq	%rbp
+	ret
+</code></pre>
+<ul>
+<li>兩個函式一模一樣，中間那行 <code>movq all_tasks(%rip), %rax</code> 是「讀全域變數 <code>all_tasks</code> 開頭的 8 byte」，也就是 <code>next</code> 那一格（<code>next</code> 是第一個欄位，偏移 0）。</li>
+<li>連 <code>-O0</code>（照字面翻譯、不最佳化）都一樣：<code>(&amp;x)-&gt;next</code> 跟 <code>x.next</code> 在 C 裡本來就是同一個運算式的兩種寫法，不是最佳化做掉的。</li>
+</ul>
+<p><strong>化簡後</strong>（三步做完，下面的逐步表都用這個樣子）：</p>
 <pre><code class="language-c"><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list_entry</span><span class="p">(</span><span class="n">all_tasks</span><span class="p">.</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="p">,</span><span class="w"> </span><span class="n">all</span><span class="p">);</span><span class="w">   </span><span class="cm">/* 第一段：從第一個節點退回第一個 task */</span>
 <span class="w">     </span><span class="o">&amp;</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="o">&amp;</span><span class="n">all_tasks</span><span class="p">;</span><span class="w">                              </span><span class="cm">/* 第二段：t 裡的節點就是頭，就停 */</span>
 <span class="w">     </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list_entry</span><span class="p">(</span><span class="n">t</span><span class="o">-&gt;</span><span class="n">all</span><span class="p">.</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">task</span><span class="p">,</span><span class="w"> </span><span class="n">all</span><span class="p">))</span><span class="w">      </span><span class="cm">/* 第三段：從下一個節點退回下一個 task */</span>

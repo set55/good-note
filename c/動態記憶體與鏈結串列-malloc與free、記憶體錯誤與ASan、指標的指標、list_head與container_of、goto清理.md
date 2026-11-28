@@ -1433,7 +1433,115 @@ static inline int list_empty(const struct list_head *head)
 	     pos = list_entry(pos->member.next, typeof(*pos), member))
 ```
 
-這是最常用、也最難讀的一個。拿 [`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c) 的 `list_for_each_entry(t, &all_tasks, all)` 代進去（`pos` = `t`、`head` = `&all_tasks`、`member` = `all`），先把 `typeof(*pos)` 換掉：`t` 的型別是 `struct task *`，`*t` 是 `struct task`，`typeof(*t)` 就是 `struct task`。`typeof` 是 GNU C 的擴充，第 12 課講；這裡只要知道它的用途：讓巨集不用另外傳型別名字。展開後是一個普通的 `for`：
+這是最常用、也最難讀的一個。這一段要回答：**[`tasks.c`](../small-project/s1-11-malloc-list/examples/klist/tasks.c) 的 `list_for_each_entry(t, &all_tasks, all)`（第 43 行）實際變成什麼程式碼？**做法是先看前置處理器真正產生的東西，再一步一步化簡成好讀的樣子；每一步都標出改了什麼、為什麼意思不變。（2026-11-28 照使用者意見重寫：原本只寫化簡後的版本、叫它「展開後」，讀的人找不到 `&all_tasks` 的 `&` 去哪了。）
+
+**第 0 步：前置處理器的原樣輸出**
+
+巨集只做文字替換：定義裡的 `pos` 換成 `t`、`head` 換成 `&all_tasks`、`member` 換成 `all`，連 `(head)` 外面的括號一起保留；裡面用到的 `list_entry` 也是巨集，再換成 `container_of`、`container_of` 再換成它的定義。用 `gcc -E` 看實際結果（`-E` 只做前置處理、`-P` 不印 `# 行號` 標記；在 [`examples/klist/`](../small-project/s1-11-malloc-list/examples/klist/) 底下執行）：
+
+```sh
+# 前置處理 tasks.c，找出第 43 行展開的那個 for
+gcc -E -P tasks.c | grep 'for (t = ((typeof' | head -1
+```
+
+```text
+ for (t = ((typeof(*t) *)((char *)((&all_tasks)->next) - __builtin_offsetof (typeof(*t), all))); &t->all != (&all_tasks); t = ((typeof(*t) *)((char *)(t->all.next) - __builtin_offsetof (typeof(*t), all))))
+```
+
+- 整個 `for` 擠在一行；照兩個 `;` 拆開，就是 `for` 的三段。
+- `&all_tasks` 出現兩次，`&` 都還在：第一段是 `(&all_tasks)->next`，第二段是 `(&all_tasks)`。
+- `offsetof` 變成 `__builtin_offsetof`：`<stddef.h>` 的 `offsetof` 在 gcc 上就是定義成這個內建功能，意思一樣，算「`all` 在 `struct task` 裡的偏移」（16）。
+- `typeof(*t)` 沒有被換掉：前置處理器只換文字、不懂型別，`typeof` 是**編譯器**在編譯時才算出來的。
+
+把三段各放一行（只加換行與空白，字一個沒改）：
+
+```c
+for (t = ((typeof(*t) *)((char *)((&all_tasks)->next) - __builtin_offsetof (typeof(*t), all)));   /* 第一段 */
+     &t->all != (&all_tasks);                                                                     /* 第二段 */
+     t = ((typeof(*t) *)((char *)(t->all.next) - __builtin_offsetof (typeof(*t), all))))          /* 第三段 */
+```
+
+**第 1 步：`typeof(*t)` → `struct task`**
+
+`t` 的型別是 `struct task *`，`*t` 是 `struct task`，所以 `typeof(*t)` 就是 `struct task`。`typeof` 是 GNU C 的擴充，第 12 課講；這裡只要知道它的用途：讓巨集不用另外傳型別名字。換掉後：
+
+```c
+for (t = ((struct task *)((char *)((&all_tasks)->next) - __builtin_offsetof (struct task, all)));
+     &t->all != (&all_tasks);
+     t = ((struct task *)((char *)(t->all.next) - __builtin_offsetof (struct task, all))))
+```
+
+**第 2 步：整串 `container_of` 寫回 `list_entry`**
+
+第一段、第三段的 `((struct task *)((char *)(X) - __builtin_offsetof (struct task, all)))`，就是 `list_entry(X, struct task, all)` 換出來的樣子：把節點的位址 `X` 轉成 `char *`、減掉 `all` 的偏移 16、再轉回 `struct task *`（[〈`container_of`：從成員退回整個 `struct`〉](#container_of從成員退回整個-struct)）。寫回 `list_entry`，三段的形狀才看得出來：
+
+```c
+for (t = list_entry((&all_tasks)->next, struct task, all);
+     &t->all != (&all_tasks);
+     t = list_entry(t->all.next, struct task, all))
+```
+
+**第 3 步：`(&all_tasks)->next` → `all_tasks.next`**
+
+`p->m` 的定義就是 `(*p).m`。代入 `p = &all_tasks`：`(*(&all_tasks)).next`，`*` 和 `&` 互相抵銷（先取位址、再照位址拿回來，還是 `all_tasks` 本身），得到 `all_tasks.next`。用圖看，兩種寫法讀的是同一格：
+
+```text
+  &all_tasks ──▶ ┌────────────────┐  ← all_tasks（全域變數，一個 struct list_head）
+                 │ next  ─────────┼──▶ &init->all
+                 │ prev           │
+                 └────────────────┘
+
+  (&all_tasks)->next ：拿著位址 &all_tasks，用 -> 走過去讀 next
+  all_tasks.next     ：直接用變數名字讀 next
+```
+
+第二段的 `(&all_tasks)` 不能這樣化簡：那裡沒有 `->`，比的就是位址本身，只能拿掉多餘的括號，寫成 `&all_tasks`。
+
+這一步編出來確實一樣：[`arrow_dot.c`](../small-project/s1-11-malloc-list/examples/klist/arrow_dot.c)（檔案：[`arrow_dot.c`](../small-project/s1-11-malloc-list/examples/klist/arrow_dot.c)）把兩種寫法各寫成一個函式。完整原始碼：
+
+```c
+/* arrow_dot.c：(&all_tasks)->next 和 all_tasks.next 讀的是不是同一格 */
+struct list_head {
+	struct list_head *next, *prev;
+};
+
+struct list_head all_tasks;
+
+struct list_head *by_arrow(void)
+{
+	return (&all_tasks)->next;
+}
+
+struct list_head *by_dot(void)
+{
+	return all_tasks.next;
+}
+```
+
+```sh
+# 編成組合語言，濾掉 . 開頭的組譯器指示
+gcc -O0 -S -fno-asynchronous-unwind-tables -fcf-protection=none arrow_dot.c -o - | grep -v '^\s*\.\|^all_tasks:'
+```
+
+```text
+by_arrow:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	movq	all_tasks(%rip), %rax
+	popq	%rbp
+	ret
+by_dot:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	movq	all_tasks(%rip), %rax
+	popq	%rbp
+	ret
+```
+
+- 兩個函式一模一樣，中間那行 `movq all_tasks(%rip), %rax` 是「讀全域變數 `all_tasks` 開頭的 8 byte」，也就是 `next` 那一格（`next` 是第一個欄位，偏移 0）。
+- 連 `-O0`（照字面翻譯、不最佳化）都一樣：`(&x)->next` 跟 `x.next` 在 C 裡本來就是同一個運算式的兩種寫法，不是最佳化做掉的。
+
+**化簡後**（三步做完，下面的逐步表都用這個樣子）：
 
 ```c
 for (t = list_entry(all_tasks.next, struct task, all);   /* 第一段：從第一個節點退回第一個 task */
