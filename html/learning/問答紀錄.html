@@ -40,6 +40,7 @@
 <li class="l3"><a href="#2026-11-27-2">2026-11-27</a></li>
 <li class="l3"><a href="#2026-11-22-2">2026-11-22</a></li>
 <li class="l2"><a href="#%E8%AA%B2%E7%A8%8B%E8%88%87%E8%A6%8F%E5%89%87">課程與規則</a></li>
+<li class="l3"><a href="#2026-11-28-1">2026-11-28</a></li>
 <li class="l3"><a href="#2026-11-27-3">2026-11-27</a></li>
 <li class="l3"><a href="#2026-11-25-1">2026-11-25</a></li>
 <li class="l3"><a href="#2026-11-24-1">2026-11-24</a></li>
@@ -93,6 +94,102 @@
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>寫程式要不要避免 UB</td>
+<td>另外我想問一下 是不是寫代碼要儘量避免UB</td>
+<td>要，而且是「一定不寫」不是「盡量」：UB 不是「結果怪一點」，是編譯器可以假設它不發生，整段程式都可能被改掉（有號溢位的 <code>x + 1 &gt; x</code>、11-28 的 <code>castaway.c</code>）；做法：用無號型別做位元運算與回繞、先檢查範圍再算、<code>-Wall -Wextra</code> 加 <code>-fsanitize=undefined,address</code> 測；要分清 UB 與「實作定義」（<code>int</code> 幾 byte、右移負數、位元欄位排法）——後者可以用、但要知道不可攜；kernel 是例外的做法：v7.0 <code>Makefile</code> 加 <code>-fno-strict-overflow</code>、<code>-fno-strict-aliasing</code>、<code>-fno-delete-null-pointer-checks</code>，把幾種 UB 變成 gcc 保證的行為，但移位超過寬度、越界、use-after-free 照樣是 bug</td>
+<td>部分已教過（<a href="../c/C%E7%9A%84%E8%B3%87%E6%96%99%E5%9C%A8%E8%A8%98%E6%86%B6%E9%AB%94%E8%A3%A1%E9%95%B7%E6%80%8E%E6%A8%A3-%E4%BD%8D%E5%85%83%E7%B5%84%E3%80%81%E6%8C%87%E6%A8%99%E3%80%81%E4%BD%8D%E5%85%83%E7%B5%84%E9%A0%86%E5%BA%8F%E8%88%87%E6%9C%89%E8%99%9F%E7%84%A1%E8%99%9F.html#%E5%85%AB%E6%BA%A2%E4%BD%8D%E7%84%A1%E8%99%9F%E5%9B%9E%E7%B9%9E%E6%9C%89%E8%99%9F%E6%98%AF%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第 2 課第八節</a>、<a href="../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E4%BA%94%E4%BD%8D%E7%A7%BB%E7%9A%84%E6%9C%AA%E5%AE%9A%E7%BE%A9%E8%A1%8C%E7%82%BA">第 9 課第五節</a>），其餘只在對話</td>
+</tr>
+<tr>
+<td>為什麼 <code>*p</code> 印 6、<code>limit</code> 卻沒被改</td>
+<td>那還是很奇怪的解釋呀,既然gcc 都認爲ub不會發生他對p就寫入local, 對q卻沒有</td>
+<td>使用者抓到 Claude 說錯：<code>-O2</code> 的 <code>main</code> 對 <code>local</code>、<code>limit</code> <strong>都沒有寫入</strong>（沒有任何存進堆疊或 <code>.rodata</code> 的指令），<code>*p</code> 印 6 是編譯器記得「剛透過 <code>p</code> 存了 6」直接用常數 <code>$6</code>；<code>limit</code> 這種有初值的 <code>static const</code>，gcc 把所有讀它的地方（連 <code>*q</code>）都換成 100，寫入刪掉——加印 <code>*q</code> 實測印 <code>*q = 100</code>，不是 200。區域 <code>const</code> 與 <code>static const</code> 的處理不一樣是 gcc 最佳化的實作細節，不是原理推得出來的（UB 的結果不能預測）；struct 3-2 自我練習改判過關</td>
+<td>只在對話（11-28 使用者說都不用寫進筆記）</td>
+</tr>
+<tr>
+<td>UB 的結果該不該出成預測題</td>
+<td>（11-28 複習 struct 3-2）請問這個做預測題會不會太刁難人了,難道每個UB的行爲我都要能預測嗎?這不是更適合作爲實測題?</td>
+<td>原則同意：UB 的結果沒有保證、隨最佳化變，「預測 <code>-O2</code> 印什麼」不能出成預測題；但 3-2 是【回想題】，題目已經給了 <code>-O2</code> 的輸出，只問「決定它的是哪個機制」，那個機制（UB → 編譯器假設 const 不變 → 讀換成常數、寫入刪掉）筆記第六節〈<code>const</code> 是編譯時的檢查：硬拿掉會怎樣〉② 教過並附組合語言，所以維持題型（當時說自我練習沒過是因為「不會去修改 <code>local</code>」跟 <code>*p = 6</code> 矛盾，下一則更正：這個判斷是錯的）</td>
+<td>只在對話</td>
+</tr>
+<tr>
+<td>關掉 ASLR 為什麼 <code>&amp;hit</code> 一定一樣</td>
+<td>（11-28 複習函式庫 9-1）我雖然寫一樣,但爲什麼ASLR關掉會一定一樣不是很理解, 是不是因爲沒開ASLR 所有行程的虛擬記憶體基準點都是一樣的?</td>
+<td>對一半：關掉 ASLR，kernel 給每個行程的 mmap 起點（<code>mmap_base</code>）都一樣、不加亂數；但還要第二個條件——<code>ld.so</code> 從起點往下<strong>照同樣的順序、同樣的大小</strong>一個一個對映 <code>.so</code>，<code>libhits.so</code> 才落在同一格。<code>x</code>、<code>y</code> 的 <code>NEEDED</code> 一樣（<code>libhits.so</code>、<code>libc.so.6</code>），所以都是 <code>0x7ffff7fb70f9</code>；多連一個 <code>libm</code> 排在前面的 <code>y2</code> 就變成 <code>0x7ffff7eb40f9</code>（scratchpad 實測）。所以不是「一定」，是「同樣的對映順序下一定」</td>
+<td>只在對話（11-28 使用者說都不用寫進筆記）</td>
+</tr>
+<tr>
+<td><code>stat</code> 中文怎麼理解</td>
+<td>stat翻成中文怎麼理解</td>
+<td><code>stat</code> 是 <strong>status（狀態）</strong> 的縮寫，<code>man 2 stat</code> 的標題就是「get file status」：取得檔案的狀態資料——類型、權限、大小、inode 編號、時間戳記這些「關於檔案的資訊」（中繼資料，metadata），不是檔案內容；跟統計（statistics）無關</td>
+<td>只在對話（11-28 使用者說都不用寫進筆記）</td>
+</tr>
+<tr>
+<td><code>st_mode</code> 的 <code>st</code> 是什麼</td>
+<td>st_mode st的英文是什麼</td>
+<td><code>st</code> 是 <strong>stat</strong>：<code>struct stat</code> 的每個欄位都加 <code>st_</code> 前綴（<code>st_mode</code>、<code>st_size</code>、<code>st_ino</code>），跟 <code>S_IFMT</code> 的 <code>S_</code> 同一個來源；加前綴是早期 C 留下的習慣：最早的 C 所有 <code>struct</code> 的欄位名共用一個命名空間，不加前綴會撞名，後來也方便 <code>grep</code>；同樣的例子有 <code>struct tm</code> 的 <code>tm_sec</code>、<code>struct dirent</code> 的 <code>d_name</code>、kernel <code>struct inode</code> 的 <code>i_mode</code></td>
+<td>只在對話（11-28 使用者說都不用寫進筆記）</td>
+</tr>
+<tr>
+<td><code>&gt;&gt;</code> 跟位元組順序有沒有關係</td>
+<td>&gt;&gt; 是不是 大端序,小端序 在記憶體移動的方向不一樣</td>
+<td>不是：<code>&gt;&gt;</code> 作用在<strong>值</strong>上（暫存器裡的數），C 標準定義成 <code>x &gt;&gt; n</code> ＝ 除以 2ⁿ（無號），跟記憶體怎麼排無關，大端、小端算出來的值一樣（<code>0x12345678 &gt;&gt; 8</code> 都是 <code>0x00123456</code>）；位元組順序只決定值<strong>存回記憶體</strong>時哪個 byte 放低位址，所以同一個結果在小端機器的記憶體裡看起來像往低位址移、大端看起來像往高位址移，但那是存法不同，不是位移不同（小端 scratchpad 實測；大端未實測，照 C 標準與第 2 課第三節推）</td>
+<td>只在對話（11-28 使用者說都不用寫進筆記）</td>
+</tr>
+<tr>
+<td>組合語言的數字是十進位還是十六進位</td>
+<td>組語的計算到底是10進制還是16進制</td>
+<td>CPU 只算二進位，進位只是工具印字的方式：有 <code>0x</code> 前綴就是十六進位、沒有就是十進位；<code>gcc -S</code> 的 <code>.s</code> 印十進位（<code>24(%rax)</code>、<code>$100</code>），<code>objdump -d</code> 印十六進位（<code>0x18(%rax)</code>、<code>$0x64</code>），同一條指令機器碼一樣（scratchpad 實測）</td>
+<td>已教過（<a href="../c/x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80-%E6%9A%AB%E5%AD%98%E5%99%A8%E3%80%81mov%E8%88%87lea%E3%80%81cmp%E8%88%87%E6%A2%9D%E4%BB%B6%E8%B7%B3%E8%BA%8D.html#%E4%B8%89%E6%8C%87%E4%BB%A4%E7%9A%84%E6%96%87%E6%B3%95%E5%8A%A9%E6%86%B6%E7%AC%A6%E5%A4%A7%E5%B0%8F%E5%BE%8C%E7%B6%B4%E9%81%8B%E7%AE%97%E5%85%83">第 4 課第三節</a>）</td>
+</tr>
+<tr>
+<td>符號連結的相對目標從哪裡算</td>
+<td>（11-28 複習函式庫 5-2）<code>ln -sf libshape.so.2.3.1 A/libshape.so.2</code> 當下在 <code>/home/me/proj</code>，但 2.3.1 卻沒有 <code>A/</code>，這寫法是不是有問題</td>
+<td>沒問題：符號連結的相對目標是<strong>從連結本身所在的目錄</strong>（<code>A/</code>）算，不是從下 <code>ln</code> 時的目錄算，所以 <code>A/libshape.so.2</code> → <code>libshape.so.2.3.1</code> 指到 <code>A/libshape.so.2.3.1</code>（① 剛建在 <code>A/</code>）；寫成 <code>A/libshape.so.2.3.1</code> 反而會找 <code>A/A/libshape.so.2.3.1</code>，是斷掉的連結（scratchpad 實測）</td>
+<td>只在對話</td>
+</tr>
+<tr>
+<td><code>free</code> 後標頭是不是浪費 8 byte</td>
+<td>那這樣free後不就浪費了8byte</td>
+<td>不是 <code>free</code> 才多出來的：這 8 byte 從 <code>malloc</code> 那一刻就在，是每塊固定的管理成本（換來 <code>free</code> 不必傳大小）；<code>free</code> 之後閒著的是整塊 32 byte，不只標頭，它留在 tcache 等下一個同樣大小的 <code>malloc</code>。要省掉每塊的標頭得換資料結構：kernel 的 slab 一頁只放同一種大小，大小記在頁的管理資料裡，物件本身不帶標頭</td>
+<td>只在對話（11-28 使用者說都不用寫進筆記）</td>
+</tr>
+<tr>
+<td><code>free</code> 進 tcache 後標頭怎麼了</td>
+<td>malloc free 之後前16byte被拿去給tcache做next跟檢查值, 但標頭呢?</td>
+<td>標頭不動，還是 <code>0x21</code>：<code>free(p)</code> 只收一個位址、不知道大小，要靠標頭的大小決定放進 tcache 哪一格；再 <code>malloc</code> 拿回來時這塊大小沒變，標頭照用。隔壁下一塊的標頭也不動（tcache 的塊當成還在用，<code>PREV_INUSE</code> 不清）。本機實測 <code>malloc(24)</code>：<code>free</code> 前後、再 <code>malloc</code> 回來，<code>p[-1]</code> 都是 <code>0x21</code>，下一塊 <code>b[-1]</code> 也是 <code>0x21</code></td>
+<td>只在對話（11-28 使用者說都不用寫進筆記）</td>
+</tr>
+<tr>
+<td><code>unsafe.c</code> 的 <code>head</code> 宣告在哪</td>
+<td>請問unsafe.c的head寫在哪裏?</td>
+<td>第 12 行 <code>LIST_HEAD(head);</code>：這是巨集，<code>gcc -E</code> 實測展開成 <code>struct list_head head = { &amp;(head), &amp;(head) };</code>，宣告一個 <code>main</code> 的區域變數（在堆疊上）並設成指向自己的空串列；<code>tasks.c</code> 的 <code>static LIST_HEAD(all_tasks);</code> 是同一個巨集，只是放在函式外、加 <code>static</code>，變成全域變數</td>
+<td>已教過：<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E5%AF%A6%E9%A9%97mylisth-%E8%88%87-tasksc">〈實驗：<code>mylist.h</code> 與 <code>tasks.c</code>〉</a>〈② <code>LIST_HEAD</code>：宣告一個空串列的頭〉</td>
+</tr>
+<tr>
+<td>「就是這種用法」指哪種、寫在哪</td>
+<td>同一個行程同時在「全部行程」「父行程的子行程」等好幾條串列上，就是這種用法。哪種用法?寫在那段的哪裏?</td>
+<td>指「一個 <code>struct</code> 裡放好幾個 <code>list_head</code> 成員，同一個物件同時掛在好幾條串列上」，也就是 <code>tasks.c</code> 的 <code>all</code>、<code>run</code>；寫在同一節版面圖下面那句「<code>sshd</code> 和 <code>vim</code> 只 <code>malloc</code> 了一次，卻同時在兩條串列上」，跟這句隔了一段輸出和一段釋放的說明，所以代稱看不出來。kernel 對照：<code>task_struct</code> 的 <code>tasks</code> 串全部行程、父行程的 <code>children</code> 是頭、每個子行程用自己的 <code>sibling</code> 掛上去</td>
+<td>只在對話（11-28 使用者說都不用寫進筆記）</td>
+</tr>
+<tr>
+<td><code>sizeof(t-&gt;name)</code> 為什麼是 12 不是 8</td>
+<td>我比較好奇,爲什麼這邊的sizeof 不會誤認name爲指標,也就是8byte</td>
+<td><code>t-&gt;name</code> 是 <code>struct task</code> 的成員，型別真的是 <code>char[12]</code>，<code>sizeof</code> 是陣列不退化成指標的例外，量整個陣列 12；會變成 8 的是函式參數：<code>task_new</code> 的參數 <code>const char *name</code> 本來就是指標，<code>sizeof(name)</code> 是 8（本機實測 12、8）。陣列只有在「宣告成函式參數」時才被改寫成指標</td>
+<td>已教過：<a href="../c/%E9%99%A3%E5%88%97%E3%80%81%E5%AD%97%E4%B8%B2%E8%88%87%E6%8C%87%E6%A8%99%E9%81%8B%E7%AE%97-C%E4%B8%8D%E6%AA%A2%E6%9F%A5%E9%82%8A%E7%95%8C%E8%88%87%E7%94%A8gdb%E6%89%BEsegfault.html#%E4%B8%89%E9%99%A3%E5%88%97%E5%90%8D%E7%A8%B1%E4%BB%80%E9%BA%BC%E6%99%82%E5%80%99%E8%AE%8A%E6%88%90%E6%8C%87%E6%A8%99%E4%BB%80%E9%BA%BC%E6%99%82%E5%80%99%E4%B8%8D%E6%9C%83">第 3 課第三節〈陣列名稱什麼時候變成指標、什麼時候不會〉</a></td>
+</tr>
+<tr>
+<td><code>snprintf</code> 怎麼運作</td>
+<td>snprintf(t-&gt;name, sizeof(t-&gt;name), &quot;%s&quot;, name); 這個函式怎麼運作?</td>
+<td>跟 <code>printf</code> 一樣照格式組字串，但寫進記憶體、最多寫 <code>size</code> 個 byte（含 <code>'\0'</code>）：放不下就截斷，結尾一定補 <code>'\0'</code>；回傳值是「如果空間夠會寫幾個字元」（不含 <code>'\0'</code>），回傳 ≥ <code>size</code> 就代表被截斷。寫 <code>&quot;%s&quot;, name</code> 不直接傳 <code>name</code>，是因為 <code>name</code> 裡有 <code>%</code> 會被當格式解讀（<code>-Wformat-security</code> 警告）。本機實測 <code>&quot;bash&quot;</code> → <code>r=4</code>；<code>&quot;systemd-journald&quot;</code> → <code>r=16</code>、存成 <code>systemd-jou</code></td>
+<td>只在對話（使用者說不用寫進筆記、不用出題）</td>
+</tr>
+<tr>
+<td><code>tasks.c</code> 的 <code>struct task</code> 幾 byte</td>
+<td>task.c 的task是不是48byte</td>
+<td>是，48：<code>pid</code> 0～3、<code>name[12]</code> 4～15、<code>all</code> 16～31、<code>run</code> 32～47；<code>pid</code>＋<code>name</code> 剛好 16，<code>list_head</code> 要 8 對齊、16 是 8 的倍數，中間和尾巴都不用補 padding（本機 <code>offsetof</code>／<code>sizeof</code> 實測 16、32、48）</td>
+<td>已教過：<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#container_of%E5%BE%9E%E6%88%90%E5%93%A1%E9%80%80%E5%9B%9E%E6%95%B4%E5%80%8B-struct">〈<code>container_of</code>〉</a>第 1 步的版面圖、<a href="../c/%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#%E5%AF%A6%E9%A9%97mylisth-%E8%88%87-tasksc">〈實驗：<code>mylist.h</code> 與 <code>tasks.c</code>〉</a>輸出第 1 行</td>
+</tr>
 <tr>
 <td>組合語言的 <code>*</code></td>
 <td>問一下組合語言出現*是什麼意思</td>
@@ -1066,6 +1163,31 @@
 </tbody>
 </table>
 <h2 id="課程與規則">課程與規則</h2>
+<h3 id="2026-11-28-1">2026-11-28</h3>
+<table>
+<thead>
+<tr>
+<th>主題</th>
+<th>問題</th>
+<th>簡答</th>
+<th>去向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>單字池加上限</td>
+<td>我想對單字池加一個新規則,就是盒子1~5 但單字池數量要設定一個上限 這是爲了避免還有沒消化的字,卻要每天背新的字,你覺得這個規則怎麼弄比較好</td>
+<td>建議不限盒子 1～5 的總數（每個字全對也要 55 天才畢業，每天 5 個新字穩定時池子約 275 個，總數上限 100 等於每天只能收不到 2 個），改限「還沒消化」的盒子 1～2：超過 25 個那天不收新字（今天剛好 25）；保留到期 &gt; 40 停新字；使用者選上限 25、超過就全部停</td>
+<td>其他（寫進<a href="%E8%8B%B1%E6%96%87%E5%96%AE%E5%AD%97%E6%8E%92%E7%A8%8B.html#%E4%B8%80%E8%A6%8F%E5%89%87">英文單字排程第一節</a>、CLAUDE.md）</td>
+</tr>
+<tr>
+<td>UB 題目怎麼出</td>
+<td>我覺得你以後出題,如果想出UB的情況要慎重考慮（同意寫進規則；舊題不用現在改，建複習檔遇到時用新準則出，太難出可以不出）</td>
+<td>CLAUDE.md 第 10 點加〈出到未定義行為要慎重〉：不出預測 UB 結果的題目（除非由教過的確定機制決定、題目寫明前提），否則改實測或給輸出問機制；核心關鍵只放原理；講解前先看組合語言；舊題建複習檔時才改，改不好就不出</td>
+<td>其他（寫進 CLAUDE.md）</td>
+</tr>
+</tbody>
+</table>
 <h3 id="2026-11-27-3">2026-11-27</h3>
 <table>
 <thead>

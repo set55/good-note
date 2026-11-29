@@ -89,6 +89,7 @@
 | 44 | 用 `unsigned long` 代替 `size_t`（`sizeof` 比較的迴圈變數） | 大小、索引一律寫 `size_t`，不要寫死「這台機器上剛好一樣」的型別 | [風格](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#6-風格) | s1-09 1-1 第 4 階段第 7 版、s1-10 4-1（再犯） |
 | 45 | 操作表的函式指標包下整件事（每個格式一個 handler），共用的解析迴圈抄進每一格 | 表裡只放因格式而不同的步驟（`begin`／`item`／`end`），迴圈寫一次、只透過函式指標輸出 | [資料結構優先](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先) | s1-10 4-1 |
 | 46 | 某個格式專用的狀態（`json_use_sep`）寫成全域變數，由 `main` 去設 | 狀態跟著用它的人走：當參數傳給 `item`（`sep`），或由 `report_one` 管；共用的迴圈不知道有哪些格式 | [資料結構優先](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#3-資料結構優先) | s1-10 4-1 第 4 階段第 1 版 |
+| 47 | 陣列參數保留 `[6]`（`double average(double t[6], size_t n)`），看起來像收一個 6 格陣列，其實是指標 | 照編譯器實際的意思寫：`const double *t, size_t n` | [簡單、直接、短](./Linus的good-taste與kernel-coding-style-寫C程式碼的準則速查.md#2-簡單直接短) | [11-28 複習陣列 2-2](../review/2026-11-28-函式庫-陣列-struct-位元-wc-字元.md#陣列-2-變形題double-陣列傳進-average) |
 
 ---
 
@@ -460,6 +461,13 @@ Linus 那句「好程式設計師擔心資料結構」在這幾題裡的意思�
   - 操作表的意義是讓共用的迴圈**不知道有哪些格式**，現在 `main` 卻要替 `json` 維護一個只有 `json` 用的變數，等於格式的細節又漏回迴圈裡。加 `xml` 時如果也要分隔符，就得再加一個全域變數、再改 `main`。
   - 狀態和用它的地方離得遠，順序錯了也看不出來。這一版就是先設成 1 才呼叫 `item`，第一筆也印了逗號，有元素的 `json` 第一行全部變成 `[,`。
 - **改法**：分隔符是「每一筆要印什麼」的輸入，當參數傳給 `item`（`void (*item)(unsigned int n, int ones, const char *sep)`），由 `report_one` 在**印完之後**才把 `*sep` 換成 `","`；不用分隔符的格式忽略這個參數就好。
+
+#### 坑 47：陣列參數寫成 `t[6]`，看起來像陣列、其實是指標
+
+- **出處**：[11-28 複習陣列 2-2](../review/2026-11-28-函式庫-陣列-struct-位元-wc-字元.md#陣列-2-變形題double-陣列傳進-average)（2026-11-28）。
+- **我的寫法**：`double average(double t[6], size_t n)`（已經多收一個 `n`，答案是對的）。
+- **為什麼不好**：函式參數寫成 `double t[6]`，編譯器把它當成 `double *t`，`[6]` 被完全忽略：不檢查呼叫端給的是不是 6 格，函式裡 `sizeof t` 也是 8。原題的 bug（`sizeof t / sizeof t[0]` 算出 1）就是被這個 `[6]` 騙出來的。現在 `n` 也傳進來了，`[6]` 還寫在那裡，讀的人要猜兩者哪個才算數；呼叫端傳 10 格、`n` 給 10，函式頭卻寫 6。
+- **改法**：`double average(const double *t, size_t n)`：只拿到一個指標和一個長度，函式頭就照實寫；`const` 告訴呼叫者不會改它的陣列。kernel 的函式也都這樣寫（例如 `memcpy(void *dest, const void *src, size_t count)`）。
 
 ---
 
