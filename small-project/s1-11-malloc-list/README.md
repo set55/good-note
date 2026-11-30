@@ -39,19 +39,21 @@
 
 ## 批改結果
 
-> 第 1～3 題 2026-11-29 批改（不用寫程式的 9 小題，先批 7 小題）：對 3、不完整 1、錯 3；1-4、3-2 等你補答後再批。答案都在本機實際跑過（`grow.c`、`squares.c`、`freelist.c`、`buf.c`、`badpp.c` 與 `file_x` 的偏移、`gcc -O2 -S`，由 Claude 在 scratchpad 執行）。不是「對」的小題要在批改下方的自我練習框重寫，判定算對才過關；全部過關才進自我測驗。
+> 第 1～3 題 2026-11-29 批改（不用寫程式的 9 小題，先批 7 小題）：對 3、不完整 1、錯 3；1-4 於 11-30 補答後批改為對；3-2 於 11-30 判未作答。第 1～3 題全部批改完、不對的全部過關；第 4 題 11-30 批改：4-1、4-2 都對。答案都在本機實際跑過（`grow.c`、`squares.c`、`freelist.c`、`buf.c`、`badpp.c` 與 `file_x` 的偏移、`gcc -O2 -S`，由 Claude 在 scratchpad 執行）。不是「對」的小題要在批改下方的自我練習框重寫，判定算對才過關；全部過關才進自我測驗。
 
 | 題目 | 結果 | 錯在哪／缺什麼 | 過關 |
 |---|---|---|---|
 | 1-1 | 對 | 抓到：`p = realloc(p, want);` 失敗時蓋掉唯一的指標 → 洩漏；改用 `tmp`、失敗時 `free(p)` | — |
-| 1-2 | 錯 | 種類「越界」對；錯的那一行是 `malloc(n)`（參數是 byte 數，要 `n * sizeof(*sq)`），不是 `int n = 5;`；改成 `n = 20` 迴圈也變 20 次，照樣越界 | 未過關 |
+| 1-2 | 錯 | 種類「越界」對；錯的那一行是 `malloc(n)`（參數是 byte 數，要 `n * sizeof(*sq)`），不是 `int n = 5;`；改成 `n = 20` 迴圈也變 20 次，照樣越界 | ✅ 過關（11-30） |
 | 1-3 | 對 | 抓到：`free(n)` 後才做 `n = n->next` → 釋放後使用；用 `head` 先存下一個的改法正確；tcache 蓋掉 `next` 的解釋也對 | — |
-| 1-4 | 等補答 | 錯誤種類、ASan 報在哪一行寫出事，兩個都沒寫 | — |
-| 2-1 | 錯 | 實際 32／48／56（寫 16／32／48）：`size` 之後漏算 `char name[20]` 與 `int flags` 的 24 byte | 未過關 |
-| 2-2 | 錯 | 方法對，偏移跟著 2-1 錯：回傳 `0x55550000a0b0`、`leaq -32(%rdi), %rax`；暫存器要寫 `%rax`，不是 `eax` | 未過關 |
+| 1-4 | 對 | 11-30 補答：`malloc(sizeof(b))` 量到指標的 8 byte → 越界，ASan 報在 `b->cap = 64;`（第 18 行），改成 `sizeof(*b)` | — |
+| 2-1 | 錯 | 實際 32／48／56（寫 16／32／48）：`size` 之後漏算 `char name[20]` 與 `int flags` 的 24 byte | ✅ 過關（11-30） |
+| 2-2 | 錯 | 方法對，偏移跟著 2-1 錯：回傳 `0x55550000a0b0`、`leaq -32(%rdi), %rax`；暫存器要寫 `%rax`，不是 `eax` | ✅ 過關（11-30） |
 | 2-3 | 對 | 抓到：偏移 0 → 不用減，回傳 `%rdi` 原值（gcc 編成 `movq %rdi, %rax`）；暫存器一樣要寫 `%rax` | — |
-| 3-1 | 不完整 | ` 5` 對；ASan 報的是洩漏 48 byte（3 個節點），不是釋放後使用：`*pp = …` 改的是 `head` 本身，前 3 個節點被跳過、沒 `free` | 未過關 |
-| 3-2 | 等補答 | 寫「想不出如何只改一行」 | — |
+| 3-1 | 不完整 | ` 5` 對；ASan 報的是洩漏 48 byte（3 個節點），不是釋放後使用：`*pp = …` 改的是 `head` 本身，前 3 個節點被跳過、沒 `free` | ✅ 過關（11-30） |
+| 3-2 | 未作答 | 11-30 回覆想不出來：`while` 裡要寫 `pp = &(*pp)->next;`（移動 `pp` 自己），不是 `*pp = …`（改寫 `head`） | ✅ 過關（11-30） |
+| 4-1 | 對 | 只有 `open(dst)` 失敗會漏 `close(in)`（跳到 `out_free`，`close(in)` 在它上面） | — |
+| 4-2 | 對 | `close(in)` → `free(buf)`；`free(NULL)` 多餘但無害（`close(int)` 是筆誤） | — |
 
 ---
 
@@ -174,6 +176,14 @@ int n = 20;
 >
 > **詳細說明**：`malloc(size)` 的 `size` 是 byte 數，不是元素個數。5 個 `int` 要 5 × 4 ＝ 20 byte。寫 `sizeof(*sq)` 而不寫 `sizeof(int)`，好處是 `sq` 的型別以後改成 `long *` 時這行不用跟著改。一般執行沒當掉、還印出正確的 `16`，是因為 5 byte 的請求實際拿到一塊 24 byte 可用的區塊（[第二節〈實驗：一塊實際佔多少〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#實驗一塊實際佔多少)），寫出去的 15 byte 剛好落在這塊自己的空間裡——結果正確不代表沒越界。
 
+**自我練習**（不批改）
+
+```
+錯的是 int *sq = malloc(n); 這樣只會分配5byte
+改成
+int *sq = malloc(n * sizeof(*sq));
+```
+
 ### 1-3. 【預測題】下面的程式想把整條串列釋放掉，一般執行 segfault。錯的是哪一行、哪一種錯誤？寫出改法（可以多宣告一個變數）。【筆記[第三節〈② 釋放後使用〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#②-釋放後使用uafc)；[第六節〈邊走邊 `free`：為什麼要 `_safe`〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#邊走邊-free為什麼要-_safe)】
 
 `freelist.c`（編譯：`gcc -Wall -Wextra -g freelist.c -o freelist`）：
@@ -288,7 +298,30 @@ int main(void)
 struct buf *b = malloc(sizeof(b)); 忘了給b加*, 這個sizeof是指標
 
 struct buf *b = malloc(sizeof(*b));
+
+越界
+b->cap = 64; 這一行, 因爲b->len已經用了8byte, 到cap就越界了
 ```
+
+> **批改（2026-11-30）：對。** 錯的那一行 `malloc(sizeof(b))`（量的是指標 8 byte，不是 `struct buf` 的 24 byte）、種類越界（heap-buffer-overflow）、ASan 報在 `b->cap = 64;`（第 18 行）、改法 `malloc(sizeof(*b))`，四樣都對；「`len` 已經用掉 8 byte，寫 `cap` 就超出」也說對了原因。實測（原本的程式加 ASan）：
+>
+> ```text
+> ==13413==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x502000000018 ...
+> WRITE of size 8 at 0x502000000018 thread T0
+>     #0 ... in main buf.c:18
+> 0x502000000018 is located 0 bytes after 8-byte region [0x502000000010,0x502000000018)
+> ```
+>
+> 改成 `malloc(sizeof(*b))` 後加 ASan 執行印 `hi`、結束狀態 0，沒有報錯。
+>
+> **參考答案**【[筆記第二節〈文法：四個函式〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#文法四個函式)；[第三節〈④ 越界〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#④-越界overflowc)】
+>
+> 核心關鍵：
+> 1. 錯的是 `struct buf *b = malloc(sizeof(b));`，越界（heap-buffer-overflow）。
+> 2. ASan 報在 `b->cap = 64;`（第 18 行）。
+> 3. 改成 `struct buf *b = malloc(sizeof(*b));`。
+>
+> **詳細說明**：`b` 是指標，`sizeof(b)` 是 8；`struct buf` 是三個 8 byte 的欄位共 24 byte。`len` 在偏移 0～7，剛好落在 8 byte 裡；`cap` 在偏移 8，第一次寫就超出，所以 ASan 報在第 18 行而不是 `malloc` 那行（`allocated by` 那段才會指到 `malloc`）。一般執行不會當，是因為 glibc 至少切 24 byte 可用的區塊（第二節〈實驗：一塊實際佔多少〉），越界剛好還在區塊裡。寫 `sizeof(*b)` 的好處是型別改了也不用跟著改。
 
 ## 2. `container_of` 要退多少
 
@@ -351,6 +384,16 @@ sizeof(struct file_x): 48byte
 >
 > 寫成 16，像是 `size` 之後只算了 8 byte，漏了 `name[20]` 和 `flags` 的 24 byte（8＋24＝32）。陣列成員佔「元素大小 × 個數」，`char name[20]` 就是 20 byte。
 
+**自我練習**（不批改）
+
+```
+我把char name當成1byte所以出錯了
+重新計算成20byte
+offsetof(struct file_x, link): 32byte
+offsetof(struct file_x, mode): 48byte
+sizeof(struct file_x): 56byte
+```
+
 ### 2-2. 【預測題】預測：`to_file((struct list_head *)0x55550000a0d0)` 回傳的位址是多少（十六進位）？`to_file` 用 `gcc -O2 -S` 編譯，組合語言是哪幾行？【筆記[第六節〈`container_of` 編出來是一條減法〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#container_of-編出來是一條減法)】
 
 **第 1 次（2026-11-29）**
@@ -379,6 +422,15 @@ ret
 > 2. 組合語言：`leaq -32(%rdi), %rax`、`ret`。
 >
 > **詳細說明**：`offsetof(struct file_x, link)` 是 32（見 2-1），十六進位 `0x20`；`0xa0d0 − 0x20 ＝ 0xa0b0`。參數 `p` 在 `%rdi`、回傳值放 `%rax`；`lea` 只算位址不讀記憶體，所以 `container_of` 在執行時就是一條減法。
+
+**自我練習**（不批改）
+
+```
+0x55550000a0b0: 要減32byte
+
+leaq -32(%rdi), %rax
+ret
+```
 
 ### 2-3. 【預測題】只改一個地方：把 `struct list_head link;` 移到 `struct file_x` 的**第一個**欄位，其他不變。`to_file` 的組合語言變成哪幾行？【筆記[第六節〈`container_of` 編出來是一條減法〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#container_of-編出來是一條減法)】
 
@@ -507,12 +559,58 @@ use after free
 >
 > 所以 `print(head)` 只剩 ` 5`；`main` 最後的 `while` 也只 `free` 了 [5]。[1]、[2]、[3] 沒被 `free`、也沒有變數記得 → 洩漏。每個節點 `int val`（4）＋ padding（4）＋ `next`（8）＝ 16 byte。ASan 把 [1] 算「直接洩漏」16 byte（沒有任何指標指向它），[2]、[3] 算「間接洩漏」32 byte（只被已經洩漏的節點指著）。[3] 的 `next` 指向已經 `free` 的 [4]，但沒有人再去讀它，所以不會有釋放後使用。
 
+**自我練習**（不批改）
+
+```
+5
+是leak
+共 3* 16= 48byte
+
+因爲remove_val, head也不斷移動,最後1,2,3 都被泄漏掉
+```
+
 ### 3-2. 【預測題】只改一行，讓 `remove_val` 變成正確的版本。寫出改好的那一行。【筆記[第五節](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#五單向鏈結串列linus-的-pp)】
 
 **第 1 次（2026-11-29）**
 ```
 想不出如何只改一行, 不能添加嗎?
 		
+```
+
+> **批改（2026-11-30）：未作答。** 作答框寫「想不出如何只改一行」，11-30 在對話裡回覆「我想不出來」，照規則判未作答；直接給參考答案，要在自我練習框寫到過關。實測（改好那一行，加 `-fsanitize=address`）：
+>
+> ```text
+> $ ./goodpp; echo exit=$?
+>  1 2 3 5
+> exit=0
+> ```
+>
+> （ASan 沒有任何報告：4 被刪掉、`free` 了，其他 4 個節點在 `main` 最後的 `while` 都被 `free`。）
+>
+> **參考答案**【[筆記第五節](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#五單向鏈結串列linus-的-pp)】
+>
+> 核心關鍵：
+> 1. `while` 裡那行改成 `pp = &(*pp)->next;`。
+>
+> **詳細說明**：原本的 `*pp = (*pp)->next;` 是**寫進 `pp` 指著的那一格**——第一圈那一格就是 `main` 的 `head`，所以 `head` 被一路往後改（3-1 的洩漏）。要的是「往下走一格」：讓 `pp` **自己**改去指下一格，也就是目前節點的 `next` 欄位那一格。由內往外讀：`*pp` 是目前節點的位址，`(*pp)->next` 是它的 `next` 欄位，`&` 取那個欄位的位址，存回 `pp`。`head` 一次都沒被寫，走到 4 時 `pp` 指著 3 的 `next`，`*pp = victim->next;` 把 3 的 `next` 改成指向 5。
+>
+> ```text
+> 開始        pp ──▶ head ──▶ [1|next] ──▶ [2|next] ──▶ [3|next] ──▶ [4|next] ──▶ [5|NULL]
+> 1 ≠ 4       pp ─────────────────▲
+>                         （指著 1 的 next 那一格）
+> 2 ≠ 4       pp ──────────────────────────────▲
+> 3 ≠ 4       pp ───────────────────────────────────────────▲   *pp 是 4，停
+> 刪掉 4      3 的 next 改成指向 5，free(4)；head 從頭到尾沒變
+> ```
+>
+> 「只改一行」的線索：錯的那行跟正確那行只差在**左邊寫的是 `*pp` 還是 `pp`**（`pp = …` 移動 `pp`、`*pp = …` 改寫它指著的那一格），右邊因為 `pp` 要裝「一格的位址」，所以要多一個 `&`。
+
+**自我練習**（不批改）
+
+```
+爲了讓head不移動
+所以
+pp = &(*pp)->next;
 ```
 
 ## 4. 標籤排錯順序
@@ -586,15 +684,49 @@ int main(int argc, char *argv[])
 
 ### 4-1. 【預測題】預測：四種失敗（`open(src)` 失敗、`malloc` 失敗、`open(dst)` 失敗、`write` 失敗）和成功，哪一種情況會漏還資源？漏還的是哪一個？【筆記[第七節](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#七goto-集中清理資源)】
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-30）**
 ```
+open(dst): 漏了close(in)
 ```
+
+> **批改（2026-11-30）：對。** 只有 `open(dst)` 失敗會漏，漏的是 `in`（`close(in)` 沒做）。實測（`dst` 放在不存在的資料夾，讓 `open(dst)` 失敗；`strace` 只看 `openat` 和 `close`，程式啟動時 `ld.so` 的那幾行省略）：
+>
+> ```text
+> $ strace -e trace=openat,close ./copy2 in.txt nodir/out.txt
+> openat(AT_FDCWD, "in.txt", O_RDONLY)    = 3
+> openat(AT_FDCWD, "nodir/out.txt", O_WRONLY|O_CREAT|O_TRUNC, 0644) = -1 ENOENT (No such file or directory)
+> close(4)                                = 0
+> nodir/out.txt: No such file or directory
+> +++ exited with 1 +++
+> ```
+>
+> `in` 是 fd 3，從頭到尾沒有 `close(3)`。`close(4)` 不是 `copy_file` 做的，是 `perror` 自己 `dup` 了一份 fd 2 再關掉（[第 8 課課後討論第 6 章〈`perror` 為什麼有時寫到 fd 3〉](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#6-perror-為什麼有時寫到-fd-3dup2-與-fd-2-的開檔模式)）。
+>
+> **參考答案**【[筆記第七節](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#七goto-集中清理資源)】
+>
+> 核心關鍵：
+> 1. 只有 `open(dst)` 失敗會漏，漏的是 `in`（沒有 `close(in)`）。
+>
+> **詳細說明**：`open(dst)` 失敗跳到 `out_free`，標籤從那裡往下執行 `free(buf)` → `return`；`close(in)` 排在 `out_free` **上面**，跳不到。其他情況都沒漏：`open(src)` 失敗跳 `out`，什麼都還沒拿；`malloc` 失敗跳 `out_close_in`，`close(in)`、`free(NULL)` 都做到（見 4-2）；`write` 失敗與成功從 `out_close_out` 一路往下，三樣都還。標籤要照「拿的相反順序」排：最後拿的 `out` 最先還，接著 `buf`，最後 `in`——對調後 `in` 和 `buf` 的順序反了。
 
 ### 4-2. 【預測題】預測：`malloc` 失敗時，依序執行了哪幾個清理動作？有沒有哪一個是多餘但無害的？【筆記[第七節](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#七goto-集中清理資源)；[第二節〈文法：四個函式〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#文法四個函式)】
 
-**第 1 次（YYYY-MM-DD）**
+**第 1 次（2026-11-30）**
 ```
+1. close(int)
+2. free(buf)
+free(buf)多餘,但free(NULL)不會造成錯誤
 ```
+
+> **批改（2026-11-30）：對。** 依序 `close(in)`（你寫成 `close(int)`，是筆誤）→ `free(buf)`；`free(buf)` 是多餘的，因為這時 `buf` 是 `NULL`，`free(NULL)` 什麼都不做。實測用一個 `LD_PRELOAD` 的假 `malloc` 讓 4096 byte 那次回傳 `NULL`，`strace` 看到 `openat("in.txt") = 3` 之後有 `close(3)`，結束狀態 1。
+>
+> **參考答案**【[筆記第七節](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#七goto-集中清理資源)；[第二節〈文法：四個函式〉](../../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#文法四個函式)】
+>
+> 核心關鍵：
+> 1. 依序 `close(in)` → `free(buf)`（然後 `return -1`）。
+> 2. `free(buf)` 多餘但無害：`buf` 是 `NULL`，`free(NULL)` 什麼都不做。
+>
+> **詳細說明**：`malloc` 失敗跳到 `out_close_in`，從那裡往下掉：`close(in)`，再經過 `out_free` 的 `free(buf)`，最後 `out` 的 `return ret`（`ret` 還是 -1）。在正確的 `copy.c` 裡 `malloc` 失敗只會 `close(in)`，不會碰 `free`；這裡多做的 `free(NULL)` 是標籤順序錯了的副作用，只是剛好無害。
 
 ## 5. `tasks`：用嵌入式串列寫一個任務排程器
 

@@ -159,7 +159,7 @@ NULL 的理由雖然有好幾種，**幾乎每一種都是同一個模式：替�
 
 > *"C99 allows fields in a structure to be initialized multiple times with only the final value taking effect"*
 
-NULL 是最容易的預設，因為 C 保證沒初始化的 `struct` 成員會是 NULL；但給一個更有用的預設也不難。作者感謝 LWN 讀者 [wahern](https://lwn.net/Articles/437878/) 指出：C99 允許同一個欄位在初始化時**寫好幾次，只有最後一次算數**。所以可以做一個 `_DEFAULTS` 巨集放預設值，每張表先展開它、再覆寫自己要改的欄位。照這個想法自己寫的例子（不是原文那段；第四節 ① 有能跑的完整版）：
+NULL 是最容易的預設，因為 C 保證沒初始化的 `struct` 成員會是 NULL；但給一個更有用的預設也不難。作者感謝 LWN 讀者 [wahern](https://lwn.net/Articles/437878/) 指出：C99 允許同一個欄位在初始化時**寫好幾次，只有最後一次算數**。所以可以做一個 `_DEFAULTS` 巨集放預設值，每張表先展開它、再覆寫自己要改的欄位。照這個想法自己寫的例子（不是原文那段；這一則後面的〈🔬 動手 ①〉有能跑的完整版）：
 
 ```c
 #define DEV_OPS_DEFAULTS .open = dev_default_open, .close = dev_default_close
@@ -169,6 +169,124 @@ static const struct dev_ops null_ops = {
 	.open = null_open,	/* 後寫的蓋掉 DEV_OPS_DEFAULTS 裡的 .open */
 };
 ```
+
+**🔬 動手 ①：NULL 當預設 vs `_DEFAULTS` 巨集**
+
+`defaults.c`（檔案：[`defaults.c`](../small-project/lwn-w03-oo-patterns/examples/defaults/defaults.c)）完整原始碼。寫法一的表全部是 NULL，呼叫端 `vfs_style_create()` 自己檢查；寫法二用 `NODE_OPS_DEFAULTS` 先填好預設，`dir_ops` 再覆寫 `.create`，呼叫端 `plain_create()` 不檢查：
+
+```c
+/* LWN 導讀第 3 週：NULL 當預設 vs 明寫預設（_DEFAULTS 巨集） */
+#include <stdio.h>
+#include <errno.h>
+
+struct node;
+
+struct node_ops {
+	int (*create)(struct node *n, const char *name);
+	int (*show)(struct node *n);
+};
+
+struct node {
+	const char *name;
+	const struct node_ops *ops;
+};
+
+/* ---- 寫法一：NULL 代表「沒有」，呼叫端要檢查 ---- */
+static int vfs_style_create(struct node *n, const char *name)
+{
+	if (!n->ops->create)              /* 中間層替驅動決定「沒有就回錯」 */
+		return -EACCES;
+	return n->ops->create(n, name);
+}
+
+/* ---- 寫法二：明寫預設，呼叫端不必檢查 ---- */
+static int default_create(struct node *n, const char *name)
+{
+	(void)n; (void)name;
+	return -EACCES;
+}
+
+static int default_show(struct node *n)
+{
+	printf("  [default show] %s\n", n->name);
+	return 0;
+}
+
+#define NODE_OPS_DEFAULTS \
+	.create = default_create, \
+	.show   = default_show
+
+static int dir_create(struct node *n, const char *name)
+{
+	printf("  [dir create] %s/%s\n", n->name, name);
+	return 0;
+}
+
+static const struct node_ops file_null_ops = { 0 };      /* 全部 NULL */
+
+static const struct node_ops file_ops = {
+	NODE_OPS_DEFAULTS,                                  /* 全部用預設 */
+};
+
+static const struct node_ops dir_ops = {
+	NODE_OPS_DEFAULTS,
+	.create = dir_create,                               /* 後寫的蓋掉前面的 */
+};
+
+static int plain_create(struct node *n, const char *name)
+{
+	return n->ops->create(n, name);   /* 不檢查 NULL：ops 保證每格都有值 */
+}
+
+int main(void)
+{
+	struct node f0 = { "f0", &file_null_ops };
+	struct node f  = { "f",  &file_ops };
+	struct node d  = { "d",  &dir_ops };
+
+	printf("寫法一 f0 create -> %d\n", vfs_style_create(&f0, "x"));
+	printf("寫法二 f  create -> %d\n", plain_create(&f, "x"));
+	printf("寫法二 d  create -> %d\n", plain_create(&d, "x"));
+	printf("d.ops->show 是 default_show？%s\n",
+	       d.ops->show == default_show ? "是" : "否");
+	d.ops->show(&d);
+	return 0;
+}
+```
+
+**用 `-Wall -Wextra` 編：程式對，但 gcc 警告「欄位被覆寫」**
+
+```sh
+gcc -Wall -Wextra -o defaults defaults.c
+```
+
+```text
+defaults.c:56:19: warning: initialized field overwritten [-Woverride-init]
+   56 |         .create = dir_create,                               /* 後寫的蓋掉前面的 */
+      |                   ^~~~~~~~~~
+defaults.c:56:19: note: (near initialization for ‘dir_ops.create’)
+```
+
+- 第 56 行是 `dir_ops` 裡的 `.create = dir_create`：同一個欄位初始化兩次，C99 規定後面的算數，但 gcc 的 `-Wextra` 會開 `-Woverride-init` 提醒你「是不是寫錯了」。只開 `-Wall` 不會有這個警告（實測）；`-Wno-override-init` 可以單獨關掉它。
+- 這就是這個技巧的代價：它故意做一件「通常是筆誤」的事。用這招的程式要在 Makefile 關掉這個警告。
+
+**執行：兩種寫法的結果一樣**
+
+```sh
+./defaults
+```
+
+```text
+寫法一 f0 create -> -13
+寫法二 f  create -> -13
+  [dir create] d/x
+寫法二 d  create -> 0
+d.ops->show 是 default_show？是
+  [default show] d
+```
+
+- 第 1、2 行：`f0` 的表全 NULL，由呼叫端回 `-13`（`-EACCES`）；`f` 的表用預設 `default_create`，由**預設函式**回 `-13`。結果一樣，差別是「誰決定」：寫法一是呼叫端（中間層），寫法二是表的主人。
+- 第 3、4 行：`dir_ops` 的 `.create` 被 `dir_create` 覆寫了，`.show` 沒覆寫，第 5、6 行證明它還是 `default_show`——「後寫的贏、沒寫的留預設」。
 
 **¶9**
 
@@ -180,7 +298,71 @@ static const struct dev_ops null_ops = {
 
 > *"In those cases where the function pointer actually is NULL it is probably faster to test and branch"*
 
-預設還能提升效率。指標**真的是** NULL 的時候，「比較＋跳躍」大概比間接呼叫快；但 NULL 通常是例外情況，替例外情況最佳化不是一般的做法。在常見的「不是 NULL」情況下，那個 NULL 檢查純粹浪費程式碼大小和執行時間。如果不支援 NULL，每個呼叫點都會更小、更簡單。（第四節 ② 有本機的組合語言對照。）
+預設還能提升效率。指標**真的是** NULL 的時候，「比較＋跳躍」大概比間接呼叫快；但 NULL 通常是例外情況，替例外情況最佳化不是一般的做法。在常見的「不是 NULL」情況下，那個 NULL 檢查純粹浪費程式碼大小和執行時間。如果不支援 NULL，每個呼叫點都會更小、更簡單。（這一則後面的〈🔬 動手 ②〉有本機的組合語言對照。）
+
+**🔬 動手 ②：呼叫端檢查 NULL，組合語言多了什麼**
+
+`dispatch.c`（檔案：[`dispatch.c`](../small-project/lwn-w03-oo-patterns/examples/defaults/dispatch.c)）只放兩個呼叫函式，單獨編譯（`defaults.c` 裡的版本會被 gcc 內嵌掉，看不到）：
+
+```c
+/* LWN 導讀第 3 週：呼叫端檢查 NULL 與不檢查，編出來差什麼（只編譯、不連結） */
+#include <errno.h>
+
+struct node;
+
+struct node_ops {
+	int (*create)(struct node *n, const char *name);
+};
+
+struct node {
+	const char *name;
+	const struct node_ops *ops;
+};
+
+int call_checked(struct node *n, const char *name)
+{
+	if (!n->ops->create)
+		return -EACCES;
+	return n->ops->create(n, name);
+}
+
+int call_plain(struct node *n, const char *name)
+{
+	return n->ops->create(n, name);
+}
+```
+
+```sh
+# -fcf-protection=none 拿掉 endbr64，-fno-asynchronous-unwind-tables 拿掉 .cfi 指示，比較好讀
+gcc -O2 -fno-asynchronous-unwind-tables -fcf-protection=none -S dispatch.c
+```
+
+```asm
+call_checked:
+	movq	8(%rdi), %rax
+	movq	(%rax), %rax
+	testq	%rax, %rax
+	je	.L2
+	jmp	*%rax
+.L2:
+	movl	$-13, %eax
+	ret
+	.size	call_checked, .-call_checked
+	.p2align 4
+	.globl	call_plain
+	.type	call_plain, @function
+call_plain:
+	movq	8(%rdi), %rax
+	jmp	*(%rax)
+	.size	call_plain, .-call_plain
+```
+
+逐行說明：
+
+- `movq 8(%rdi), %rax`：`%rdi` 是第一個參數 `n`；`ops` 在 `struct node` 的偏移 8（`name` 佔 0～7），所以讀出 `n->ops`。
+- `call_checked` 的 `movq (%rax), %rax`：讀表的第 0 格 `create`；`testq %rax, %rax`＋`je .L2`：是 0（NULL）就跳到 `.L2` 回 `-13`；不是就 `jmp *%rax`——第 10 課[〈間接呼叫 `call *`〉](../c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#組合語言間接呼叫-call-)講過的尾呼叫，直接跳過去、讓 `create` 自己 `ret` 回原呼叫者。
+- `call_plain` 只有兩行：讀 `n->ops`，然後 `jmp *(%rax)`（直接跳到表第 0 格裡的位址）。
+- 差別：多了一次載入到暫存器、一個比較、一個條件跳躍，以及 `.L2` 那兩行。一次呼叫很少，但 kernel 裡這種呼叫端成千上萬，**每一個**都要付——這就是原文說的「為少數情況付成本」。
 
 **¶11**
 
@@ -333,7 +515,70 @@ Linux 的註冊方式差不多跟介面一樣多，要從中找出一個強的�
 
 > *"The struct page in Linux does not have a vtable pointer at all"*
 
-反過來的極端——每種物件都有自己的操作表——也不理想。`struct page` **完全沒有**操作表指標，部分原因是頁的數量非常多，要讓它越小越好。作用在頁上的操作放在 `address_space_operations`（上一層物件的表）裡。同樣地，`super_operations` 裡有一些作用在 inode 上的操作，`inode_operations` 裡有一些作用在 dentry 上的操作。（第四節 ③ 有本機算的「一個物件多一個指標要多少記憶體」。）
+反過來的極端——每種物件都有自己的操作表——也不理想。`struct page` **完全沒有**操作表指標，部分原因是頁的數量非常多，要讓它越小越好。作用在頁上的操作放在 `address_space_operations`（上一層物件的表）裡。同樣地，`super_operations` 裡有一些作用在 inode 上的操作，`inode_operations` 裡有一些作用在 dentry 上的操作。（這一則後面的〈🔬 動手 ③〉有本機算的「一個物件多一個指標要多少記憶體」。）
+
+**🔬 動手 ③：函式指標放在每個物件裡 vs 共用一張表**
+
+`embed.c`（檔案：[`embed.c`](../small-project/lwn-w03-oo-patterns/examples/embed/embed.c)）比較兩種版面的大小：
+
+```c
+/* LWN 導讀第 3 週：函式指標直接放在物件裡 vs 共用一張操作表 */
+#include <stdio.h>
+
+struct obj;
+
+struct obj_ops {
+	int (*open)(struct obj *);
+	int (*close)(struct obj *);
+	int (*read)(struct obj *);
+	int (*write)(struct obj *);
+	int (*flush)(struct obj *);
+	int (*poll)(struct obj *);
+};
+
+struct obj_embedded {            /* 六個函式指標直接放在每個物件裡 */
+	long state;
+	int (*open)(struct obj *);
+	int (*close)(struct obj *);
+	int (*read)(struct obj *);
+	int (*write)(struct obj *);
+	int (*flush)(struct obj *);
+	int (*poll)(struct obj *);
+};
+
+struct obj_vtable {              /* 每個物件只放一個指向操作表的指標 */
+	long state;
+	const struct obj_ops *ops;
+};
+
+int main(void)
+{
+	const long n = 1000000;      /* 假設有一百萬個物件 */
+
+	printf("sizeof(struct obj_ops)      = %zu\n", sizeof(struct obj_ops));
+	printf("sizeof(struct obj_embedded) = %zu\n", sizeof(struct obj_embedded));
+	printf("sizeof(struct obj_vtable)   = %zu\n", sizeof(struct obj_vtable));
+	printf("%ld 個 embedded：%ld byte\n", n, n * (long)sizeof(struct obj_embedded));
+	printf("%ld 個 vtable  ：%ld byte（＋一張表 %zu byte）\n",
+	       n, n * (long)sizeof(struct obj_vtable), sizeof(struct obj_ops));
+	return 0;
+}
+```
+
+```sh
+gcc -Wall -Wextra -o embed embed.c && ./embed
+```
+
+```text
+sizeof(struct obj_ops)      = 48
+sizeof(struct obj_embedded) = 56
+sizeof(struct obj_vtable)   = 16
+1000000 個 embedded：56000000 byte
+1000000 個 vtable  ：16000000 byte（＋一張表 48 byte）
+```
+
+- 6 個函式指標 × 8 byte＝48；直接放在物件裡，每個物件 `8 + 48 = 56` byte；改放一個表指標，每個物件 `8 + 8 = 16` byte。
+- 一百萬個物件差 40 MB，表本身只有一張 48 byte。`struct page` 一頁一個（16 GB 的機器約 400 萬個），所以它連「一個表指標」的 8 byte 都不放，把操作放到上一層的 `address_space_operations`（第 6 段）。
 
 **¶5**
 
@@ -476,250 +721,11 @@ Linux 的註冊方式差不多跟介面一樣多，要從中找出一個強的�
 
 ## 四、在本機實際看一次
 
-### ① NULL 當預設 vs `_DEFAULTS` 巨集
-
-`defaults.c`（檔案：[`defaults.c`](../small-project/lwn-w03-oo-patterns/examples/defaults/defaults.c)）完整原始碼。寫法一的表全部是 NULL，呼叫端 `vfs_style_create()` 自己檢查；寫法二用 `NODE_OPS_DEFAULTS` 先填好預設，`dir_ops` 再覆寫 `.create`，呼叫端 `plain_create()` 不檢查：
-
-```c
-/* LWN 導讀第 3 週：NULL 當預設 vs 明寫預設（_DEFAULTS 巨集） */
-#include <stdio.h>
-#include <errno.h>
-
-struct node;
-
-struct node_ops {
-	int (*create)(struct node *n, const char *name);
-	int (*show)(struct node *n);
-};
-
-struct node {
-	const char *name;
-	const struct node_ops *ops;
-};
-
-/* ---- 寫法一：NULL 代表「沒有」，呼叫端要檢查 ---- */
-static int vfs_style_create(struct node *n, const char *name)
-{
-	if (!n->ops->create)              /* 中間層替驅動決定「沒有就回錯」 */
-		return -EACCES;
-	return n->ops->create(n, name);
-}
-
-/* ---- 寫法二：明寫預設，呼叫端不必檢查 ---- */
-static int default_create(struct node *n, const char *name)
-{
-	(void)n; (void)name;
-	return -EACCES;
-}
-
-static int default_show(struct node *n)
-{
-	printf("  [default show] %s\n", n->name);
-	return 0;
-}
-
-#define NODE_OPS_DEFAULTS \
-	.create = default_create, \
-	.show   = default_show
-
-static int dir_create(struct node *n, const char *name)
-{
-	printf("  [dir create] %s/%s\n", n->name, name);
-	return 0;
-}
-
-static const struct node_ops file_null_ops = { 0 };      /* 全部 NULL */
-
-static const struct node_ops file_ops = {
-	NODE_OPS_DEFAULTS,                                  /* 全部用預設 */
-};
-
-static const struct node_ops dir_ops = {
-	NODE_OPS_DEFAULTS,
-	.create = dir_create,                               /* 後寫的蓋掉前面的 */
-};
-
-static int plain_create(struct node *n, const char *name)
-{
-	return n->ops->create(n, name);   /* 不檢查 NULL：ops 保證每格都有值 */
-}
-
-int main(void)
-{
-	struct node f0 = { "f0", &file_null_ops };
-	struct node f  = { "f",  &file_ops };
-	struct node d  = { "d",  &dir_ops };
-
-	printf("寫法一 f0 create -> %d\n", vfs_style_create(&f0, "x"));
-	printf("寫法二 f  create -> %d\n", plain_create(&f, "x"));
-	printf("寫法二 d  create -> %d\n", plain_create(&d, "x"));
-	printf("d.ops->show 是 default_show？%s\n",
-	       d.ops->show == default_show ? "是" : "否");
-	d.ops->show(&d);
-	return 0;
-}
-```
-
-**用 `-Wall -Wextra` 編：程式對，但 gcc 警告「欄位被覆寫」**
-
-```sh
-gcc -Wall -Wextra -o defaults defaults.c
-```
-
-```text
-defaults.c:56:19: warning: initialized field overwritten [-Woverride-init]
-   56 |         .create = dir_create,                               /* 後寫的蓋掉前面的 */
-      |                   ^~~~~~~~~~
-defaults.c:56:19: note: (near initialization for ‘dir_ops.create’)
-```
-
-- 第 56 行是 `dir_ops` 裡的 `.create = dir_create`：同一個欄位初始化兩次，C99 規定後面的算數，但 gcc 的 `-Wextra` 會開 `-Woverride-init` 提醒你「是不是寫錯了」。只開 `-Wall` 不會有這個警告（實測）；`-Wno-override-init` 可以單獨關掉它。
-- 這就是這個技巧的代價：它故意做一件「通常是筆誤」的事。用這招的程式要在 Makefile 關掉這個警告。
-
-**執行：兩種寫法的結果一樣**
-
-```sh
-./defaults
-```
-
-```text
-寫法一 f0 create -> -13
-寫法二 f  create -> -13
-  [dir create] d/x
-寫法二 d  create -> 0
-d.ops->show 是 default_show？是
-  [default show] d
-```
-
-- 第 1、2 行：`f0` 的表全 NULL，由呼叫端回 `-13`（`-EACCES`）；`f` 的表用預設 `default_create`，由**預設函式**回 `-13`。結果一樣，差別是「誰決定」：寫法一是呼叫端（中間層），寫法二是表的主人。
-- 第 3、4 行：`dir_ops` 的 `.create` 被 `dir_create` 覆寫了，`.show` 沒覆寫，第 5、6 行證明它還是 `default_show`——「後寫的贏、沒寫的留預設」。
-
-### ② 呼叫端檢查 NULL，組合語言多了什麼
-
-`dispatch.c`（檔案：[`dispatch.c`](../small-project/lwn-w03-oo-patterns/examples/defaults/dispatch.c)）只放兩個呼叫函式，單獨編譯（`defaults.c` 裡的版本會被 gcc 內嵌掉，看不到）：
-
-```c
-/* LWN 導讀第 3 週：呼叫端檢查 NULL 與不檢查，編出來差什麼（只編譯、不連結） */
-#include <errno.h>
-
-struct node;
-
-struct node_ops {
-	int (*create)(struct node *n, const char *name);
-};
-
-struct node {
-	const char *name;
-	const struct node_ops *ops;
-};
-
-int call_checked(struct node *n, const char *name)
-{
-	if (!n->ops->create)
-		return -EACCES;
-	return n->ops->create(n, name);
-}
-
-int call_plain(struct node *n, const char *name)
-{
-	return n->ops->create(n, name);
-}
-```
-
-```sh
-# -fcf-protection=none 拿掉 endbr64，-fno-asynchronous-unwind-tables 拿掉 .cfi 指示，比較好讀
-gcc -O2 -fno-asynchronous-unwind-tables -fcf-protection=none -S dispatch.c
-```
-
-```asm
-call_checked:
-	movq	8(%rdi), %rax
-	movq	(%rax), %rax
-	testq	%rax, %rax
-	je	.L2
-	jmp	*%rax
-.L2:
-	movl	$-13, %eax
-	ret
-	.size	call_checked, .-call_checked
-	.p2align 4
-	.globl	call_plain
-	.type	call_plain, @function
-call_plain:
-	movq	8(%rdi), %rax
-	jmp	*(%rax)
-	.size	call_plain, .-call_plain
-```
-
-逐行說明：
-
-- `movq 8(%rdi), %rax`：`%rdi` 是第一個參數 `n`；`ops` 在 `struct node` 的偏移 8（`name` 佔 0～7），所以讀出 `n->ops`。
-- `call_checked` 的 `movq (%rax), %rax`：讀表的第 0 格 `create`；`testq %rax, %rax`＋`je .L2`：是 0（NULL）就跳到 `.L2` 回 `-13`；不是就 `jmp *%rax`——第 10 課[〈間接呼叫 `call *`〉](../c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#組合語言間接呼叫-call-)講過的尾呼叫，直接跳過去、讓 `create` 自己 `ret` 回原呼叫者。
-- `call_plain` 只有兩行：讀 `n->ops`，然後 `jmp *(%rax)`（直接跳到表第 0 格裡的位址）。
-- 差別：多了一次載入到暫存器、一個比較、一個條件跳躍，以及 `.L2` 那兩行。一次呼叫很少，但 kernel 裡這種呼叫端成千上萬，**每一個**都要付——這就是原文說的「為少數情況付成本」。
-
-### ③ 函式指標放在每個物件裡 vs 共用一張表
-
-`embed.c`（檔案：[`embed.c`](../small-project/lwn-w03-oo-patterns/examples/embed/embed.c)）比較兩種版面的大小：
-
-```c
-/* LWN 導讀第 3 週：函式指標直接放在物件裡 vs 共用一張操作表 */
-#include <stdio.h>
-
-struct obj;
-
-struct obj_ops {
-	int (*open)(struct obj *);
-	int (*close)(struct obj *);
-	int (*read)(struct obj *);
-	int (*write)(struct obj *);
-	int (*flush)(struct obj *);
-	int (*poll)(struct obj *);
-};
-
-struct obj_embedded {            /* 六個函式指標直接放在每個物件裡 */
-	long state;
-	int (*open)(struct obj *);
-	int (*close)(struct obj *);
-	int (*read)(struct obj *);
-	int (*write)(struct obj *);
-	int (*flush)(struct obj *);
-	int (*poll)(struct obj *);
-};
-
-struct obj_vtable {              /* 每個物件只放一個指向操作表的指標 */
-	long state;
-	const struct obj_ops *ops;
-};
-
-int main(void)
-{
-	const long n = 1000000;      /* 假設有一百萬個物件 */
-
-	printf("sizeof(struct obj_ops)      = %zu\n", sizeof(struct obj_ops));
-	printf("sizeof(struct obj_embedded) = %zu\n", sizeof(struct obj_embedded));
-	printf("sizeof(struct obj_vtable)   = %zu\n", sizeof(struct obj_vtable));
-	printf("%ld 個 embedded：%ld byte\n", n, n * (long)sizeof(struct obj_embedded));
-	printf("%ld 個 vtable  ：%ld byte（＋一張表 %zu byte）\n",
-	       n, n * (long)sizeof(struct obj_vtable), sizeof(struct obj_ops));
-	return 0;
-}
-```
-
-```sh
-gcc -Wall -Wextra -o embed embed.c && ./embed
-```
-
-```text
-sizeof(struct obj_ops)      = 48
-sizeof(struct obj_embedded) = 56
-sizeof(struct obj_vtable)   = 16
-1000000 個 embedded：56000000 byte
-1000000 個 vtable  ：16000000 byte（＋一張表 48 byte）
-```
-
-- 6 個函式指標 × 8 byte＝48；直接放在物件裡，每個物件 `8 + 48 = 56` byte；改放一個表指標，每個物件 `8 + 8 = 16` byte。
-- 一百萬個物件差 40 MB，表本身只有一張 48 byte。`struct page` 一頁一個（16 GB 的機器約 400 萬個），所以它連「一個表指標」的 8 byte 都不放，把操作放到上一層的 `address_space_operations`（第 6 段）。
+> 2026-11-30 起，這一節的實驗都搬進〈分段導讀〉，標「🔬 動手」，讀一段做一段：
+>
+> - ① NULL 當預設 vs `_DEFAULTS` 巨集：[第 3 段 ¶8 後面](#第-3-段null-function-pointers表裡的-null-是什麼意思)
+> - ② 呼叫端檢查 NULL，組合語言多了什麼：[第 3 段 ¶10 後面](#第-3-段null-function-pointers表裡的-null-是什麼意思)
+> - ③ 函式指標放在每個物件裡 vs 共用一張表：[第 6 段 ¶4 後面](#第-6-段函式指標該放在哪一個物件上沒有標題的那段)
 
 ## 五、2011 年到現在改了什麼
 
@@ -763,14 +769,14 @@ sizeof(struct obj_vtable)   = 16
 
 > 在對話裡回答，Claude 批改；不排間隔複習。
 
-1. （預測）承第四節 ① 的 `defaults.c`：如果把 `dir_ops` 改成下面這樣（`.create = dir_create` 寫在巨集**前面**），`plain_create(&d, "x")` 會印什麼、回傳幾？`-Wall -Wextra` 還會不會有 `-Woverride-init` 警告？
+1. （預測）承第 3 段〈🔬 ①〉的 `defaults.c`：如果把 `dir_ops` 改成下面這樣（`.create = dir_create` 寫在巨集**前面**），`plain_create(&d, "x")` 會印什麼、回傳幾？`-Wall -Wextra` 還會不會有 `-Woverride-init` 警告？
    ```c
    static const struct node_ops dir_ops = {
    	.create = dir_create,
    	NODE_OPS_DEFAULTS,
    };
    ```
-   > **參考答案**【[第三節第 3 段](../html/lwn/LWN導讀-03-Object-oriented-design-patterns-in-the-kernel-part-1-kernel用C寫物件導向-操作表放哪裡與NULL函式指標.html#第-3-段null-function-pointers表裡的-null-是什麼意思)、[第四節 ①](../html/lwn/LWN導讀-03-Object-oriented-design-patterns-in-the-kernel-part-1-kernel用C寫物件導向-操作表放哪裡與NULL函式指標.html#①-null-當預設-vs-_defaults-巨集)】
+   > **參考答案**【[第三節第 3 段](../html/lwn/LWN導讀-03-Object-oriented-design-patterns-in-the-kernel-part-1-kernel用C寫物件導向-操作表放哪裡與NULL函式指標.html#第-3-段null-function-pointers表裡的-null-是什麼意思)、[第三節第 3 段〈🔬 動手 ①〉](../html/lwn/LWN導讀-03-Object-oriented-design-patterns-in-the-kernel-part-1-kernel用C寫物件導向-操作表放哪裡與NULL函式指標.html#第-3-段null-function-pointers表裡的-null-是什麼意思)】
    > 核心關鍵：
    > 1. 什麼都不印，回傳 `-13`：巨集裡的 `.create = default_create` 寫在後面，蓋掉了 `dir_create`。
    > 2. 還是有警告（同一個欄位初始化兩次，不管順序）。
@@ -781,7 +787,7 @@ sizeof(struct obj_vtable)   = 16
    > 核心關鍵：
    > 1. 省下一次記憶體讀取：旗標就在 dentry 自己身上，檢查 NULL 卻得先順著 `d_op` 去讀操作表那一格。
    >
-   > 詳細說明：對照第四節 ② 的組合語言，檢查 NULL 要先 `movq 8(%rdi)` 讀出表指標、再 `movq (%rax)` 讀表的那一格才能 `testq`；旗標是 dentry 裡一個整數的一個位元，dentry 本來就要讀，所以不必多碰另一塊記憶體。路徑查詢是熱路徑，每次都省這一次就值得。
+   > 詳細說明：對照第 3 段〈🔬 ②〉的組合語言，檢查 NULL 要先 `movq 8(%rdi)` 讀出表指標、再 `movq (%rax)` 讀表的那一格才能 `testq`；旗標是 dentry 裡一個整數的一個位元，dentry 本來就要讀，所以不必多碰另一塊記憶體。路徑查詢是熱路徑，每次都省這一次就值得。
 3. （情境）你要替一個新子系統設計操作表，打算放 `owner`、`name`、`list_head` 和五個函式指標，還想加一個「這種裝置的最大傳輸量」`int max_xfer`。照這篇的準則，哪一個欄位不該放進表裡？這張表能不能宣告成 `const`？
    > **參考答案**【[第三節第 4 段](../html/lwn/LWN導讀-03-Object-oriented-design-patterns-in-the-kernel-part-1-kernel用C寫物件導向-操作表放哪裡與NULL函式指標.html#第-4-段members-other-than-function-pointers表裡可以放資料嗎)】
    > 核心關鍵：

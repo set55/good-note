@@ -28,6 +28,15 @@ SKIP_DIRS = {"tools", "html", ".git"}
 PRACTICE_DIRS = ("small-project", "review")  # 作答區，不是筆記領域
 # 作答區以外、也要能在 HTML 上作答的單一檔案（2026-11-09 使用者指定：課程重新規劃紀錄的問題直接在 HTML 上回答）
 ANSWER_FILES = {"learning/課程重新規劃紀錄-第一站收尾時的全面審視.md"}
+# 程式碼區塊左邊畫行號的頁面（2026-11-30 使用者指定：先試第 11 課——筆記與它的課程資料夾）；
+# 只加在標了語言的區塊（```c、```text…），作答框與 Mermaid 不加；行號是另一個元素，「複製」不會帶到
+LINENO_FILES = {"c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.md"}
+LINENO_DIRS = ("small-project/s1-11-malloc-list/",)
+
+
+def lineno_page(rel):
+    r = rel.as_posix()
+    return r in LINENO_FILES or r.startswith(LINENO_DIRS)
 
 
 def answerable(rel):
@@ -463,6 +472,10 @@ details.answer details.answer{margin:.8em 0 .4em}
 pre.mermaid{background:none;border:none;padding:0;text-align:center;font-family:inherit}
 pre.mermaid:not([data-processed]){color:transparent}
 .code-wrap{position:relative}.code-wrap pre{margin:1em 0}
+pre.has-ln{display:flex}pre.has-ln>code{flex:1;min-width:0}
+.ln-gutter{flex:none;white-space:pre;text-align:right;color:var(--muted);user-select:none;-webkit-user-select:none;
+padding-right:10px;margin-right:12px;border-right:1px solid var(--line);font-family:"JetBrains Mono","Fira Code",
+ui-monospace,Menlo,Consolas,monospace;font-size:.85em}
 .copy-btn{position:absolute;top:6px;right:6px;font-size:12px;padding:1px 8px;opacity:.55}
 .code-wrap:hover .copy-btn,.copy-btn:focus{opacity:1}.copy-btn.done{color:var(--accent);border-color:var(--accent)}
 .answer-box{margin:.6em 0 1em;border:1px solid var(--link);border-radius:6px;background:var(--q);padding:8px}
@@ -623,6 +636,15 @@ function copyText(text){
     ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
     var r=false;try{r=document.execCommand('copy');}catch(e){}document.body.removeChild(ta);r?ok():fail();});
 }
+// 行號：只在 <body class="lineno"> 的頁面，替標了語言的區塊加左邊一欄（不放進 <code>，複製時不會帶到）
+function addLineNumbers(){
+  if(!document.body.classList.contains('lineno'))return;
+  document.querySelectorAll('main pre>code[class*="language-"]').forEach(function(code){
+    var pre=code.parentNode,n=code.textContent.replace(/\\n$/,'').split('\\n').length,nums=[];
+    for(var i=1;i<=n;i++)nums.push(i);
+    var g=document.createElement('span');g.className='ln-gutter';g.setAttribute('aria-hidden','true');
+    g.textContent=nums.join('\\n');pre.insertBefore(g,code);pre.classList.add('has-ln');});
+}
 function addCopyButtons(){
   document.querySelectorAll('main pre:not(.mermaid)').forEach(function(pre){
     var wrap=document.createElement('div');wrap.className='code-wrap';
@@ -635,6 +657,7 @@ function addCopyButtons(){
     wrap.appendChild(b);});
 }
 document.addEventListener('DOMContentLoaded',function(){
+  addLineNumbers();
   addCopyButtons();
   document.querySelectorAll('.rc-timer').forEach(rcSetup);
   renderMermaid(false);
@@ -665,7 +688,7 @@ document.addEventListener('DOMContentLoaded',function(){
 """
 
 
-def page(title, side, body, depth):
+def page(title, side, body, depth, lineno=False):
     css_href = "../" * depth + "assets/style.css"
     js_href = "../" * depth + "assets/app.js"
     mermaid = (f'<script src="{"../" * (depth + 1)}tools/vendor/mermaid.min.js"></script>\n'
@@ -679,7 +702,7 @@ def page(title, side, body, depth):
 <link rel="stylesheet" href="{css_href}">
 {mermaid}<script src="{js_href}"></script>
 </head>
-<body>
+<body{' class="lineno"' if lineno else ""}>
 <button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
 <div class="layout">
 <nav class="side">
@@ -914,7 +937,8 @@ def main():
         has_answers = 'class="answer"' in body
         out = OUT / rel.with_suffix(".html")
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(page(title, side_nav(rel, toc, has_answers, 'class="answer-fold"' in body), body, len(rel.parts) - 1), encoding="utf-8")
+        out.write_text(page(title, side_nav(rel, toc, has_answers, 'class="answer-fold"' in body), body, len(rel.parts) - 1,
+                            lineno_page(rel)), encoding="utf-8")
 
     missing = sorted({f.parts[0] for f in files if len(f.parts) > 1} - set(domains) - set(PRACTICE_DIRS))
     if missing:

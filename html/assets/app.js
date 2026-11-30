@@ -96,6 +96,15 @@ function copyText(text){
     ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
     var r=false;try{r=document.execCommand('copy');}catch(e){}document.body.removeChild(ta);r?ok():fail();});
 }
+// 行號：只在 <body class="lineno"> 的頁面，替標了語言的區塊加左邊一欄（不放進 <code>，複製時不會帶到）
+function addLineNumbers(){
+  if(!document.body.classList.contains('lineno'))return;
+  document.querySelectorAll('main pre>code[class*="language-"]').forEach(function(code){
+    var pre=code.parentNode,n=code.textContent.replace(/\n$/,'').split('\n').length,nums=[];
+    for(var i=1;i<=n;i++)nums.push(i);
+    var g=document.createElement('span');g.className='ln-gutter';g.setAttribute('aria-hidden','true');
+    g.textContent=nums.join('\n');pre.insertBefore(g,code);pre.classList.add('has-ln');});
+}
 function addCopyButtons(){
   document.querySelectorAll('main pre:not(.mermaid)').forEach(function(pre){
     var wrap=document.createElement('div');wrap.className='code-wrap';
@@ -108,6 +117,7 @@ function addCopyButtons(){
     wrap.appendChild(b);});
 }
 document.addEventListener('DOMContentLoaded',function(){
+  addLineNumbers();
   addCopyButtons();
   document.querySelectorAll('.rc-timer').forEach(rcSetup);
   renderMermaid(false);

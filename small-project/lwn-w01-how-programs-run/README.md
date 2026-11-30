@@ -9,6 +9,10 @@
 |---|---|---|
 | [`examples/shebang/show_args.c`](./examples/shebang/show_args.c) | 把收到的 `argv` 每一格印出來，當作 `#!` 的直譯器 | 第四節 |
 | [`examples/shebang/mkscripts.sh`](./examples/shebang/mkscripts.sh) | 建立 `opt.sh`（`#!` 帶選項）與 `s0`～`s6`（一層包一層的腳本） | 第四節 |
+| [`examples/do_execve/do_execve.c`](./examples/do_execve/do_execve.c) | 呼叫端：固定傳 `zero one two` 與兩個環境變數去 `execve` 指定的檔案 | 第三節第 2 段（🔬 動手） |
+| [`examples/do_execve/show_info.c`](./examples/do_execve/show_info.c) | 被執行端：印出收到的 `argv` 與環境變數 | 第三節第 2 段（🔬 動手） |
+| [`examples/do_execve/show_info.sh`](./examples/do_execve/show_info.sh) | 同樣的事寫成 shell 腳本 | 第三節第 2 段（🔬 動手） |
+| [`examples/do_execve/mkwrappers.sh`](./examples/do_execve/mkwrappers.sh) | 建立 `wrapper`、`wrapper_args`、`wrapper2`～`wrapper6` | 第三節第 2 段（🔬 動手） |
 
 ## 生字
 

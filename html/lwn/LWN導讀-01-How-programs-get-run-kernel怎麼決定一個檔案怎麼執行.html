@@ -177,17 +177,108 @@
 <blockquote>
 <p><em>&quot;The filename argument specifies the program to be executed&quot;</em></p>
 </blockquote>
-<p><code>filename</code> 是要執行的程式；<code>argv</code> 和 <code>envp</code> 是兩個以 NULL 結尾的字串陣列，分別是參數和環境變數。作者寫了兩支小程式來觀察：一支「呼叫端」程式 <code>do_execve</code>，固定拿參數 <code>&quot;zero&quot;</code>、<code>&quot;one&quot;</code>、<code>&quot;two&quot;</code> 和環境變數 <code>ENVVAR1=1</code>、<code>ENVVAR2=2</code> 去 <code>execve</code> 命令列指定的檔案；另一支「被執行端」<code>show_info</code>，把自己收到的 <code>argv</code> 和 <a href="https://man7.org/linux/man-pages/man7/environ.7.html"><code>environ</code></a> 全部印出來。（兩支程式在原文的附錄頁；本機自己寫的版本與實測在<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節</a>。）</p>
+<p><code>filename</code> 是要執行的程式；<code>argv</code> 和 <code>envp</code> 是兩個以 NULL 結尾的字串陣列，分別是參數和環境變數。作者寫了兩支小程式來觀察：一支「呼叫端」程式 <code>do_execve</code>，固定拿參數 <code>&quot;zero&quot;</code>、<code>&quot;one&quot;</code>、<code>&quot;two&quot;</code> 和環境變數 <code>ENVVAR1=1</code>、<code>ENVVAR2=2</code> 去 <code>execve</code> 命令列指定的檔案；另一支「被執行端」<code>show_info</code>，把自己收到的 <code>argv</code> 和 <a href="https://man7.org/linux/man-pages/man7/environ.7.html"><code>environ</code></a> 全部印出來。（兩支程式在原文的附錄頁；本機自己寫的版本就在這段下面的〈🔬 動手：準備〉，¶3～¶8 每段後面各接一個實驗 A～F。）</p>
+<p><strong>🔬 動手：準備（照原文的 <code>do_execve</code>、<code>show_info</code>）</strong></p>
+<p>（2026-11-30 使用者要求「完全照作者的方式」、邊讀邊做：作者用 <code>do_execve</code> 去 <code>execve</code> 每一個檔案，中間沒有 shell。程式是自己寫的版本，做的事跟原文附錄一樣；下面 ¶3～¶8 每段後面接一個「🔬 動手」，讀完那段就跑那一個。）範例在 <a href="../../small-project/lwn-w01-how-programs-run/examples/do_execve/"><code>small-project/lwn-w01-how-programs-run/examples/do_execve/</code></a>。</p>
+<p><code>do_execve.c</code>（檔案：<a href="../../small-project/lwn-w01-how-programs-run/examples/do_execve/do_execve.c"><code>do_execve.c</code></a>）是「呼叫端」：不管要執行誰，都固定傳參數 <code>&quot;zero&quot;</code>、<code>&quot;one&quot;</code>、<code>&quot;two&quot;</code> 和環境變數 <code>ENVVAR1=1</code>、<code>ENVVAR2=2</code>：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;unistd.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="k">const</span><span class="w"> </span><span class="n">args</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;zero&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;one&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;two&quot;</span><span class="p">,</span><span class="w"> </span><span class="nb">NULL</span><span class="w"> </span><span class="p">};</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="k">const</span><span class="w"> </span><span class="n">env</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;ENVVAR1=1&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;ENVVAR2=2&quot;</span><span class="p">,</span><span class="w"> </span><span class="nb">NULL</span><span class="w"> </span><span class="p">};</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">argc</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;usage: %s &lt;program&gt;</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="n">execve</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="n">args</span><span class="p">,</span><span class="w"> </span><span class="n">env</span><span class="p">);</span>
+<span class="w">	</span><span class="n">perror</span><span class="p">(</span><span class="s">&quot;execve&quot;</span><span class="p">);</span><span class="w">	</span><span class="cm">/* execve 只有失敗才會回來 */</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><code>show_info.c</code>（檔案：<a href="../../small-project/lwn-w01-how-programs-run/examples/do_execve/show_info.c"><code>show_info.c</code></a>）是「被執行端」：印出收到的每一格 <code>argv</code> 和全部環境變數（<a href="https://man7.org/linux/man-pages/man7/environ.7.html"><code>environ</code></a>）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="k">extern</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">**</span><span class="n">environ</span><span class="p">;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">argc</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;argv[%d] = </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="n">i</span><span class="p">]);</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="o">**</span><span class="n">e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">environ</span><span class="p">;</span><span class="w"> </span><span class="o">*</span><span class="n">e</span><span class="p">;</span><span class="w"> </span><span class="n">e</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;env: %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">e</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><code>show_info.sh</code>（檔案：<a href="../../small-project/lwn-w01-how-programs-run/examples/do_execve/show_info.sh"><code>show_info.sh</code></a>）是做同樣事情的 shell 腳本：</p>
+<pre><code class="language-sh"><span class="ch">#!/bin/sh</span>
+<span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;\$0 = </span><span class="nv">$0</span><span class="s2">&quot;</span>
+<span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;\$1 = </span><span class="nv">$1</span><span class="s2">&quot;</span>
+<span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;\$2 = </span><span class="nv">$2</span><span class="s2">&quot;</span>
+env<span class="w"> </span><span class="p">|</span><span class="w"> </span>sed<span class="w"> </span><span class="s1">&#39;s/^/env: /&#39;</span>
+</code></pre>
+<p><code>mkwrappers.sh</code>（檔案：<a href="../../small-project/lwn-w01-how-programs-run/examples/do_execve/mkwrappers.sh"><code>mkwrappers.sh</code></a>）建立 <code>wrapper</code> 系列的腳本：</p>
+<pre><code class="language-sh"><span class="ch">#!/bin/sh</span>
+<span class="c1"># 建立 LWN 導讀第 1 週照原文重做的腳本（在這個資料夾裡執行：sh mkwrappers.sh）</span>
+<span class="c1"># wrapper：第一行只有直譯器 show_info，看 kernel 怎麼改 argv</span>
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;#!./show_info\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>wrapper
+<span class="c1"># wrapper_args：直譯器後面帶三個選項</span>
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;#!./show_info -a -b -c\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>wrapper_args
+<span class="c1"># wrapper2～wrapper6：一層包一層，wrapperN 的直譯器是 wrapper(N-1)</span>
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;#!./wrapper\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>wrapper2
+<span class="k">for</span><span class="w"> </span>i<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="m">5</span><span class="w"> </span><span class="m">6</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">	</span><span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;#!./wrapper%d\n&#39;</span><span class="w"> </span><span class="k">$((</span><span class="nv">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="k">))</span><span class="w"> </span>&gt;<span class="w"> </span>wrapper<span class="nv">$i</span>
+<span class="k">done</span>
+chmod<span class="w"> </span>+x<span class="w"> </span>show_info.sh<span class="w"> </span>wrapper<span class="w"> </span>wrapper_args<span class="w"> </span>wrapper2<span class="w"> </span>wrapper3<span class="w"> </span>wrapper4<span class="w"> </span>wrapper5<span class="w"> </span>wrapper6
+</code></pre>
+<p>準備（<code>#!./show_info</code> 是相對路徑，以下都在這個資料夾裡執行）：</p>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>do_execve.c<span class="w"> </span>-o<span class="w"> </span>do_execve<span class="w">   </span><span class="c1"># 呼叫端</span>
+gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>show_info.c<span class="w"> </span>-o<span class="w"> </span>show_info<span class="w">   </span><span class="c1"># 被執行端</span>
+sh<span class="w"> </span>mkwrappers.sh<span class="w">                             </span><span class="c1"># 建立 wrapper、wrapper_args、wrapper2～wrapper6</span>
+</code></pre>
 <p><strong>¶3</strong></p>
 <blockquote>
 <p><em>&quot;Notice, though, that the argv[0] for the invoked binary is just the value specified by the caller of execve()&quot;</em></p>
 </blockquote>
 <p>用 <code>do_execve</code> 去執行 <code>show_info</code>（一支編譯好的執行檔）：參數和環境變數原封不動傳過去，<code>show_info</code> 印出 <code>argv[0]</code> 是 <code>zero</code>、<code>argv[1]</code> 是 <code>one</code>、<code>argv[2]</code> 是 <code>two</code>，環境變數只有那兩個。要注意的是 <strong><code>argv[0]</code> 就是呼叫端填的值</strong>（這裡是 <code>&quot;zero&quot;</code>）：<code>execve()</code> 既不要求、也不檢查它是不是程式的名字，「<code>argv[0]</code> 是程式名」只是慣例。</p>
+<p><strong>🔬 動手 A：執行一般執行檔：<code>argv[0]</code> 就是呼叫端填的 <code>zero</code></strong></p>
+<pre><code class="language-sh">./do_execve<span class="w"> </span>./show_info<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;zero&quot;
+argv[1] = &quot;one&quot;
+argv[2] = &quot;two&quot;
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+</code></pre>
+<ul>
+<li>第 1 行：<code>argv[0]</code> 是 <code>zero</code>，不是 <code>./show_info</code>。<code>execve</code> 的第一個參數（要執行哪個檔案）和 <code>argv[0]</code> 是兩回事，<code>argv[0]</code> 是什麼全由呼叫端決定。</li>
+<li>環境變數只有呼叫端給的兩個：<code>execve</code> 用第三個參數<strong>整個換掉</strong>環境，不會繼承原本 shell 的。</li>
+</ul>
 <p><strong>¶4</strong></p>
 <blockquote>
 <p><em>&quot;Things change slightly when the program being invoked is a script rather than a binary program.&quot;</em></p>
 </blockquote>
 <p>被執行的換成腳本，情況就有點不一樣。作者寫了一個做同樣事情的 shell 腳本 <code>show_info.sh</code>，同樣用 <code>do_execve</code> 去執行它：這次印出 <code>$0</code> 是 <code>./show_info.sh</code>、<code>$1</code> 是 <code>one</code>、<code>$2</code> 是 <code>two</code>，環境變數除了那兩個，還多了一個 <code>PWD=…</code>（作者的目前目錄）。</p>
+<p><strong>🔬 動手 B：執行腳本：<code>$0</code> 變成腳本路徑，環境多了東西</strong></p>
+<pre><code class="language-sh">./do_execve<span class="w"> </span>./show_info.sh<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+</code></pre>
+<pre><code class="language-text">$0 = ./show_info.sh
+$1 = one
+$2 = two
+env: PWD=/home/set/projects/agents/good-note/small-project/lwn-w01-how-programs-run/examples/do_execve
+env: ENVVAR2=2
+env: ENVVAR1=1
+env: SHLVL=1
+env: _=/usr/bin/env
+exit=0
+</code></pre>
+<ul>
+<li>第 1 行：<code>$0</code> 是 <code>./show_info.sh</code>，呼叫端填的 <code>zero</code> 不見了，這是 kernel 改的（下面的 C 會證明）。</li>
+<li>第 4～8 行：環境多了 <code>PWD</code>（原文也只多這個），本機還多了 <code>SHLVL</code> 和 <code>_</code>。這三個都是<strong>直譯器自己加的</strong>，不是 kernel：本機的 <code>/bin/sh</code> 是連到 <code>bash</code> 的符號連結（<code>ls -l /bin/sh</code> 印 <code>/bin/sh -&gt; bash</code>），bash 啟動時會設 <code>PWD</code> 和 <code>SHLVL</code>（第幾層 shell），執行命令前把 <code>_</code> 設成那個命令的路徑（這裡是 <code>/usr/bin/env</code>）。原文的 <code>/bin/sh</code> 只加了 <code>PWD</code>，跟本機的 shell 不同。</li>
+</ul>
 <p><strong>¶5</strong></p>
 <blockquote>
 <p><em>&quot;First, the environment has gained an extra PWD value, indicating the current directory.&quot;</em></p>
@@ -219,11 +310,42 @@
 </tr>
 </tbody>
 </table>
+<p><strong>🔬 動手 C：不經過 shell 的腳本：<code>wrapper</code></strong></p>
+<pre><code class="language-sh">./do_execve<span class="w"> </span>./wrapper<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span><span class="w">    </span><span class="c1"># wrapper 的第一行是 #!./show_info</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_info&quot;
+argv[1] = &quot;./wrapper&quot;
+argv[2] = &quot;one&quot;
+argv[3] = &quot;two&quot;
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+</code></pre>
+<ul>
+<li>直譯器是 <code>show_info</code> 本身，中間沒有 shell，所以環境乾乾淨淨只有那兩個（沒有 <code>PWD</code>）：B 多出來的環境變數確實是 shell 加的。</li>
+<li>但參數還是被改了：<code>zero</code> 被拿掉，換成兩格——直譯器 <code>./show_info</code>（第 1 行）和腳本路徑 <code>./wrapper</code>（第 2 行），原本的 <code>one</code>、<code>two</code> 往後推。沒有 shell 參與，這只可能是 kernel 做的。</li>
+</ul>
 <p><strong>¶6</strong></p>
 <blockquote>
 <p><em>&quot;More specifically, the kernel has removed the first (&quot;zero&quot;) argument and replaced it with two arguments&quot;</em></p>
 </blockquote>
 <p>更精確地說：kernel 拿掉了第一個參數（<code>&quot;zero&quot;</code>），換成兩個參數——直譯器的名字（從腳本第一行讀來的）和腳本的檔名。如果第一行在直譯器後面還有選項（作者舉的例子是 <code>awk -f</code> 這種用法），會<strong>再多一個參數</strong>，裡面是<strong>全部選項合成的一個字串</strong>。作者的 <code>wrapper_args</code> 第一行是 <code>#!./show_info -a -b -c</code>，執行後 <code>argv[0]</code> 是 <code>./show_info</code>、<code>argv[1]</code> 是 <strong><code>-a -b -c</code>（一個字串，不是三個）</strong>、<code>argv[2]</code> 是 <code>./wrapper_args</code>，後面才是 <code>one</code>、<code>two</code>。</p>
+<p><strong>🔬 動手 D：<code>#!</code> 行帶選項：<code>wrapper_args</code></strong></p>
+<pre><code class="language-sh">./do_execve<span class="w"> </span>./wrapper_args<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span><span class="w">    </span><span class="c1"># 第一行是 #!./show_info -a -b -c</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_info&quot;
+argv[1] = &quot;-a -b -c&quot;
+argv[2] = &quot;./wrapper_args&quot;
+argv[3] = &quot;one&quot;
+argv[4] = &quot;two&quot;
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+</code></pre>
+<ul>
+<li>第 2 行：三個選項變成<strong>一格</strong> <code>&quot;-a -b -c&quot;</code>，kernel 不幫你拆。</li>
+<li>跟 C 比，只是在直譯器和腳本路徑中間多插一格。</li>
+</ul>
 <p><strong>¶7</strong></p>
 <blockquote>
 <p><em>&quot;each such alteration effectively pushes the wrapper script name in at argv[1]&quot;</em></p>
@@ -278,11 +400,50 @@
 </tbody>
 </table>
 <p>原圖：<a href="https://lwn.net/Articles/630727/">How programs get run〈The view from user space〉</a>（原圖是文字畫的格子，畫到 <code>./wrapper5</code>；作者是從「每一層把 <code>argv[0]</code> 換掉」的方向畫：<code>zero</code> → <code>./wrapper4</code> → <code>./wrapper3</code> → … → <code>./show_info</code>）。</p>
+<p><strong>🔬 動手 E：一層包一層：<code>wrapper2</code>、<code>wrapper5</code></strong></p>
+<pre><code class="language-sh">./do_execve<span class="w"> </span>./wrapper2<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span><span class="w">    </span><span class="c1"># wrapper2 的直譯器是 wrapper</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_info&quot;
+argv[1] = &quot;./wrapper&quot;
+argv[2] = &quot;./wrapper2&quot;
+argv[3] = &quot;one&quot;
+argv[4] = &quot;two&quot;
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+</code></pre>
+<pre><code class="language-sh">./do_execve<span class="w"> </span>./wrapper5<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span><span class="w">    </span><span class="c1"># 5 層：wrapper5 → wrapper4 → … → wrapper → show_info</span>
+</code></pre>
+<pre><code class="language-text">argv[0] = &quot;./show_info&quot;
+argv[1] = &quot;./wrapper&quot;
+argv[2] = &quot;./wrapper2&quot;
+argv[3] = &quot;./wrapper3&quot;
+argv[4] = &quot;./wrapper4&quot;
+argv[5] = &quot;./wrapper5&quot;
+argv[6] = &quot;one&quot;
+argv[7] = &quot;two&quot;
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+</code></pre>
+<ul>
+<li>每多一層，那一層的腳本名就擠進 <code>argv[1]</code>，其他往後推；跟上面 ¶7 那張表一模一樣（<code>wrapper3</code>、<code>wrapper4</code> 照推）。</li>
+</ul>
 <p><strong>¶8</strong></p>
 <blockquote>
 <p><em>&quot;once there are too many levels of wrappers, the process fails with ELOOP&quot;</em></p>
 </blockquote>
 <p>但層數有上限：包太多層，執行就失敗，錯誤是 <code>ELOOP</code>。作者的 <code>./wrapper6</code> 執行失敗，印出 <code>Too many levels of symbolic links</code>——這是 <code>ELOOP</code> 的 <code>strerror</code> 文字，本來是給「符號連結繞圈」用的，這裡借來表示「直譯器包太多層」。</p>
+<p><strong>🔬 動手 F：包太多層：<code>wrapper6</code> 失敗</strong></p>
+<pre><code class="language-sh">./do_execve<span class="w"> </span>./wrapper6<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+</code></pre>
+<pre><code class="language-text">execve: Too many levels of symbolic links
+exit=1
+</code></pre>
+<ul>
+<li><code>execve</code> 回傳失敗，<code>errno</code> 是 <code>ELOOP</code>，<code>perror</code> 印出它的 <code>strerror</code> 文字；<code>show_info</code> 一行都沒印，<code>exit=1</code> 是 <code>do_execve</code> 自己 <code>return 1</code>。</li>
+<li>5 層可以、6 層不行，跟原文一樣。</li>
+</ul>
 <h3 id="第-3-段into-the-kernel-struct-linux_binprm進到-kernel">第 3 段：Into the kernel: struct linux_binprm——進到 kernel</h3>
 <p><strong>¶1</strong></p>
 <blockquote>
@@ -543,6 +704,30 @@
 <ul>
 <li>要執行哪一支直譯器：它收到的 <code>argv[1]</code> 就是被執行的程式檔名。</li>
 </ul>
+<p><strong>🔬 動手：本機的 <code>binfmt_misc</code>，Ubuntu 讓 <code>.pyc</code> 可以直接執行</strong></p>
+<pre><code class="language-sh">ls<span class="w"> </span>/proc/sys/fs/binfmt_misc<span class="w">                     </span><span class="c1"># 列出已註冊的格式</span>
+</code></pre>
+<pre><code class="language-text">python3.12
+register
+status
+</code></pre>
+<pre><code class="language-sh">cat<span class="w"> </span>/proc/sys/fs/binfmt_misc/python3.12<span class="w">         </span><span class="c1"># 看這個格式的設定</span>
+</code></pre>
+<pre><code class="language-text">enabled
+interpreter /usr/bin/python3.12
+flags: 
+offset 0
+magic cb0d0d0a
+</code></pre>
+<pre><code class="language-sh">head<span class="w"> </span>-c<span class="w"> </span><span class="m">4</span><span class="w"> </span>/usr/lib/python3.12/__pycache__/os.cpython-312.pyc<span class="w"> </span><span class="p">|</span><span class="w"> </span>od<span class="w"> </span>-An<span class="w"> </span>-tx1<span class="w">   </span><span class="c1"># .pyc 檔開頭的 4 byte</span>
+</code></pre>
+<pre><code class="language-text"> cb 0d 0d 0a
+</code></pre>
+<ul>
+<li><code>register</code>、<code>status</code> 是控制用的特殊檔案；其餘每個檔案是一個已註冊的格式，這台機器只有 <code>python3.12</code>。</li>
+<li>設定的意思：檔案從第 0 個 byte（<code>offset 0</code>）開始是 <code>cb 0d 0d 0a</code>（<code>magic</code>）的，就交給 <code>/usr/bin/python3.12</code> 執行。</li>
+<li>最後一個指令證明 Python 3.12 編譯出來的 <code>.pyc</code> 開頭就是這 4 個 byte。所以一個有執行權限的 <code>.pyc</code> 可以直接 <code>./x.pyc</code> 執行——這跟原文 Java <code>.class</code> 的例子是同一個機制。</li>
+</ul>
 <p><strong>¶5</strong></p>
 <blockquote>
 <p><em>&quot;automatically invoke the JVM executable on them&quot;</em></p>
@@ -711,6 +896,9 @@
 <li><strong>帶走的句型</strong>：<code>X that … are treated as Y.</code>（……的 X 被當成 Y）；<code>have the bit set</code>（設了那個位元）。</li>
 </ul>
 <h2 id="四在本機實際看一次">四、在本機實際看一次</h2>
+<blockquote>
+<p>2026-11-30 起，照原文做的實驗（<code>do_execve</code> 的 A～F、<code>binfmt_misc</code>）都放進〈分段導讀〉第 2 段、第 7 段裡，標「🔬 動手」，讀一段做一段。這一節留著的是<strong>從 bash 直接執行</strong>的版本（①～③），<a href="#%E4%B9%9D%E8%AA%B2%E5%BE%8C%E8%A8%8E%E8%AB%96">第九節第 1 章</a>就是用它。</p>
+</blockquote>
 <p>範例在 <a href="../small-project/lwn-w01-how-programs-run/README.html"><code>small-project/lwn-w01-how-programs-run/examples/shebang/</code></a>。</p>
 <p><code>show_args.c</code>（檔案：<a href="../../small-project/lwn-w01-how-programs-run/examples/shebang/show_args.c"><code>show_args.c</code></a>）把收到的 <code>argv</code> 一格一格印出來，拿它當 <code>#!</code> 的直譯器，就看得到 kernel 交給直譯器的參數：</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
@@ -784,30 +972,7 @@ exit=126
 <li>上限寫在現在的 <code>fs/exec.c</code> 的 <code>exec_binprm()</code> 裡：註解說允許 5 層改寫，<code>depth &gt; 5</code> 就回傳 <code>-ELOOP</code>。跟 ② 的 5 層對得上。</li>
 <li><code>exit=126</code> 是 bash 的慣例：「找到了檔案但執行不了」。</li>
 </ul>
-<p><strong>④ 本機的 <code>binfmt_misc</code>：Ubuntu 讓 <code>.pyc</code> 可以直接執行</strong></p>
-<pre><code class="language-sh">ls<span class="w"> </span>/proc/sys/fs/binfmt_misc<span class="w">                     </span><span class="c1"># 列出已註冊的格式</span>
-</code></pre>
-<pre><code class="language-text">python3.12
-register
-status
-</code></pre>
-<pre><code class="language-sh">cat<span class="w"> </span>/proc/sys/fs/binfmt_misc/python3.12<span class="w">         </span><span class="c1"># 看這個格式的設定</span>
-</code></pre>
-<pre><code class="language-text">enabled
-interpreter /usr/bin/python3.12
-flags: 
-offset 0
-magic cb0d0d0a
-</code></pre>
-<pre><code class="language-sh">head<span class="w"> </span>-c<span class="w"> </span><span class="m">4</span><span class="w"> </span>/usr/lib/python3.12/__pycache__/os.cpython-312.pyc<span class="w"> </span><span class="p">|</span><span class="w"> </span>od<span class="w"> </span>-An<span class="w"> </span>-tx1<span class="w">   </span><span class="c1"># .pyc 檔開頭的 4 byte</span>
-</code></pre>
-<pre><code class="language-text"> cb 0d 0d 0a
-</code></pre>
-<ul>
-<li><code>register</code>、<code>status</code> 是控制用的特殊檔案；其餘每個檔案是一個已註冊的格式，這台機器只有 <code>python3.12</code>。</li>
-<li>設定的意思：檔案從第 0 個 byte（<code>offset 0</code>）開始是 <code>cb 0d 0d 0a</code>（<code>magic</code>）的，就交給 <code>/usr/bin/python3.12</code> 執行。</li>
-<li>最後一個指令證明 Python 3.12 編譯出來的 <code>.pyc</code> 開頭就是這 4 個 byte。所以一個有執行權限的 <code>.pyc</code> 可以直接 <code>./x.pyc</code> 執行——這跟原文 Java <code>.class</code> 的例子是同一個機制。</li>
-</ul>
+<p><strong>④ 本機的 <code>binfmt_misc</code></strong>：已移到<a href="#%E7%AC%AC-7-%E6%AE%B5miscellaneous-interpreter-detection-binfmt_miscc%E7%94%A8%E8%A8%AD%E5%AE%9A%E6%AA%94%E5%8A%A0%E6%96%B0%E6%A0%BC%E5%BC%8F">第 7 段 ¶4 後面的〈🔬 動手：本機的 <code>binfmt_misc</code>〉</a>，邊讀邊做。</p>
 <h2 id="五2015-年到現在改了什麼">五、2015 年到現在改了什麼</h2>
 <p>原文的原始碼連結都指向 3.18 版。2026-11-09 對照主線（torvalds/linux 的 master）的原始碼：</p>
 <table>
@@ -943,7 +1108,7 @@ magic cb0d0d0a
 </details>
 </li>
 <li><code>binfmt_misc</code> 跟 <code>binfmt_script</code> 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？<details class="answer"><summary>參考答案</summary>
-<p>【<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 7 段〈Miscellaneous interpreter detection〉</a>、<a href="#%E5%9B%9B%E5%9C%A8%E6%9C%AC%E6%A9%9F%E5%AF%A6%E9%9A%9B%E7%9C%8B%E4%B8%80%E6%AC%A1">第四節 ④〈本機的 <code>binfmt_misc</code>〉</a>】（2026-11-11 對話中作答，判定：大致對——缺 <code>binfmt_misc</code> 怎麼認出檔案、規則由誰註冊）<br />
+<p>【<a href="#%E4%B8%89%E5%88%86%E6%AE%B5%E5%B0%8E%E8%AE%80">第三節第 7 段〈Miscellaneous interpreter detection〉</a>、<a href="#%E7%AC%AC-7-%E6%AE%B5miscellaneous-interpreter-detection-binfmt_miscc%E7%94%A8%E8%A8%AD%E5%AE%9A%E6%AA%94%E5%8A%A0%E6%96%B0%E6%A0%BC%E5%BC%8F">第三節第 7 段〈🔬 動手：本機的 <code>binfmt_misc</code>〉</a>】（2026-11-11 對話中作答，判定：大致對——缺 <code>binfmt_misc</code> 怎麼認出檔案、規則由誰註冊）<br />
 核心關鍵：</p>
 <ol>
 <li><code>binfmt_script</code> 認的是開頭兩個 byte <code>#!</code>；直譯器寫在檔案自己的 <code>#!</code> 行，由<strong>寫這個檔案的人</strong>決定。</li>

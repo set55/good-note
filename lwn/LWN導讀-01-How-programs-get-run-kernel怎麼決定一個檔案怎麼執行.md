@@ -110,7 +110,84 @@ int execve(const char *filename, char *const argv[], char *const envp[]);
 
 > *"The filename argument specifies the program to be executed"*
 
-`filename` 是要執行的程式；`argv` 和 `envp` 是兩個以 NULL 結尾的字串陣列，分別是參數和環境變數。作者寫了兩支小程式來觀察：一支「呼叫端」程式 `do_execve`，固定拿參數 `"zero"`、`"one"`、`"two"` 和環境變數 `ENVVAR1=1`、`ENVVAR2=2` 去 `execve` 命令列指定的檔案；另一支「被執行端」`show_info`，把自己收到的 `argv` 和 [`environ`](https://man7.org/linux/man-pages/man7/environ.7.html) 全部印出來。（兩支程式在原文的附錄頁；本機自己寫的版本與實測在[第四節](#四在本機實際看一次)。）
+`filename` 是要執行的程式；`argv` 和 `envp` 是兩個以 NULL 結尾的字串陣列，分別是參數和環境變數。作者寫了兩支小程式來觀察：一支「呼叫端」程式 `do_execve`，固定拿參數 `"zero"`、`"one"`、`"two"` 和環境變數 `ENVVAR1=1`、`ENVVAR2=2` 去 `execve` 命令列指定的檔案；另一支「被執行端」`show_info`，把自己收到的 `argv` 和 [`environ`](https://man7.org/linux/man-pages/man7/environ.7.html) 全部印出來。（兩支程式在原文的附錄頁；本機自己寫的版本就在這段下面的〈🔬 動手：準備〉，¶3～¶8 每段後面各接一個實驗 A～F。）
+
+**🔬 動手：準備（照原文的 `do_execve`、`show_info`）**
+
+（2026-11-30 使用者要求「完全照作者的方式」、邊讀邊做：作者用 `do_execve` 去 `execve` 每一個檔案，中間沒有 shell。程式是自己寫的版本，做的事跟原文附錄一樣；下面 ¶3～¶8 每段後面接一個「🔬 動手」，讀完那段就跑那一個。）範例在 [`small-project/lwn-w01-how-programs-run/examples/do_execve/`](../small-project/lwn-w01-how-programs-run/examples/do_execve/)。
+
+`do_execve.c`（檔案：[`do_execve.c`](../small-project/lwn-w01-how-programs-run/examples/do_execve/do_execve.c)）是「呼叫端」：不管要執行誰，都固定傳參數 `"zero"`、`"one"`、`"two"` 和環境變數 `ENVVAR1=1`、`ENVVAR2=2`：
+
+```c
+#include <stdio.h>
+#include <unistd.h>
+
+int main(int argc, char *argv[])
+{
+	char *const args[] = { "zero", "one", "two", NULL };
+	char *const env[] = { "ENVVAR1=1", "ENVVAR2=2", NULL };
+
+	if (argc != 2) {
+		fprintf(stderr, "usage: %s <program>\n", argv[0]);
+		return 2;
+	}
+	execve(argv[1], args, env);
+	perror("execve");	/* execve 只有失敗才會回來 */
+	return 1;
+}
+```
+
+`show_info.c`（檔案：[`show_info.c`](../small-project/lwn-w01-how-programs-run/examples/do_execve/show_info.c)）是「被執行端」：印出收到的每一格 `argv` 和全部環境變數（[`environ`](https://man7.org/linux/man-pages/man7/environ.7.html)）：
+
+```c
+#include <stdio.h>
+
+extern char **environ;
+
+int main(int argc, char *argv[])
+{
+	for (int i = 0; i < argc; i++)
+		printf("argv[%d] = \"%s\"\n", i, argv[i]);
+	for (char **e = environ; *e; e++)
+		printf("env: %s\n", *e);
+	return 0;
+}
+```
+
+`show_info.sh`（檔案：[`show_info.sh`](../small-project/lwn-w01-how-programs-run/examples/do_execve/show_info.sh)）是做同樣事情的 shell 腳本：
+
+```sh
+#!/bin/sh
+echo "\$0 = $0"
+echo "\$1 = $1"
+echo "\$2 = $2"
+env | sed 's/^/env: /'
+```
+
+`mkwrappers.sh`（檔案：[`mkwrappers.sh`](../small-project/lwn-w01-how-programs-run/examples/do_execve/mkwrappers.sh)）建立 `wrapper` 系列的腳本：
+
+```sh
+#!/bin/sh
+# 建立 LWN 導讀第 1 週照原文重做的腳本（在這個資料夾裡執行：sh mkwrappers.sh）
+# wrapper：第一行只有直譯器 show_info，看 kernel 怎麼改 argv
+printf '#!./show_info\n' > wrapper
+# wrapper_args：直譯器後面帶三個選項
+printf '#!./show_info -a -b -c\n' > wrapper_args
+# wrapper2～wrapper6：一層包一層，wrapperN 的直譯器是 wrapper(N-1)
+printf '#!./wrapper\n' > wrapper2
+for i in 3 4 5 6; do
+	printf '#!./wrapper%d\n' $((i - 1)) > wrapper$i
+done
+chmod +x show_info.sh wrapper wrapper_args wrapper2 wrapper3 wrapper4 wrapper5 wrapper6
+```
+
+準備（`#!./show_info` 是相對路徑，以下都在這個資料夾裡執行）：
+
+```sh
+gcc -Wall -Wextra do_execve.c -o do_execve   # 呼叫端
+gcc -Wall -Wextra show_info.c -o show_info   # 被執行端
+sh mkwrappers.sh                             # 建立 wrapper、wrapper_args、wrapper2～wrapper6
+```
 
 **¶3**
 
@@ -118,11 +195,50 @@ int execve(const char *filename, char *const argv[], char *const envp[]);
 
 用 `do_execve` 去執行 `show_info`（一支編譯好的執行檔）：參數和環境變數原封不動傳過去，`show_info` 印出 `argv[0]` 是 `zero`、`argv[1]` 是 `one`、`argv[2]` 是 `two`，環境變數只有那兩個。要注意的是 **`argv[0]` 就是呼叫端填的值**（這裡是 `"zero"`）：`execve()` 既不要求、也不檢查它是不是程式的名字，「`argv[0]` 是程式名」只是慣例。
 
+**🔬 動手 A：執行一般執行檔：`argv[0]` 就是呼叫端填的 `zero`**
+
+```sh
+./do_execve ./show_info; echo "exit=$?"
+```
+
+```text
+argv[0] = "zero"
+argv[1] = "one"
+argv[2] = "two"
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+```
+
+- 第 1 行：`argv[0]` 是 `zero`，不是 `./show_info`。`execve` 的第一個參數（要執行哪個檔案）和 `argv[0]` 是兩回事，`argv[0]` 是什麼全由呼叫端決定。
+- 環境變數只有呼叫端給的兩個：`execve` 用第三個參數**整個換掉**環境，不會繼承原本 shell 的。
+
 **¶4**
 
 > *"Things change slightly when the program being invoked is a script rather than a binary program."*
 
 被執行的換成腳本，情況就有點不一樣。作者寫了一個做同樣事情的 shell 腳本 `show_info.sh`，同樣用 `do_execve` 去執行它：這次印出 `$0` 是 `./show_info.sh`、`$1` 是 `one`、`$2` 是 `two`，環境變數除了那兩個，還多了一個 `PWD=…`（作者的目前目錄）。
+
+**🔬 動手 B：執行腳本：`$0` 變成腳本路徑，環境多了東西**
+
+```sh
+./do_execve ./show_info.sh; echo "exit=$?"
+```
+
+```text
+$0 = ./show_info.sh
+$1 = one
+$2 = two
+env: PWD=/home/set/projects/agents/good-note/small-project/lwn-w01-how-programs-run/examples/do_execve
+env: ENVVAR2=2
+env: ENVVAR1=1
+env: SHLVL=1
+env: _=/usr/bin/env
+exit=0
+```
+
+- 第 1 行：`$0` 是 `./show_info.sh`，呼叫端填的 `zero` 不見了，這是 kernel 改的（下面的 C 會證明）。
+- 第 4～8 行：環境多了 `PWD`（原文也只多這個），本機還多了 `SHLVL` 和 `_`。這三個都是**直譯器自己加的**，不是 kernel：本機的 `/bin/sh` 是連到 `bash` 的符號連結（`ls -l /bin/sh` 印 `/bin/sh -> bash`），bash 啟動時會設 `PWD` 和 `SHLVL`（第幾層 shell），執行命令前把 `_` 設成那個命令的路徑（這裡是 `/usr/bin/env`）。原文的 `/bin/sh` 只加了 `PWD`，跟本機的 shell 不同。
 
 **¶5**
 
@@ -137,11 +253,50 @@ int execve(const char *filename, char *const argv[], char *const envp[]);
 | `argv[2]`、`argv[3]` | `one`、`two`（呼叫端原本的參數） |
 | 環境變數 | 只有 `ENVVAR1=1`、`ENVVAR2=2`（沒有 `PWD`：沒有 shell 經手） |
 
+**🔬 動手 C：不經過 shell 的腳本：`wrapper`**
+
+```sh
+./do_execve ./wrapper; echo "exit=$?"    # wrapper 的第一行是 #!./show_info
+```
+
+```text
+argv[0] = "./show_info"
+argv[1] = "./wrapper"
+argv[2] = "one"
+argv[3] = "two"
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+```
+
+- 直譯器是 `show_info` 本身，中間沒有 shell，所以環境乾乾淨淨只有那兩個（沒有 `PWD`）：B 多出來的環境變數確實是 shell 加的。
+- 但參數還是被改了：`zero` 被拿掉，換成兩格——直譯器 `./show_info`（第 1 行）和腳本路徑 `./wrapper`（第 2 行），原本的 `one`、`two` 往後推。沒有 shell 參與，這只可能是 kernel 做的。
+
 **¶6**
 
 > *"More specifically, the kernel has removed the first ("zero") argument and replaced it with two arguments"*
 
 更精確地說：kernel 拿掉了第一個參數（`"zero"`），換成兩個參數——直譯器的名字（從腳本第一行讀來的）和腳本的檔名。如果第一行在直譯器後面還有選項（作者舉的例子是 `awk -f` 這種用法），會**再多一個參數**，裡面是**全部選項合成的一個字串**。作者的 `wrapper_args` 第一行是 `#!./show_info -a -b -c`，執行後 `argv[0]` 是 `./show_info`、`argv[1]` 是 **`-a -b -c`（一個字串，不是三個）**、`argv[2]` 是 `./wrapper_args`，後面才是 `one`、`two`。
+
+**🔬 動手 D：`#!` 行帶選項：`wrapper_args`**
+
+```sh
+./do_execve ./wrapper_args; echo "exit=$?"    # 第一行是 #!./show_info -a -b -c
+```
+
+```text
+argv[0] = "./show_info"
+argv[1] = "-a -b -c"
+argv[2] = "./wrapper_args"
+argv[3] = "one"
+argv[4] = "two"
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+```
+
+- 第 2 行：三個選項變成**一格** `"-a -b -c"`，kernel 不幫你拆。
+- 跟 C 比，只是在直譯器和腳本路徑中間多插一格。
 
 **¶7**
 
@@ -160,11 +315,62 @@ int execve(const char *filename, char *const argv[], char *const envp[]);
 
 原圖：[How programs get run〈The view from user space〉](https://lwn.net/Articles/630727/)（原圖是文字畫的格子，畫到 `./wrapper5`；作者是從「每一層把 `argv[0]` 換掉」的方向畫：`zero` → `./wrapper4` → `./wrapper3` → … → `./show_info`）。
 
+**🔬 動手 E：一層包一層：`wrapper2`、`wrapper5`**
+
+```sh
+./do_execve ./wrapper2; echo "exit=$?"    # wrapper2 的直譯器是 wrapper
+```
+
+```text
+argv[0] = "./show_info"
+argv[1] = "./wrapper"
+argv[2] = "./wrapper2"
+argv[3] = "one"
+argv[4] = "two"
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+```
+
+```sh
+./do_execve ./wrapper5; echo "exit=$?"    # 5 層：wrapper5 → wrapper4 → … → wrapper → show_info
+```
+
+```text
+argv[0] = "./show_info"
+argv[1] = "./wrapper"
+argv[2] = "./wrapper2"
+argv[3] = "./wrapper3"
+argv[4] = "./wrapper4"
+argv[5] = "./wrapper5"
+argv[6] = "one"
+argv[7] = "two"
+env: ENVVAR1=1
+env: ENVVAR2=2
+exit=0
+```
+
+- 每多一層，那一層的腳本名就擠進 `argv[1]`，其他往後推；跟上面 ¶7 那張表一模一樣（`wrapper3`、`wrapper4` 照推）。
+
 **¶8**
 
 > *"once there are too many levels of wrappers, the process fails with ELOOP"*
 
 但層數有上限：包太多層，執行就失敗，錯誤是 `ELOOP`。作者的 `./wrapper6` 執行失敗，印出 `Too many levels of symbolic links`——這是 `ELOOP` 的 `strerror` 文字，本來是給「符號連結繞圈」用的，這裡借來表示「直譯器包太多層」。
+
+**🔬 動手 F：包太多層：`wrapper6` 失敗**
+
+```sh
+./do_execve ./wrapper6; echo "exit=$?"
+```
+
+```text
+execve: Too many levels of symbolic links
+exit=1
+```
+
+- `execve` 回傳失敗，`errno` 是 `ELOOP`，`perror` 印出它的 `strerror` 文字；`show_info` 一行都沒印，`exit=1` 是 `do_execve` 自己 `return 1`。
+- 5 層可以、6 層不行，跟原文一樣。
 
 ### 第 3 段：Into the kernel: struct linux_binprm——進到 kernel
 
@@ -414,6 +620,42 @@ int execve(const char *filename, char *const argv[], char *const envp[]);
 
 - 要執行哪一支直譯器：它收到的 `argv[1]` 就是被執行的程式檔名。
 
+**🔬 動手：本機的 `binfmt_misc`，Ubuntu 讓 `.pyc` 可以直接執行**
+
+```sh
+ls /proc/sys/fs/binfmt_misc                     # 列出已註冊的格式
+```
+
+```text
+python3.12
+register
+status
+```
+
+```sh
+cat /proc/sys/fs/binfmt_misc/python3.12         # 看這個格式的設定
+```
+
+```text
+enabled
+interpreter /usr/bin/python3.12
+flags: 
+offset 0
+magic cb0d0d0a
+```
+
+```sh
+head -c 4 /usr/lib/python3.12/__pycache__/os.cpython-312.pyc | od -An -tx1   # .pyc 檔開頭的 4 byte
+```
+
+```text
+ cb 0d 0d 0a
+```
+
+- `register`、`status` 是控制用的特殊檔案；其餘每個檔案是一個已註冊的格式，這台機器只有 `python3.12`。
+- 設定的意思：檔案從第 0 個 byte（`offset 0`）開始是 `cb 0d 0d 0a`（`magic`）的，就交給 `/usr/bin/python3.12` 執行。
+- 最後一個指令證明 Python 3.12 編譯出來的 `.pyc` 開頭就是這 4 個 byte。所以一個有執行權限的 `.pyc` 可以直接 `./x.pyc` 執行——這跟原文 Java `.class` 的例子是同一個機制。
+
 **¶5**
 
 > *"automatically invoke the JVM executable on them"*
@@ -483,6 +725,8 @@ kernel 裡的實作（[`fs/binfmt_misc.c`](https://github.com/torvalds/linux/blo
 
 
 ## 四、在本機實際看一次
+
+> 2026-11-30 起，照原文做的實驗（`do_execve` 的 A～F、`binfmt_misc`）都放進〈分段導讀〉第 2 段、第 7 段裡，標「🔬 動手」，讀一段做一段。這一節留著的是**從 bash 直接執行**的版本（①～③），[第九節第 1 章](#九課後討論)就是用它。
 
 範例在 [`small-project/lwn-w01-how-programs-run/examples/shebang/`](../small-project/lwn-w01-how-programs-run/README.md)。
 
@@ -578,41 +822,7 @@ exit=126
 - 上限寫在現在的 `fs/exec.c` 的 `exec_binprm()` 裡：註解說允許 5 層改寫，`depth > 5` 就回傳 `-ELOOP`。跟 ② 的 5 層對得上。
 - `exit=126` 是 bash 的慣例：「找到了檔案但執行不了」。
 
-**④ 本機的 `binfmt_misc`：Ubuntu 讓 `.pyc` 可以直接執行**
-
-```sh
-ls /proc/sys/fs/binfmt_misc                     # 列出已註冊的格式
-```
-
-```text
-python3.12
-register
-status
-```
-
-```sh
-cat /proc/sys/fs/binfmt_misc/python3.12         # 看這個格式的設定
-```
-
-```text
-enabled
-interpreter /usr/bin/python3.12
-flags: 
-offset 0
-magic cb0d0d0a
-```
-
-```sh
-head -c 4 /usr/lib/python3.12/__pycache__/os.cpython-312.pyc | od -An -tx1   # .pyc 檔開頭的 4 byte
-```
-
-```text
- cb 0d 0d 0a
-```
-
-- `register`、`status` 是控制用的特殊檔案；其餘每個檔案是一個已註冊的格式，這台機器只有 `python3.12`。
-- 設定的意思：檔案從第 0 個 byte（`offset 0`）開始是 `cb 0d 0d 0a`（`magic`）的，就交給 `/usr/bin/python3.12` 執行。
-- 最後一個指令證明 Python 3.12 編譯出來的 `.pyc` 開頭就是這 4 個 byte。所以一個有執行權限的 `.pyc` 可以直接 `./x.pyc` 執行——這跟原文 Java `.class` 的例子是同一個機制。
+**④ 本機的 `binfmt_misc`**：已移到[第 7 段 ¶4 後面的〈🔬 動手：本機的 `binfmt_misc`〉](#第-7-段miscellaneous-interpreter-detection-binfmt_miscc用設定檔加新格式)，邊讀邊做。
 
 ## 五、2015 年到現在改了什麼
 
@@ -674,7 +884,7 @@ head -c 4 /usr/lib/python3.12/__pycache__/os.cpython-312.pyc | od -An -tx1   # .
    >
    > 詳細說明：shell 送出的是 `execve("./opt.sh", ["./opt.sh","x","y"])`，`-a -b -c` 寫在檔案裡、shell 沒讀；插進去的腳本路徑取自 `execve` 的第一個參數 `pathname`，不是原本的 `argv[0]`（第九節第 1 章對照 2 用 `exec -a FAKE` 證明）。其他作業系統對 `#!` 參數的拆法不同（第七節〈讀者留言〉）。
 3. `binfmt_misc` 跟 `binfmt_script` 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？
-   > **參考答案**【[第三節第 7 段〈Miscellaneous interpreter detection〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)、[第四節 ④〈本機的 `binfmt_misc`〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#四在本機實際看一次)】（2026-11-11 對話中作答，判定：大致對——缺 `binfmt_misc` 怎麼認出檔案、規則由誰註冊）
+   > **參考答案**【[第三節第 7 段〈Miscellaneous interpreter detection〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)、[第三節第 7 段〈🔬 動手：本機的 `binfmt_misc`〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#第-7-段miscellaneous-interpreter-detection-binfmt_miscc用設定檔加新格式)】（2026-11-11 對話中作答，判定：大致對——缺 `binfmt_misc` 怎麼認出檔案、規則由誰註冊）
    > 核心關鍵：
    > 1. `binfmt_script` 認的是開頭兩個 byte `#!`；直譯器寫在檔案自己的 `#!` 行，由**寫這個檔案的人**決定。
    > 2. `binfmt_misc` 拿 `buf` 去比對事先註冊的規則：從第幾個 byte（`offset`）起是哪幾個 byte（`magic`），或副檔名；檔案裡不必寫任何東西（`.pyc` 開頭是 `cb 0d 0d 0a`，沒有 `#!`）。

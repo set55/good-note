@@ -25,6 +25,7 @@
 |---|---|
 | [`note-sample/shadow.c`](./note-sample/shadow.c) | [第七節](../../html/c/陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.html#七addresssanitizer在第一次越界的當下抓到它)〈上圖的 `01`：影子 byte 的值是「個數」，不是資料〉（2026-10-11 追問） |
 | [`examples/temps/temps.c`](./examples/temps/temps.c) | 不在筆記裡：[11-26 複習陣列 2](../../review/2026-11-26-函式庫-wc-組語-C資料-陣列-objdump.md#陣列-2-變形題double-陣列傳進-average) 變形題用的程式（參數寫 `double t[6]` 照樣是指標，`n` 算成 1） |
+| [`examples/gstr/gstr.c`](./examples/gstr/gstr.c) | 不在筆記裡：[11-30 複習陣列 3](../../review/2026-11-30-函式庫-陣列-objdump-多檔.md#陣列-3-變形題全域陣列與全域指標看-gdb-的輸出) 變形題用的程式（全域的 `char buf[]` 與 `char *msg`，改 `msg[0]` 在第 11 行 segfault） |
 
 ---
 

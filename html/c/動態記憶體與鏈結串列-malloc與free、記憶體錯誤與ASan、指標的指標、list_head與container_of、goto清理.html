@@ -8,7 +8,7 @@
 <script src="../../tools/vendor/mermaid.min.js"></script>
 <script src="../assets/app.js"></script>
 </head>
-<body>
+<body class="lineno">
 <button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
 <div class="layout">
 <nav class="side">
@@ -244,7 +244,49 @@ c 前面 8 byte = 0x71
 </li>
 <li>可用大小 24 而不是 10：區塊 32 扣掉自己的 8 byte 標頭剩 24（下一塊開頭還有 8 byte 欄位，只在這塊被 <code>free</code> 之後才用，所以使用中可以借來放資料）。<strong>但你只能用你要的 10 byte</strong>，多出來的是實作細節。
 <ul>
-<li>補充：多出來的會不會不小心寫到？會寫到，而且寫到時什麼事都不會發生，這正是危險的地方：<code>a[10]</code>～<code>a[23]</code> 還在你自己這一塊裡面，蓋不到 glibc 的標頭，程式照跑、不會當。但照 C 的規則這已經是越界，只是剛好沒出事；換一版 glibc、或你要的是 24 byte，就可能直接寫到下一塊的標頭。ASan 照「你要了 10 byte」來檢查，不看 glibc 實際給了多少，所以寫到這段它照樣抓得到。本機實測 <code>malloc(10)</code> 之後寫 <code>a[12] = 1</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/heap/slack.c"><code>slack.c</code></a>）：不加 ASan 正常結束 <code>exit=0</code>；加 <code>-fsanitize=address</code> 報 <code>heap-buffer-overflow</code>，<code>located 2 bytes after 10-byte region</code>。</li>
+<li>
+<p>補充：多出來的會不會不小心寫到？會寫到，而且寫到時什麼事都不會發生，這正是危險的地方：<code>a[10]</code>～<code>a[23]</code> 還在你自己這一塊裡面，蓋不到 glibc 的標頭，程式照跑、不會當。但照 C 的規則這已經是越界，只是剛好沒出事；換一版 glibc、或你要的是 24 byte，就可能直接寫到下一塊的標頭。ASan 照「你要了 10 byte」來檢查，不看 glibc 實際給了多少，所以寫到這段它照樣抓得到。本機實測 <code>malloc(10)</code> 之後寫 <code>a[12] = 1</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/heap/slack.c"><code>slack.c</code></a>）：不加 ASan 正常結束 <code>exit=0</code>；加 <code>-fsanitize=address</code> 報 <code>heap-buffer-overflow</code>，<code>located 2 bytes after 10-byte region</code>。</p>
+</li>
+<li>
+<p>補充：「下一塊開頭」跟這一塊有什麼關係？兩塊<strong>不是完全分開的</strong>，相鄰的區塊會重疊 8 byte。先說明：這是 glibc 的實作細節，不是 C 的規則，懂了很好，不懂也不影響作業和測驗。筆記的圖簡化了一件事：glibc 真正的區塊開頭有<strong>兩個</strong> 8 byte 欄位，筆記圖裡的「標頭 8 byte」是 <code>size</code>，<code>prev_size</code> 排在它前面，剛好疊在<strong>前一塊的最後 8 byte</strong> 上：</p>
+<table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>記什麼</th>
+<th>什麼時候有效</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prev_size</code></td>
+<td><strong>前一塊</strong>有多大</td>
+<td>只在前一塊被 <code>free</code> 之後</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td>這一塊多大＋旗標（<code>0x21</code> 就是它）</td>
+<td>一直有效</td>
+</tr>
+</tbody>
+</table>
+<p>用 <code>heap.c</code> 那次執行的位址畫出來（<code>a</code>、<code>b</code> 都是 32 byte 的區塊）：</p>
+<pre><code class="language-text">        a 的 size                                   b 的 size
+           │                                           │
+  ┌────────┼───────────────────────────────────────────┼────────┬──────────
+  │ …298   │ …2a0 ～ …2af       │ …2b0 ～ …2b7          │ …2b8   │ …2c0 …
+  │ 0x21   │ a 的資料（16）      │ a 的資料（最後 8）     │ 0x21   │ b 的資料
+  └────────┴────────────────────┴──────────────────────┴────────┴──────────
+                                 ▲
+                                 這 8 byte 同時是 b 的 prev_size
+           ◀──────────── a 可用 24 byte ──────────────▶
+</code></pre>
+<ul>
+<li><code>a</code> 使用中：<code>b</code> 的 <code>size</code> 是 <code>0x21</code>，最低位元 <code>PREV_INUSE</code>＝1，意思是「前一塊（<code>a</code>）在用，不要讀 <code>prev_size</code>」。所以那 8 byte 歸 <code>a</code> 用，算在 <code>a</code> 的 24 byte 裡。</li>
+<li><code>a</code> 被 <code>free</code> 之後：glibc 把 <code>a</code> 的大小（32）寫進那 8 byte，再把 <code>b</code> 的 <code>PREV_INUSE</code> 清成 0。之後 <code>b</code> 也被 <code>free</code> 時，glibc 讀 <code>prev_size</code> 就知道「往前 32 byte 是 <code>a</code> 的開頭」，可以把 <code>a</code> 和 <code>b</code> 合併成一塊更大的空閒區塊。（這麼小的區塊通常先放進 tcache，不會馬上合併，但版面是同一套。）</li>
+</ul>
+<p>為什麼要這樣疊：只有 <code>a</code> 空閒時才需要記 <code>a</code> 的大小，那時 <code>a</code> 的資料已經沒用了，正好拿來放；<code>a</code> 在用時又不需要這個欄位，就借給 <code>a</code>。這 8 byte 輪流給兩種用途，一點都不浪費。所以用筆記的簡化模型算「區塊 32 − 標頭 8 ＝ 24」就對了，不必再扣 <code>prev_size</code>：它本來就藏在那 24 byte 的最後 8 byte 裡。這也是為什麼越界只要多寫幾個 byte，就會先蓋到下一塊的 <code>size</code>（<code>…2b8</code>）：那是 glibc 正在用的欄位，等到 <code>free</code> 去讀它，才會出事。</p>
+</li>
 </ul>
 </li>
 <li>第一塊在 <code>…2a0</code> 不在 <code>…000</code>：堆積開頭 <code>0x290</code> byte 是 glibc 自己的管理資料（每條執行緒的快取 tcache）。
