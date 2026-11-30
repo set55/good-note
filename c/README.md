@@ -29,5 +29,11 @@
 | [struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md](./struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md) | `struct` 欄位照順序放、每個欄位放在自己大小的倍數上，補 padding（由大排到小最省；尾巴補到對齊是為了陣列；`packed` 只用在外部規定的版面）；組語存取欄位就是基底＋固定偏移（`4(%rdi)`、`8(%rdi,%rax,4)`）；`union` 成員共用位址；`enum` 是 `int` 常數，靠 `-Wswitch` 抓漏；`const` 修飾左邊、只是編譯時檢查（拿掉再寫是 UB，`-O2` 結果不同）；`volatile` 每次真的讀寫但不保證順序，kernel 用 `READ_ONCE`；函式指標、`qsort` callback、操作表（`file_operations`）與 `call *` | `struct` `offsetof` `_Alignof` `-Wpadded` `packed` `bit-field` `union` `tagged union` `enum` `-Wswitch` `typedef` `const` `volatile` `READ_ONCE` `qsort` `call *` `file_operations` |
 | [動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.md](./動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.md) | `malloc` 從堆積切區塊（標頭＋補到 16 的倍數），拿到的是舊垃圾、`calloc` 才清 0；洩漏、釋放後使用、重複釋放、越界平常常常照跑，`-fsanitize=address` 當場抓（未初始化 ASan 抓不到）；改呼叫者的指標要傳指標的指標，`**pp` 刪節點不必特判第一個；kernel 把 `list_head` 嵌在物件裡、`container_of` 減 `offsetof` 退回物件（編成一條 `leaq`），環狀雙向帶頭所以沒有 `NULL`；`goto` 標籤依相反順序集中清理 | `malloc` `calloc` `realloc` `free` `-fsanitize=address` `LeakSanitizer` `heap-use-after-free` `double free` `**pp` `list_head` `container_of` `list_for_each_entry_safe` `goto` |
 
+## 速查工具
+
+寫 C 時常查的表集中在一頁，不是一般的筆記，所以不排在上面的筆記列表裡；首頁 C 筆記最上面有它的按鈕（2026-11-29 使用者指定）。
+
+- [實用C工具-常查的表放在同一頁.md](./實用C工具-常查的表放在同一頁.md)：參考型、不出題；每個工具一節、開頭附原筆記出處。目前有：一、運算子優先順序（15 級）；二、x86-64 暫存器；三、條件碼（`je`、`jne`……全部 16 種）
+
 ---
 > 新增筆記時，記得把它加進上面的「筆記列表」表格。

@@ -786,6 +786,13 @@ def add_course_tags(list_html, courses):
 
 
 
+# 首頁每個領域最上面的按鈕（2026-11-29 使用者指定：實用 C 工具頁要像〈課程目錄〉那樣是按鈕，放在 C 筆記最上面，不要排在筆記列表的最後）。
+# 值是 (按鈕文字, 相對 repo 根目錄的 .md 路徑)；該領域 README 另外在「## 速查工具」一節列出，完整 README 也點得到。
+DOMAIN_BUTTONS = {
+    "c": [("🧰 實用 C 工具（常查的表）", "c/實用C工具-常查的表放在同一頁.md")],
+}
+
+
 TODO = ROOT / "learning" / "今日待辦.md"
 
 
@@ -810,6 +817,16 @@ def todo_block(converted, md):
             "if(s.dataset.date!==t){s.classList.add('stale');s.querySelector('.todo-stale').hidden=false;}})();</script>")
 
 
+def domain_buttons(dom):
+    """首頁某個領域標題下面的按鈕列（DOMAIN_BUTTONS），樣式跟〈課程目錄〉那排一樣。"""
+    items = DOMAIN_BUTTONS.get(dom, [])
+    if not items:
+        return ""
+    return ('<div class="practice">' + "".join(
+        f'<a href="{quote(str(Path(rel).with_suffix(".html")))}">{html.escape(label)}</a>' for label, rel in items)
+        + "</div>\n")
+
+
 def build_index(domains, converted, md, courses):
     blocks, side_items, total = [], [], 0
     for dom in domains:
@@ -826,6 +843,7 @@ def build_index(domains, converted, md, courses):
         blocks.append(
             f'<section class="domain"><h2 id="{html.escape(dom)}">{html.escape(title)} '
             f'<span class="count">{n} 篇 · <a href="{quote(dom)}/README.html">完整 README</a></span></h2>\n'
+            + domain_buttons(dom) +
             f'<div class="intro">{intro_html}</div>\n{list_html}</section>')
         side_items.append(f'<li class="l2"><a href="#{quote(dom)}">{html.escape(title.replace(" 筆記索引", ""))}'
                           f'</a></li>')
