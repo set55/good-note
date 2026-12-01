@@ -859,7 +859,7 @@ do {									\
 } while (0)
 ```
 
-- `__READ_ONCE(x)`：取 `x` 的位址、轉成「指向 volatile 的指標」再讀，所以這一次讀一定會產生記憶體存取。`__unqual_scalar_typeof`、`typeof` 是 GNU C 的「取得某個運算式的型別」，第 12 課講巨集時再看。
+- `__READ_ONCE(x)`：取 `x` 的位址、轉成「指向 volatile 的指標」再讀，所以這一次讀一定會產生記憶體存取。`__unqual_scalar_typeof`、`typeof` 是 GNU C 的「取得某個運算式的型別」，[第 12 課](./前處理器與安全的C-巨集陷阱、typeof、條件編譯、static-inline、字串函式與緩衝區溢位.md#用-_generic-去掉-constvolatileread_once-的-__unqual_scalar_typeof)講巨集時再看。
 - 文件列出的少數例外（全部 4 種）：① 硬體 I/O 記憶體的存取函式內部；② 會改記憶體、但沒有其他看得見效果的 inline 組合語言（加 `volatile` 防止 gcc 把它刪掉）；③ `jiffies`（kernel 的時間計數，本機 `include/linux/jiffies.h` 第 86 行宣告成 `extern unsigned long volatile … jiffies;`）——文件引 Linus 的話說這是歷史包袱，不准再新增這種變數；④ 指向會被裝置直接改寫的記憶體的指標（例如網卡的環狀緩衝區）。
 
 ---

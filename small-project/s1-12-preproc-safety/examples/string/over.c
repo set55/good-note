@@ -1,0 +1,13 @@
+#include <stdio.h>
+#include <string.h>
+
+int main(int argc, char **argv)
+{
+	char name[8];
+
+	if (argc < 2)
+		return 1;
+	strcpy(name, argv[1]);
+	printf("name = %s\n", name);
+	return 0;
+}

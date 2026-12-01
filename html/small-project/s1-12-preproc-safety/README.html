@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>s1-12：前處理器與安全的 C</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/app.js"></script>
+</head>
+<body>
+<button class="menu-btn" onclick="toggleMenu()">☰ 目錄</button>
+<div class="layout">
+<nav class="side">
+<div class="crumbs"><a href="../../index.html">🏠 首頁</a> / <a href="../README.html">small-project</a> / s1-12-preproc-safety</div>
+<div class="tools"><button onclick="toggleTheme()">🌓 主題</button><button onclick="toggleBoxes(true)">展開作答框</button><button onclick="toggleBoxes(false)">收起作答框</button></div>
+<ul>
+<li class="l2"><a href="#%E8%AA%AA%E6%98%8E">說明</a></li>
+<li class="l2"><a href="#%E7%AD%86%E8%A8%98%E7%9A%84%E7%AF%84%E4%BE%8B%E7%A8%8B%E5%BC%8F">筆記的範例程式</a></li>
+<li class="l2"><a href="#1-%E5%B7%A8%E9%9B%86%E5%B1%95%E9%96%8B%E4%B8%89%E5%80%8B%E6%96%B0%E5%B7%A8%E9%9B%86">1. 巨集展開：三個新巨集</a></li>
+<li class="l3"><a href="#1-1-%E9%A0%90%E6%B8%AC%E9%A1%8C%E5%89%8D%E5%85%A9%E5%80%8B-printf-%E5%90%84%E5%8D%B0%E5%A4%9A%E5%B0%91%E7%AD%86%E8%A8%98%E7%AC%AC%E4%BA%8C%E7%AF%80%E9%99%B7%E9%98%B1-%E2%91%A0">1-1. 【預測題】前兩個 printf 各印多少？【筆記第二節〈陷阱 ①〉】</a></li>
+<li class="l3"><a href="#1-2-%E9%A0%90%E6%B8%AC%E9%A1%8C%E7%AC%AC%E4%B8%89%E5%80%8B-printf-%E5%8D%B0%E5%87%BA%E7%9A%84-ak-%E5%90%84%E6%98%AF%E5%A4%9A%E5%B0%91%E7%AD%86%E8%A8%98%E7%AC%AC%E4%BA%8C%E7%AF%80%E9%99%B7%E9%98%B1-%E2%91%A1">1-2. 【預測題】第三個 printf 印出的 a、k 各是多少？【筆記第二節〈陷阱 ②〉】</a></li>
+<li class="l3"><a href="#1-3-%E9%A0%90%E6%B8%AC%E9%A1%8C%E5%8F%AA%E6%94%B9-doublearea-%E9%82%A3%E5%85%A9%E8%A1%8C%E8%AE%93%E5%89%8D%E5%85%A9%E5%80%8B-printf-%E5%8D%B0%E5%87%BA%E7%9C%9F%E7%9A%84%E4%B9%98%E8%B5%B7%E4%BE%86%E7%9A%84%E7%B5%90%E6%9E%9C24-%E8%88%87-12%E5%AF%AB%E5%87%BA%E6%94%B9%E5%A5%BD%E7%9A%84%E5%85%A9%E8%A1%8C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%BA%8C%E7%AF%80%E9%99%B7%E9%98%B1-%E2%91%A0">1-3. 【預測題】只改 DOUBLE、AREA 那兩行，讓前兩個 printf 印出「真的乘起來」的結果（24 與 12），寫出改好的兩行。【筆記第二節〈陷阱 ①〉】</a></li>
+<li class="l2"><a href="#2-%E6%8A%93%E9%8C%AFswap-%E7%A2%B0%E4%B8%8A-ifelse">2. 抓錯：SWAP 碰上 if／else</a></li>
+<li class="l3"><a href="#2-1-%E9%A0%90%E6%B8%AC%E9%A1%8C%E7%94%A8-gcc--wall--wextra-swapc--o-swap-%E7%B7%A8%E8%AD%AF%E7%B5%90%E6%9E%9C%E6%98%AF%E4%BB%80%E9%BA%BC%E6%88%90%E5%8A%9F%E7%9A%84%E8%A9%B1%E5%AF%AB%E5%87%BA-swap-%E5%8D%B0%E4%BB%80%E9%BA%BC%E5%A4%B1%E6%95%97%E7%9A%84%E8%A9%B1%E5%AF%AB%E5%87%BA%E9%8C%AF%E5%9C%A8%E5%93%AA%E4%B8%80%E8%A1%8C%E9%8C%AF%E8%AA%A4%E7%9A%84%E6%84%8F%E6%80%9D%E7%AD%86%E8%A8%98%E7%AC%AC%E4%BA%8C%E7%AF%80%E9%99%B7%E9%98%B1-%E2%91%A2">2-1. 【預測題】用 gcc -Wall -Wextra swap.c -o swap 編譯，結果是什麼？成功的話寫出 ./swap 印什麼；失敗的話寫出錯在哪一行、錯誤的意思。【筆記第二節〈陷阱 ③〉】</a></li>
+<li class="l3"><a href="#2-2-%E9%A0%90%E6%B8%AC%E9%A1%8C%E5%8F%AA%E6%94%B9%E5%B7%A8%E9%9B%86%E9%82%A3%E4%B8%80%E8%A1%8C%E8%AE%93%E7%A8%8B%E5%BC%8F%E7%B7%A8%E5%BE%97%E9%81%8E%E8%A1%8C%E7%82%BA%E6%AD%A3%E7%A2%BA%E5%AF%AB%E5%87%BA%E6%94%B9%E5%A5%BD%E7%9A%84%E9%82%A3%E4%B8%80%E8%A1%8C%E4%BB%A5%E5%8F%8A%E6%94%B9%E5%A5%BD%E5%BE%8C-swap-%E8%88%87-swap-a-b-%E5%90%84%E5%8D%B0%E5%87%BA%E4%BB%80%E9%BA%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%BA%8C%E7%AF%80%E9%99%B7%E9%98%B1-%E2%91%A2">2-2. 【預測題】只改巨集那一行，讓程式編得過、行為正確。寫出改好的那一行，以及改好後 ./swap 與 ./swap a b 各印出什麼。【筆記第二節〈陷阱 ③〉】</a></li>
+<li class="l2"><a href="#3--%E8%88%87-">3. # 與 ##</a></li>
+<li class="l3"><a href="#3-1-%E9%A0%90%E6%B8%AC%E9%A1%8C%E5%9F%B7%E8%A1%8C%E5%BE%8C%E5%8D%B0%E5%87%BA%E5%93%AA%E5%B9%BE%E8%A1%8C%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%89%E7%AF%80">3-1. 【預測題】執行後印出哪幾行？【筆記第三節】</a></li>
+<li class="l3"><a href="#3-2-%E9%A0%90%E6%B8%AC%E9%A1%8Cgcc--e--p-hash2c-%E4%B9%8B%E5%BE%8Cregff-%E9%82%A3%E4%B8%80%E8%A1%8C%E8%AE%8A%E6%88%90%E4%BB%80%E9%BA%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%89%E7%AF%80">3-2. 【預測題】gcc -E -P hash2.c 之後，REG(ff); 那一行變成什麼？【筆記第三節】</a></li>
+<li class="l2"><a href="#4-kernel-%E5%BC%8F%E7%9A%84-max%E5%8F%AA%E7%AE%97%E4%B8%80%E6%AC%A1%E5%9E%8B%E5%88%A5%E8%A6%81%E4%B8%80%E6%A8%A3">4. kernel 式的 max：只算一次、型別要一樣</a></li>
+<li class="l3"><a href="#4-1-%E9%A0%90%E6%B8%AC%E9%A1%8C%E7%AC%AC-17-%E8%A1%8C%E7%9A%84-printf-%E5%8D%B0%E5%87%BA%E4%BB%80%E9%BA%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E5%9B%9B%E7%AF%80%E5%AF%A6%E9%A9%97%E6%AF%8F%E5%80%8B%E5%8F%83%E6%95%B8%E5%8F%AA%E7%AE%97%E4%B8%80%E6%AC%A1%E7%9A%84-max">4-1. 【預測題】第 17 行的 printf 印出什麼？【筆記第四節〈實驗：每個參數只算一次的 max〉】</a></li>
+<li class="l3"><a href="#4-2-%E9%A0%90%E6%B8%AC%E9%A1%8C%E7%94%A8-gcc--wall--wextra-%E7%B7%A8%E8%AD%AF%E7%AC%AC-1821-%E8%A1%8C%E7%9A%84%E5%9B%9B%E5%80%8B-max-%E8%A3%A1%E5%93%AA%E5%B9%BE%E8%A1%8C%E6%9C%83%E5%87%BA%E7%8F%BE-comparison-of-distinct-pointer-types-lacks-a-cast%E5%85%A9%E5%80%8B%E6%8C%87%E6%A8%99%E5%9E%8B%E5%88%A5%E4%B8%8D%E5%90%8C%E7%9A%84%E8%AD%A6%E5%91%8A%E5%AF%AB%E5%87%BA%E8%A1%8C%E8%99%9F%E7%AD%86%E8%A8%98%E7%AC%AC%E5%9B%9B%E7%AF%80%E5%AF%A6%E9%A9%97void_a--_b-%E6%98%AF%E5%9E%8B%E5%88%A5%E6%AA%A2%E6%9F%A5%E7%AC%AC-2-%E8%AA%B2%E5%BB%B6%E4%BC%B8%E6%8F%90%E5%95%8F%E5%AD%97%E5%85%83%E5%B8%B8%E6%95%B8">4-2. 【預測題】用 gcc -Wall -Wextra 編譯，第 18～21 行的四個 max 裡，哪幾行會出現 comparison of distinct pointer types lacks a cast（兩個指標型別不同）的警告？寫出行號。【筆記第四節〈實驗：(void)(&amp;_a == &amp;_b) 是型別檢查〉；第 2 課延伸提問〈字元常數〉】</a></li>
+<li class="l2"><a href="#5-%E6%A8%99%E9%A0%AD%E6%AA%94%E8%A3%A1%E7%9A%84%E5%87%BD%E5%BC%8F%E5%8F%A6%E5%A4%96%E5%85%A9%E7%A8%AE%E5%AF%AB%E6%B3%95">5. 標頭檔裡的函式：另外兩種寫法</a></li>
+<li class="l3"><a href="#5-1-%E9%A0%90%E6%B8%AC%E9%A1%8Cgcc--wall--wextra--c-ac-bc-%E6%9C%83%E5%87%BA%E7%8F%BE%E4%BB%80%E9%BA%BC%E8%AD%A6%E5%91%8A%E6%98%AF%E7%B7%A8%E8%AD%AF%E5%93%AA%E4%B8%80%E5%80%8B%E6%AA%94%E6%A1%88%E6%99%82%E5%87%BA%E7%8F%BE%E7%9A%84%E6%B2%92%E6%9C%89%E8%AD%A6%E5%91%8A%E5%B0%B1%E5%AF%AB%E6%B2%92%E6%9C%89%E7%AD%86%E8%A8%98%E7%AC%AC%E5%85%AD%E7%AF%80%E5%AF%A6%E9%A9%97%E5%90%8C%E4%B8%80%E5%80%8B%E5%87%BD%E5%BC%8F%E4%B8%89%E7%A8%AE%E5%AF%AB%E6%B3%95%E6%94%BE%E9%80%B2%E6%A8%99%E9%A0%AD%E6%AA%94">5-1. 【預測題】gcc -Wall -Wextra -c a.c b.c 會出現什麼警告？是編譯哪一個檔案時出現的？（沒有警告就寫「沒有」）【筆記第六節〈實驗：同一個函式，三種寫法放進標頭檔〉】</a></li>
+<li class="l3"><a href="#5-2-%E9%A0%90%E6%B8%AC%E9%A1%8Cgcc--wall--wextra--o0-mainc-ac--o-app-%E6%88%90%E5%8A%9F%E9%82%84%E6%98%AF%E5%A4%B1%E6%95%97%E6%88%90%E5%8A%9F%E7%9A%84%E8%A9%B1-app-%E5%8D%B0%E4%BB%80%E9%BA%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E5%85%AD%E7%AF%80%E5%AF%A6%E9%A9%97%E5%90%8C%E4%B8%80%E5%80%8B%E5%87%BD%E5%BC%8F%E4%B8%89%E7%A8%AE%E5%AF%AB%E6%B3%95%E6%94%BE%E9%80%B2%E6%A8%99%E9%A0%AD%E6%AA%94">5-2. 【預測題】gcc -Wall -Wextra -O0 main.c a.c -o app 成功還是失敗？成功的話 ./app 印什麼？【筆記第六節〈實驗：同一個函式，三種寫法放進標頭檔〉】</a></li>
+<li class="l3"><a href="#5-3-%E9%A0%90%E6%B8%AC%E9%A1%8C-o0-%E7%B7%A8%E5%87%BA%E4%BE%86%E7%9A%84-mainoaonm-%E5%8D%B0%E5%87%BA%E7%9A%84-is_even-%E5%90%84%E6%98%AF%E4%BB%80%E9%BA%BC%E9%A1%9E%E5%9E%8B%E5%AD%97%E6%AF%8D%E6%B2%92%E6%9C%89%E5%B0%B1%E5%AF%AB%E6%B2%92%E6%9C%89%E7%AD%86%E8%A8%98%E7%AC%AC%E5%85%AD%E7%AF%80%E5%AF%A6%E9%A9%97%E5%90%8C%E4%B8%80%E5%80%8B%E5%87%BD%E5%BC%8F%E4%B8%89%E7%A8%AE%E5%AF%AB%E6%B3%95%E6%94%BE%E9%80%B2%E6%A8%99%E9%A0%AD%E6%AA%94">5-3. 【預測題】-O0 編出來的 main.o、a.o，nm 印出的 is_even 各是什麼類型字母（沒有就寫「沒有」）？【筆記第六節〈實驗：同一個函式，三種寫法放進標頭檔〉】</a></li>
+<li class="l2"><a href="#6-%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AFif-%E7%9A%84%E5%B1%A4%E7%B4%9A%E8%88%87-is_module">6. 條件編譯：#if 的層級與 IS_MODULE</a></li>
+<li class="l3"><a href="#6-1-%E9%A0%90%E6%B8%AC%E9%A1%8C%E4%B8%8B%E9%9D%A2%E5%9B%9B%E7%A8%AE%E7%B7%A8%E8%AD%AF%E6%96%B9%E5%BC%8F%E5%90%84%E5%8D%B0%E5%87%BA%E5%93%AA%E5%B9%BE%E8%A1%8C%E2%91%A0-gcc-levelc-%E2%91%A1-gcc--dconfig_level1--dconfig_net_module1-levelc-%E2%91%A2-gcc--dconfig_level3--dconfig_net1-levelc-%E2%91%A3-gcc--dconfig_level--dconfig_net_module-levelc%E7%AD%86%E8%A8%98%E7%AC%AC%E4%BA%94%E7%AF%80%E6%96%87%E6%B3%95%E4%B8%83%E5%80%8B%E6%8C%87%E7%A4%BA%E8%A9%9E%E7%AC%AC%E4%BA%94%E7%AF%80%E5%AF%A6%E9%A9%97%E5%90%8C%E4%B8%80%E5%80%8B%E9%96%8B%E9%97%9C%E5%85%A9%E7%A8%AE%E5%AF%AB%E6%B3%95">6-1. 【預測題】下面四種編譯方式各印出哪幾行？① gcc level.c ② gcc -DCONFIG_LEVEL=1 -DCONFIG_NET_MODULE=1 level.c ③ gcc -DCONFIG_LEVEL=3 -DCONFIG_NET=1 level.c ④ gcc -DCONFIG_LEVEL -DCONFIG_NET_MODULE level.c【筆記第五節〈文法：七個指示詞〉；第五節〈實驗：同一個開關，兩種寫法〉】</a></li>
+<li class="l2"><a href="#7-%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8Fstrncpysnprintfstrlcpy">7. 字串函式：strncpy、snprintf、strlcpy</a></li>
+<li class="l3"><a href="#7-1-%E9%A0%90%E6%B8%AC%E9%A1%8Ce-%E7%9A%84-5-%E5%80%8B-byte-%E6%98%AF%E4%BB%80%E9%BA%BC%E7%94%A8%E5%AD%97%E5%85%83%E6%88%96-00-%E5%AF%AB%E4%BE%8B%E5%A6%82-l-i-00-%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80%E5%AF%A6%E9%A9%97strncpy-%E7%9A%84%E5%85%A9%E5%80%8B%E6%80%AA%E8%A1%8C%E7%82%BA">7-1. 【預測題】e 的 5 個 byte 是什麼（用字元或 00 寫，例如 l i 00 …）？【筆記第七節〈實驗：strncpy 的兩個怪行為〉】</a></li>
+<li class="l3"><a href="#7-2-%E9%A0%90%E6%B8%AC%E9%A1%8Cn-%E6%98%AF%E5%A4%9A%E5%B0%91snprintf-%E4%B9%8B%E5%BE%8C-d-%E6%98%AF%E4%BB%80%E9%BA%BC%E5%AD%97%E4%B8%B2%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80%E5%AF%A6%E9%A9%97snprintf-%E8%88%87-strlcpy-%E7%9A%84%E5%9B%9E%E5%82%B3%E5%80%BC%E8%83%BD%E6%8A%93%E5%88%B0%E6%88%AA%E6%96%B7">7-2. 【預測題】n 是多少？snprintf 之後 d 是什麼字串？【筆記第七節〈實驗：snprintf 與 strlcpy 的回傳值能抓到截斷〉】</a></li>
+<li class="l3"><a href="#7-3-%E9%A0%90%E6%B8%AC%E9%A1%8Cm-%E6%98%AF%E5%A4%9A%E5%B0%91strlcpy-%E4%B9%8B%E5%BE%8C-d-%E7%9A%84-5-%E5%80%8B-byte-%E6%98%AF%E4%BB%80%E9%BA%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80%E7%B8%BD%E8%A1%A8%E7%AC%AC%E4%B8%83%E7%AF%80%E5%AF%A6%E9%A9%97snprintf-%E8%88%87-strlcpy-%E7%9A%84%E5%9B%9E%E5%82%B3%E5%80%BC%E8%83%BD%E6%8A%93%E5%88%B0%E6%88%AA%E6%96%B7">7-3. 【預測題】m 是多少？strlcpy 之後 d 的 5 個 byte 是什麼？【筆記第七節〈總表〉；第七節〈實驗：snprintf 與 strlcpy 的回傳值能抓到截斷〉】</a></li>
+<li class="l2"><a href="#8-%E5%BE%9E%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E7%AE%97%E5%87%BA%E8%BF%94%E5%9B%9E%E4%BD%8D%E5%9D%80%E5%9C%A8%E5%93%AA">8. 從組合語言算出返回位址在哪</a></li>
+<li class="l3"><a href="#8-1-%E9%A0%90%E6%B8%AC%E9%A1%8C%E8%BC%B8%E5%85%A5%E5%BE%9E-user0-%E9%96%8B%E5%A7%8B%E5%AF%AB%E5%BE%9E-0-%E7%AE%97%E7%AC%AC%E5%B9%BE%E5%88%B0%E7%AC%AC%E5%B9%BE%E5%80%8B-byte-%E6%9C%83%E8%90%BD%E5%9C%A8-tries-%E4%B8%8A%E7%AC%AC%E5%B9%BE%E5%88%B0%E7%AC%AC%E5%B9%BE%E5%80%8B-byte-%E6%9C%83%E8%90%BD%E5%9C%A8%E8%BF%94%E5%9B%9E%E4%BD%8D%E5%9D%80%E4%B8%8A%E7%AD%86%E8%A8%98%E7%AC%AC%E5%85%AB%E7%AF%80%E5%A0%86%E7%96%8A%E4%B8%8A%E9%99%A3%E5%88%97%E7%9A%84%E5%BE%8C%E9%9D%A2%E6%98%AF%E8%BF%94%E5%9B%9E%E4%BD%8D%E5%9D%80">8-1. 【預測題】輸入從 user[0] 開始寫（從 0 算），第幾到第幾個 byte 會落在 tries 上？第幾到第幾個 byte 會落在返回位址上？【筆記第八節〈堆疊上，陣列的「後面」是返回位址〉】</a></li>
+<li class="l3"><a href="#8-2-%E9%A0%90%E6%B8%AC%E9%A1%8C%E8%BC%B8%E5%85%A5%E6%98%AF-48-%E5%80%8B-a0x41printf-%E5%8D%B0%E5%87%BA%E7%9A%84-tries%E7%94%A8%E5%8D%81%E5%85%AD%E9%80%B2%E4%BD%8D%E5%AF%AB%E6%98%AF%E5%A4%9A%E5%B0%91%E7%AD%86%E8%A8%98%E7%AC%AC%E5%85%AB%E7%AF%80%E5%A0%86%E7%96%8A%E4%B8%8A%E9%99%A3%E5%88%97%E7%9A%84%E5%BE%8C%E9%9D%A2%E6%98%AF%E8%BF%94%E5%9B%9E%E4%BD%8D%E5%9D%80">8-2. 【預測題】輸入是 48 個 A（0x41），printf 印出的 tries（用十六進位寫）是多少？【筆記第八節〈堆疊上，陣列的「後面」是返回位址〉】</a></li>
+<li class="l3"><a href="#8-3-%E5%9B%9E%E6%83%B3%E9%A1%8C%E5%90%8C%E4%B8%80%E5%80%8B%E7%A8%8B%E5%BC%8F%E6%94%B9%E7%94%A8-ubuntu-%E9%A0%90%E8%A8%AD%E7%9A%84%E9%81%B8%E9%A0%85%E9%87%8D%E7%B7%A8%E4%BD%86%E5%8F%AA%E5%8A%A0--fno-stack-protectorpie-%E4%BB%8D%E9%96%8B%E8%91%97%E7%B3%BB%E7%B5%B1%E7%9A%84-aslr-%E4%B9%9F%E9%96%8B%E8%91%97%E6%94%BB%E6%93%8A%E8%80%85%E7%85%A7%E7%AC%AC%E5%85%AB%E7%AF%80%E7%9A%84%E5%81%9A%E6%B3%95%E6%8A%8A%E8%BF%94%E5%9B%9E%E4%BD%8D%E5%9D%80%E8%93%8B%E6%88%90%E5%BE%9E-nm-%E6%9F%A5%E5%88%B0%E7%9A%84%E6%9F%90%E5%80%8B%E5%87%BD%E5%BC%8F%E4%BD%8D%E5%9D%80%E9%80%9A%E5%B8%B8%E8%B7%B3%E4%B8%8D%E9%80%B2%E5%8E%BB%E6%B1%BA%E5%AE%9A%E5%AE%83%E8%B7%B3%E4%B8%8D%E9%80%B2%E5%8E%BB%E7%9A%84%E6%98%AF%E5%93%AA%E4%B8%80%E5%80%8B%E6%A9%9F%E5%88%B6%E5%AF%AB%E4%B8%80%E5%8F%A5%E7%AD%86%E8%A8%98%E7%AC%AC%E5%85%AB%E7%AF%80%E9%98%B2%E7%B7%9A%E4%BA%8Caslr">8-3. 【回想題】同一個程式改用 Ubuntu 預設的選項重編，但只加 -fno-stack-protector（PIE 仍開著、系統的 ASLR 也開著），攻擊者照第八節的做法，把返回位址蓋成從 nm 查到的某個函式位址，通常跳不進去。決定它跳不進去的是哪一個機制？寫一句。【筆記第八節〈防線二：ASLR〉】</a></li>
+<li class="l2"><a href="#9-%E7%B7%A8%E8%AD%AF%E6%9C%9F%E7%9A%84%E5%9E%8B%E5%88%A5%E6%AA%A2%E6%9F%A5_generic-%E8%88%87-static_assert">9. 編譯期的型別檢查：_Generic 與 static_assert</a></li>
+<li class="l3"><a href="#9-1-%E9%A0%90%E6%B8%AC%E9%A1%8C%E4%B8%8B%E9%9D%A2%E7%9A%84%E7%A8%8B%E5%BC%8F%E5%8D%B0%E5%87%BA%E5%93%AA-6-%E5%80%8B%E5%AD%97%E5%85%83%E7%AD%86%E8%A8%98%E7%AC%AC%E5%9B%9B%E7%AF%80%E7%B7%A8%E8%AD%AF%E6%9C%9F%E7%9A%84%E5%9E%8B%E5%88%A5%E6%AA%A2%E6%9F%A5%E7%AC%AC-9-%E8%AA%B2%E7%AC%AC%E5%85%AD%E7%AF%80%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87">9-1. 【預測題】下面的程式印出哪 6 個字元？【筆記第四節〈編譯期的型別檢查〉；第 9 課第六節〈整數提升〉】</a></li>
+<li class="l3"><a href="#9-2-%E9%A0%90%E6%B8%AC%E9%A1%8C%E4%B8%8B%E9%9D%A2%E7%9A%84%E7%A8%8B%E5%BC%8F%E7%94%A8-gcc--wall--wextra-recc-%E7%B7%A8%E8%AD%AF%E7%B5%90%E6%9E%9C%E6%98%AF%E4%BB%80%E9%BA%BC%E7%B7%A8%E8%AD%AF%E5%A4%B1%E6%95%97%E7%9A%84%E8%A9%B1%E5%AF%AB%E5%87%BA%E6%98%AF%E7%AC%AC%E5%B9%BE%E8%A1%8C%E5%8D%B0%E5%87%BA%E7%9A%84%E8%A8%8A%E6%81%AF%E6%98%AF%E4%BB%80%E9%BA%BC%E5%AF%AB%E5%87%BA%E6%84%8F%E6%80%9D%E5%8D%B3%E5%8F%AF%E6%88%90%E5%8A%9F%E7%9A%84%E8%A9%B1%E5%AF%AB%E5%87%BA%E5%8D%B0%E4%BB%80%E9%BA%BCstatic_assert-%E7%85%A7%E6%8A%84-kernel-%E7%9A%84%E5%AE%9A%E7%BE%A9%E6%AF%8F%E8%A1%8C%E5%89%8D%E9%9D%A2%E7%9A%84--n--%E6%98%AF%E8%A1%8C%E8%99%9F%E4%B8%8D%E6%98%AF%E7%A8%8B%E5%BC%8F%E7%9A%84%E4%B8%80%E9%83%A8%E5%88%86%E7%AD%86%E8%A8%98%E7%AC%AC%E5%9B%9B%E7%AF%80%E7%B7%A8%E8%AD%AF%E6%9C%9F%E7%9A%84%E5%9E%8B%E5%88%A5%E6%AA%A2%E6%9F%A5%E7%AC%AC-10-%E8%AA%B2%E5%B0%8D%E9%BD%8A%E8%A6%8F%E5%89%87">9-2. 【預測題】下面的程式用 gcc -Wall -Wextra rec.c 編譯，結果是什麼？編譯失敗的話寫出是第幾行、印出的訊息是什麼（寫出意思即可）；成功的話寫出印什麼。（static_assert 照抄 kernel 的定義；每行前面的 /* N */ 是行號，不是程式的一部分）【筆記第四節〈編譯期的型別檢查〉；第 10 課〈對齊規則〉】</a></li>
+<li class="l2"><a href="#10-my_strscpy%E7%85%A7-kernel-%E8%A6%8F%E6%A0%BC%E5%AF%AB%E4%B8%80%E5%80%8B%E5%AE%89%E5%85%A8%E7%9A%84%E5%AD%97%E4%B8%B2%E8%A4%87%E8%A3%BD">10. my_strscpy：照 kernel 規格寫一個安全的字串複製</a></li>
+<li class="l3"><a href="#10-1-%E5%AF%A6%E6%B8%AC%E9%A1%8C%E5%AF%AB%E5%A5%BD-hw10strscpyc%E5%AF%AB%E5%A5%BD%E8%AA%AA%E4%B8%80%E8%81%B2%E8%A6%8F%E6%A0%BC%E7%AD%86%E8%A8%98%E7%AC%AC%E4%B8%83%E7%AF%80%E7%B8%BD%E8%A1%A8">10-1. 【實測題】寫好 hw10/strscpy.c，寫好說一聲。【規格；筆記第七節〈總表〉】</a></li>
+</ul>
+</nav>
+<main>
+<h1 id="s1-12前處理器與安全的-c">s1-12：前處理器與安全的 C</h1>
+<blockquote>
+<p>對應課程：第 ① 站第 12 課（C 補完第四課，第 ① 站最後一課）<br />
+課程筆記：<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html">前處理器與安全的C-巨集陷阱、typeof、條件編譯、static-inline、字串函式與緩衝區溢位.html</a><br />
+自我測驗：題目列在同資料夾的 <a href="quiz.html">quiz</a> 當目錄；照 11-30 的規則，作業過關那天整份排進複習，第一次作答在 <code>review/</code>。</p>
+</blockquote>
+<h2 id="說明">說明</h2>
+<blockquote>
+<p><strong>題目標籤</strong>（2026-11-24 使用者指定）：每個小題的標題開頭標明能不能用終端機——【預測題】看程式推出結果（值、輸出、哪一行錯、對錯與反例），<strong>不准</strong>實際編譯執行；【回想題】寫出筆記教過的事實或機制，<strong>不准</strong>用終端機、闔上筆記寫；【實測題】可以（或必須）到終端機實際操作、寫程式，看輸出回答。</p>
+</blockquote>
+<ul>
+<li>第 1～9 題不用寫程式，答案寫在作答框裡；第 10 題寫程式，放在 <code>hw10/</code>（資料夾自己建）。</li>
+<li><strong>第 10 題是不擋進度的小專案</strong>（2026-12-01 規則）：作業過關只看第 1～9 題；第 10 題照<a href="../../learning/%E5%B0%88%E6%A1%88%E7%B7%B4%E7%BF%92.html">專案練習</a>慢慢寫，寫好說一聲，照四個階段批改。</li>
+<li>編譯一律用 <code>gcc -Wall -Wextra</code>，<strong>有警告就要處理</strong>。</li>
+<li><strong>寫程式的題目，驗證由 Claude 執行</strong>：題目列出要跑的指令，你只要寫好程式、說一聲；Claude 編譯、執行，把實際輸出貼在批改裡。</li>
+</ul>
+<p><strong>題型</strong>：大多數小題只問<strong>結果</strong>（值、那一行、輸出），寫幾個值或一兩行就好，<strong>不用附理由</strong>。預測錯了，原因由 Claude 在批改裡補。寫著「哪一個機制？寫一句」的小題才寫理由，而且只要一句。錯誤訊息類的答案，<strong>寫出意思就可以</strong>，不必背原文。</p>
+<p>每題都標了答案的來源：</p>
+<ul>
+<li>【筆記第 X 節】：本課教過，回筆記那一節找；節名是連結，點了直接跳到那一節。</li>
+<li>【新觀念，先猜】：還沒教過，寫下你的猜測就好，猜錯不算錯。（本份作業沒有這種題目。）</li>
+</ul>
+<p><strong>怎麼作答</strong>：每個小題下面有作答框，直接寫在裡面（把 <code>YYYY-MM-DD</code> 換成作答日期）。批改與參考答案寫在作答框正下方，不重答；不是「對」的小題要在自我練習框練到過關。</p>
+<hr />
+<h2 id="筆記的範例程式">筆記的範例程式</h2>
+<p>課程筆記裡每個實驗的原始碼都放在 <a href="../../../small-project/s1-12-preproc-safety/examples/"><code>examples/</code></a>，一個實驗一個子資料夾。<strong>它們是範例，不是作業</strong>；作業寫在 <code>hw10/</code>。</p>
+<table>
+<thead>
+<tr>
+<th>資料夾</th>
+<th>檔案</th>
+<th>筆記裡的位置</th>
+<th>示範什麼</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/macro/"><code>examples/macro/</code></a></td>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/macro/square.c"><code>square.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/macro/twice.c"><code>twice.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/macro/dowhile.c"><code>dowhile.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/macro/dowhile2.c"><code>dowhile2.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/macro/dowhile3.c"><code>dowhile3.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/macro/hash.c"><code>hash.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/macro/variadic.c"><code>variadic.c</code></a></td>
+<td><a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E4%BA%8C%E5%B7%A8%E9%9B%86%E7%9A%84%E5%9B%9B%E5%80%8B%E9%99%B7%E9%98%B1">第二節</a>、<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E4%B8%89-%E8%88%87-%E6%8A%8A%E5%8F%83%E6%95%B8%E8%AE%8A%E6%88%90%E5%AD%97%E4%B8%B2%E6%8A%8A%E5%85%A9%E6%AE%B5%E9%BB%8F%E6%88%90%E4%B8%80%E5%80%8B%E5%90%8D%E5%AD%97">第三節</a></td>
+<td>括號、參數算兩次、多敘述巨集與 <code>if</code>／<code>else</code>、<code>do { … } while (0)</code>；<code>#</code> 與 <code>##</code>；可變參數巨集 <code>__VA_ARGS__</code>、<code>##__VA_ARGS__</code></td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/gnu/"><code>examples/gnu/</code></a></td>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/gnu/safemax.c"><code>safemax.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/gnu/mixmax.c"><code>mixmax.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/gnu/attr.c"><code>attr.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/gnu/noattr.c"><code>noattr.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/gnu/generic.c"><code>generic.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/gnu/unqual.c"><code>unqual.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/gnu/sametype.c"><code>sametype.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/gnu/assert.c"><code>assert.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/gnu/genmask.c"><code>genmask.c</code></a></td>
+<td><a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%9B%9Bgnu-%E6%93%B4%E5%85%85typeofstatement-expression__attribute__">第四節</a></td>
+<td><code>typeof</code>＋<code>({ … })</code> 只算一次的 <code>max</code>、<code>(void)(&amp;_a == &amp;_b)</code> 型別檢查、<code>__attribute__</code>；編譯期型別檢查：<code>_Generic</code>、<code>__unqual_scalar_typeof</code>、<code>__same_type</code>、<code>static_assert</code>、<code>container_of</code> 的檢查、<code>BUILD_BUG_ON_ZERO</code> 與 <code>GENMASK</code></td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/config/"><code>examples/config/</code></a></td>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/config/kconfig.h"><code>kconfig.h</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/config/feature.c"><code>feature.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/config/typo.c"><code>typo.c</code></a></td>
+<td><a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E4%BA%94%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AFifdef-%E8%88%87-kernel-%E7%9A%84-is_enabled">第五節</a></td>
+<td><code>#ifdef</code> 與 <code>IS_ENABLED</code>；打錯字只有 <code>if (IS_ENABLED(...))</code> 抓得到</td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/inline/"><code>examples/inline/</code></a></td>
+<td><code>plain/</code>、<code>inl/</code>、<code>sinl/</code> 各有 <code>main.c</code>、<code>a.c</code>、<code>util.h</code></td>
+<td><a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%85%AD%E6%A8%99%E9%A0%AD%E6%AA%94%E8%A3%A1%E7%9A%84%E5%87%BD%E5%BC%8F%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B8%80%E5%AE%9A%E6%98%AF-static-inline">第六節</a></td>
+<td>標頭檔裡的函式：不加、只加 <code>inline</code>、<code>static inline</code></td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/string/"><code>examples/string/</code></a></td>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/string/over.c"><code>over.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/string/ncpy.c"><code>ncpy.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/string/trunc.c"><code>trunc.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/string/overlap.c"><code>overlap.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/string/cat.c"><code>cat.c</code></a></td>
+<td><a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E4%B8%83%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E7%9A%84%E9%99%B7%E9%98%B1">第七節</a></td>
+<td><code>strcpy</code> 寫爆、<code>strncpy</code> 不補 <code>'\0'</code>、<code>snprintf</code>／<code>strlcpy</code> 的回傳值、<code>memcpy</code> 重疊；<code>strncat</code> 的 <code>n</code> 怎麼算、<code>strcat</code>／<code>sprintf</code>／<code>gets</code>／<code>printf(dev)</code> 的編譯警告</td>
+</tr>
+<tr>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/smash/"><code>examples/smash/</code></a></td>
+<td><a href="../../../small-project/s1-12-preproc-safety/examples/smash/vuln.c"><code>vuln.c</code></a>、<a href="../../../small-project/s1-12-preproc-safety/examples/smash/aslr.c"><code>aslr.c</code></a></td>
+<td><a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%85%AB%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D%E8%93%8B%E6%8E%89%E8%BF%94%E5%9B%9E%E4%BD%8D%E5%9D%80%E4%BB%A5%E5%8F%8A%E4%B8%89%E9%81%93%E9%98%B2%E7%B7%9A">第八節</a></td>
+<td>蓋掉返回位址跳進 <code>secret</code>；ASLR 每次位址不同</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="1-巨集展開三個新巨集">1. 巨集展開：三個新巨集</h2>
+<p>1-1～1-3 共用的程式 <code>expand.c</code>：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cp">#define DOUBLE(x)	x + x</span>
+<span class="cp">#define AREA(w, h)	(w * h)</span>
+<span class="cp">#define ABS(x)		((x) &lt; 0 ? -(x) : (x))</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">-3</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">a</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">DOUBLE</span><span class="p">(</span><span class="mi">4</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">AREA</span><span class="p">(</span><span class="mi">2</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">));</span>
+<span class="w">	</span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ABS</span><span class="p">(</span><span class="o">--</span><span class="n">k</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<h3 id="1-1-預測題前兩個-printf-各印多少筆記第二節陷阱-①">1-1. 【預測題】前兩個 <code>printf</code> 各印多少？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E9%99%B7%E9%98%B1-%E2%91%A0%E5%8F%83%E6%95%B8%E6%B2%92%E5%8A%A0%E6%8B%AC%E8%99%9F%E6%95%B4%E9%AB%94%E6%B2%92%E5%8A%A0%E6%8B%AC%E8%99%9F">第二節〈陷阱 ①〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="68"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="1-2-預測題第三個-printf-印出的-ak-各是多少筆記第二節陷阱-②">1-2. 【預測題】第三個 <code>printf</code> 印出的 <code>a</code>、<code>k</code> 各是多少？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E9%99%B7%E9%98%B1-%E2%91%A1%E5%8F%83%E6%95%B8%E8%A2%AB%E7%AE%97%E5%85%A9%E6%AC%A1">第二節〈陷阱 ②〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="75"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="1-3-預測題只改-doublearea-那兩行讓前兩個-printf-印出真的乘起來的結果24-與-12寫出改好的兩行筆記第二節陷阱-①">1-3. 【預測題】只改 <code>DOUBLE</code>、<code>AREA</code> 那兩行，讓前兩個 <code>printf</code> 印出「真的乘起來」的結果（24 與 12），寫出改好的兩行。【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E9%99%B7%E9%98%B1-%E2%91%A0%E5%8F%83%E6%95%B8%E6%B2%92%E5%8A%A0%E6%8B%AC%E8%99%9F%E6%95%B4%E9%AB%94%E6%B2%92%E5%8A%A0%E6%8B%AC%E8%99%9F">第二節〈陷阱 ①〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="82"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="2-抓錯swap-碰上-ifelse">2. 抓錯：<code>SWAP</code> 碰上 <code>if</code>／<code>else</code></h2>
+<p>2-1、2-2 用的程式 <code>swap.c</code>（<code>./swap</code> 不帶參數時 <code>argc</code> 是 1）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cp">#define SWAP(a, b, tmp)	tmp = a; a = b; b = tmp</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">**</span><span class="n">argv</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">argc</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="n">y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">;</span>
+
+<span class="w">	</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="n">argv</span><span class="p">;</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">y</span><span class="p">)</span>
+<span class="w">		</span><span class="n">SWAP</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">y</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">);</span>
+<span class="w">	</span><span class="k">else</span>
+<span class="w">		</span><span class="n">puts</span><span class="p">(</span><span class="s">&quot;already sorted&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">y</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<h3 id="2-1-預測題用-gcc--wall--wextra-swapc--o-swap-編譯結果是什麼成功的話寫出-swap-印什麼失敗的話寫出錯在哪一行錯誤的意思筆記第二節陷阱-③">2-1. 【預測題】用 <code>gcc -Wall -Wextra swap.c -o swap</code> 編譯，結果是什麼？成功的話寫出 <code>./swap</code> 印什麼；失敗的話寫出錯在哪一行、錯誤的意思。【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E9%99%B7%E9%98%B1-%E2%91%A2%E5%A5%BD%E5%B9%BE%E5%80%8B%E6%95%98%E8%BF%B0%E7%9A%84%E5%B7%A8%E9%9B%86%E7%A2%B0%E5%88%B0%E6%B2%92%E5%8A%A0%E5%A4%A7%E6%8B%AC%E8%99%9F%E7%9A%84-if">第二節〈陷阱 ③〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="114"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="2-2-預測題只改巨集那一行讓程式編得過行為正確寫出改好的那一行以及改好後-swap-與-swap-a-b-各印出什麼筆記第二節陷阱-③">2-2. 【預測題】只改巨集那一行，讓程式編得過、行為正確。寫出改好的那一行，以及改好後 <code>./swap</code> 與 <code>./swap a b</code> 各印出什麼。【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E9%99%B7%E9%98%B1-%E2%91%A2%E5%A5%BD%E5%B9%BE%E5%80%8B%E6%95%98%E8%BF%B0%E7%9A%84%E5%B7%A8%E9%9B%86%E7%A2%B0%E5%88%B0%E6%B2%92%E5%8A%A0%E5%A4%A7%E6%8B%AC%E8%99%9F%E7%9A%84-if">第二節〈陷阱 ③〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="121"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="3--與-">3. <code>#</code> 與 <code>##</code></h2>
+<p>3-1、3-2 用的程式 <code>hash2.c</code>：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cp">#define VERSION		3</span>
+<span class="cp">#define STR(x)		#x</span>
+<span class="cp">#define XSTR(x)		STR(x)</span>
+<span class="cp">#define CHECK(cond)	do { if (!(cond)) printf(&quot;check failed: %s\n&quot;, #cond); } while (0)</span>
+<span class="cp">#define REG(name)	static int reg_##name = 0x##name</span>
+
+<span class="n">REG</span><span class="p">(</span><span class="mi">10</span><span class="p">);</span>
+<span class="n">REG</span><span class="p">(</span><span class="n">ff</span><span class="p">);</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%s %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">STR</span><span class="p">(</span><span class="n">VERSION</span><span class="p">),</span><span class="w"> </span><span class="n">XSTR</span><span class="p">(</span><span class="n">VERSION</span><span class="p">));</span>
+<span class="w">	</span><span class="n">CHECK</span><span class="p">(</span><span class="n">reg_10</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">reg_ff</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mh">0x100</span><span class="p">);</span>
+<span class="w">	</span><span class="n">CHECK</span><span class="p">(</span><span class="n">reg_ff</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">reg_10</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">reg_10</span><span class="p">,</span><span class="w"> </span><span class="n">reg_ff</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<h3 id="3-1-預測題執行後印出哪幾行筆記第三節">3-1. 【預測題】執行後印出哪幾行？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E4%B8%89-%E8%88%87-%E6%8A%8A%E5%8F%83%E6%95%B8%E8%AE%8A%E6%88%90%E5%AD%97%E4%B8%B2%E6%8A%8A%E5%85%A9%E6%AE%B5%E9%BB%8F%E6%88%90%E4%B8%80%E5%80%8B%E5%90%8D%E5%AD%97">第三節</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="156"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="3-2-預測題gcc--e--p-hash2c-之後regff-那一行變成什麼筆記第三節">3-2. 【預測題】<code>gcc -E -P hash2.c</code> 之後，<code>REG(ff);</code> 那一行變成什麼？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E4%B8%89-%E8%88%87-%E6%8A%8A%E5%8F%83%E6%95%B8%E8%AE%8A%E6%88%90%E5%AD%97%E4%B8%B2%E6%8A%8A%E5%85%A9%E6%AE%B5%E9%BB%8F%E6%88%90%E4%B8%80%E5%80%8B%E5%90%8D%E5%AD%97">第三節</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="163"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="4-kernel-式的-max只算一次型別要一樣">4. kernel 式的 <code>max</code>：只算一次、型別要一樣</h2>
+<p>4-1、4-2 用的程式 <code>tmax.c</code>（每行前面的 <code>/* N */</code> 是行號，不是程式的一部分）：</p>
+<pre><code class="language-c"><span class="cm">/*  1 */</span><span class="w"> </span><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cm">/*  2 */</span><span class="w"> </span>
+<span class="cm">/*  3 */</span><span class="w"> </span><span class="cp">#define max(a, b) ({				\</span>
+<span class="cm">/*  4 */</span><span class="cp"> 	typeof(a) _a = (a);			\</span>
+<span class="cm">/*  5 */</span><span class="cp"> 	typeof(b) _b = (b);			\</span>
+<span class="cm">/*  6 */</span><span class="cp"> 	(void)(&amp;_a == &amp;_b);			\</span>
+<span class="cm">/*  7 */</span><span class="cp"> 	_a &gt; _b ? _a : _b;			\</span>
+<span class="cm">/*  8 */</span><span class="cp"> })</span>
+<span class="cm">/*  9 */</span><span class="w"> </span>
+<span class="cm">/* 10 */</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="cm">/* 11 */</span><span class="w"> </span><span class="p">{</span>
+<span class="cm">/* 12 */</span><span class="w"> 	</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="cm">/* 13 */</span><span class="w"> 	</span><span class="kt">short</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span>
+<span class="cm">/* 14 */</span><span class="w"> 	</span><span class="kt">int</span><span class="w"> </span><span class="n">m</span><span class="p">;</span>
+<span class="cm">/* 15 */</span><span class="w"> </span>
+<span class="cm">/* 16 */</span><span class="w"> 	</span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">max</span><span class="p">(</span><span class="n">i</span><span class="o">++</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="cm">/* 17 */</span><span class="w"> 	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">);</span>
+<span class="cm">/* 18 */</span><span class="w"> 	</span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">max</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="mi">7</span><span class="p">);</span>
+<span class="cm">/* 19 */</span><span class="w"> 	</span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">max</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="sc">&#39;a&#39;</span><span class="p">);</span>
+<span class="cm">/* 20 */</span><span class="w"> 	</span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">max</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="mi">5u</span><span class="p">);</span>
+<span class="cm">/* 21 */</span><span class="w"> 	</span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">max</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">);</span>
+<span class="cm">/* 22 */</span><span class="w"> 	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="p">);</span>
+<span class="cm">/* 23 */</span><span class="w"> 	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="cm">/* 24 */</span><span class="w"> </span><span class="p">}</span>
+</code></pre>
+<h3 id="4-1-預測題第-17-行的-printf-印出什麼筆記第四節實驗每個參數只算一次的-max">4-1. 【預測題】第 17 行的 <code>printf</code> 印出什麼？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97%E6%AF%8F%E5%80%8B%E5%8F%83%E6%95%B8%E5%8F%AA%E7%AE%97%E4%B8%80%E6%AC%A1%E7%9A%84-max">第四節〈實驗：每個參數只算一次的 <code>max</code>〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="203"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="4-2-預測題用-gcc--wall--wextra-編譯第-1821-行的四個-max-裡哪幾行會出現-comparison-of-distinct-pointer-types-lacks-a-cast兩個指標型別不同的警告寫出行號筆記第四節實驗void_a--_b-是型別檢查第-2-課延伸提問字元常數">4-2. 【預測題】用 <code>gcc -Wall -Wextra</code> 編譯，第 18～21 行的四個 <code>max</code> 裡，哪幾行會出現 <code>comparison of distinct pointer types lacks a cast</code>（兩個指標型別不同）的警告？寫出行號。【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97void_a--_b-%E6%98%AF%E5%9E%8B%E5%88%A5%E6%AA%A2%E6%9F%A5">第四節〈實驗：<code>(void)(&amp;_a == &amp;_b)</code> 是型別檢查〉</a>；<a href="../../c/%E5%AD%97%E5%85%83%E6%98%AF%E4%BB%80%E9%BA%BC-char%E5%B0%B1%E6%98%AF1byte%E7%9A%84%E6%95%B4%E6%95%B8%E8%88%87ASCII%E5%92%8CUTF-8.html#%E4%B8%89c-%E7%9A%84%E5%AD%97%E5%85%83%E5%B8%B8%E6%95%B8%E5%96%AE%E5%BC%95%E8%99%9F%E8%80%8C%E4%B8%94%E5%9E%8B%E5%88%A5%E6%98%AF-int">第 2 課延伸提問〈字元常數〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="210"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="5-標頭檔裡的函式另外兩種寫法">5. 標頭檔裡的函式：另外兩種寫法</h2>
+<p>5-1 用的檔案：<code>util.h</code> 被 <code>a.c</code>、<code>b.c</code> 兩個檔案 <code>#include</code>，<code>a.c</code> 有呼叫 <code>is_even</code>，<code>b.c</code> 沒有呼叫。</p>
+<pre><code class="language-c"><span class="cm">/* util.h */</span>
+<span class="cp">#ifndef UTIL_H</span>
+<span class="cp">#define UTIL_H</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">is_even</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="cp">#endif</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* a.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;util.h&quot;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">a_check</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">is_even</span><span class="p">(</span><span class="n">v</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* b.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;util.h&quot;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">b_answer</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">42</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>5-2、5-3 用的檔案：另一個專案，<code>util.h</code> 改成只寫 <code>inline</code>，<code>a.c</code> 多了一行 <code>extern inline</code> 宣告：</p>
+<pre><code class="language-c"><span class="cm">/* util.h */</span>
+<span class="cp">#ifndef UTIL_H</span>
+<span class="cp">#define UTIL_H</span>
+
+<span class="kr">inline</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">is_even</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="cp">#endif</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* a.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;util.h&quot;</span>
+
+<span class="k">extern</span><span class="w"> </span><span class="kr">inline</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">is_even</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">);</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">a_check</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">is_even</span><span class="p">(</span><span class="n">v</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-c"><span class="cm">/* main.c */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;util.h&quot;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">a_check</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="p">);</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">is_even</span><span class="p">(</span><span class="mi">4</span><span class="p">),</span><span class="w"> </span><span class="n">a_check</span><span class="p">(</span><span class="mi">7</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>5-3 用的 <code>nm</code> 類型字母對照表（完整的見<a href="../../c/%E5%AF%A6%E7%94%A8C%E5%B7%A5%E5%85%B7-%E5%B8%B8%E6%9F%A5%E7%9A%84%E8%A1%A8%E6%94%BE%E5%9C%A8%E5%90%8C%E4%B8%80%E9%A0%81.html#%E5%85%ADnm-%E7%9A%84%E7%AC%A6%E8%99%9F%E9%A1%9E%E5%9E%8B%E5%AD%97%E6%AF%8Dtdbru%E5%85%A8%E9%83%A8-19-%E5%80%8B">〈實用 C 工具〉第六節</a>）：<code>T</code>／<code>t</code> 程式碼區（大寫全域、小寫 <code>static</code>）、<code>D</code>／<code>d</code> 已初始化資料、<code>B</code>／<code>b</code> 未初始化資料、<code>U</code> 未定義、<code>W</code>／<code>w</code> 弱符號；<code>nm</code> 沒有印出這個名字，就是 <code>.o</code> 裡沒有這個符號。</p>
+<h3 id="5-1-預測題gcc--wall--wextra--c-ac-bc-會出現什麼警告是編譯哪一個檔案時出現的沒有警告就寫沒有筆記第六節實驗同一個函式三種寫法放進標頭檔">5-1. 【預測題】<code>gcc -Wall -Wextra -c a.c b.c</code> 會出現什麼警告？是編譯哪一個檔案時出現的？（沒有警告就寫「沒有」）【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97%E5%90%8C%E4%B8%80%E5%80%8B%E5%87%BD%E5%BC%8F%E4%B8%89%E7%A8%AE%E5%AF%AB%E6%B3%95%E6%94%BE%E9%80%B2%E6%A8%99%E9%A0%AD%E6%AA%94">第六節〈實驗：同一個函式，三種寫法放進標頭檔〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="299"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="5-2-預測題gcc--wall--wextra--o0-mainc-ac--o-app-成功還是失敗成功的話-app-印什麼筆記第六節實驗同一個函式三種寫法放進標頭檔">5-2. 【預測題】<code>gcc -Wall -Wextra -O0 main.c a.c -o app</code> 成功還是失敗？成功的話 <code>./app</code> 印什麼？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97%E5%90%8C%E4%B8%80%E5%80%8B%E5%87%BD%E5%BC%8F%E4%B8%89%E7%A8%AE%E5%AF%AB%E6%B3%95%E6%94%BE%E9%80%B2%E6%A8%99%E9%A0%AD%E6%AA%94">第六節〈實驗：同一個函式，三種寫法放進標頭檔〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="306"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="5-3-預測題-o0-編出來的-mainoaonm-印出的-is_even-各是什麼類型字母沒有就寫沒有筆記第六節實驗同一個函式三種寫法放進標頭檔">5-3. 【預測題】<code>-O0</code> 編出來的 <code>main.o</code>、<code>a.o</code>，<code>nm</code> 印出的 <code>is_even</code> 各是什麼類型字母（沒有就寫「沒有」）？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97%E5%90%8C%E4%B8%80%E5%80%8B%E5%87%BD%E5%BC%8F%E4%B8%89%E7%A8%AE%E5%AF%AB%E6%B3%95%E6%94%BE%E9%80%B2%E6%A8%99%E9%A0%AD%E6%AA%94">第六節〈實驗：同一個函式，三種寫法放進標頭檔〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="313"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="6-條件編譯if-的層級與-is_module">6. 條件編譯：<code>#if</code> 的層級與 <code>IS_MODULE</code></h2>
+<p>6-1 用的程式 <code>level.c</code>，<code>kconfig.h</code> 就是筆記第五節那份（從 kernel 摘出的 <code>IS_ENABLED</code>；<code>IS_MODULE(option)</code> 是看 <code>option_MODULE</code> 有沒有定義成 1）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;kconfig.h&quot;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="cp">#if CONFIG_LEVEL &gt;= 2</span>
+<span class="w">	</span><span class="n">puts</span><span class="p">(</span><span class="s">&quot;verbose&quot;</span><span class="p">);</span>
+<span class="cp">#elif defined(CONFIG_LEVEL)</span>
+<span class="w">	</span><span class="n">puts</span><span class="p">(</span><span class="s">&quot;quiet&quot;</span><span class="p">);</span>
+<span class="cp">#else</span>
+<span class="w">	</span><span class="n">puts</span><span class="p">(</span><span class="s">&quot;off&quot;</span><span class="p">);</span>
+<span class="cp">#endif</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">IS_MODULE</span><span class="p">(</span><span class="n">CONFIG_NET</span><span class="p">))</span>
+<span class="w">		</span><span class="n">puts</span><span class="p">(</span><span class="s">&quot;net as module&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">IS_ENABLED</span><span class="p">(</span><span class="n">CONFIG_NET</span><span class="p">))</span>
+<span class="w">		</span><span class="n">puts</span><span class="p">(</span><span class="s">&quot;net on&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<h3 id="6-1-預測題下面四種編譯方式各印出哪幾行①-gcc-levelc-②-gcc--dconfig_level1--dconfig_net_module1-levelc-③-gcc--dconfig_level3--dconfig_net1-levelc-④-gcc--dconfig_level--dconfig_net_module-levelc筆記第五節文法七個指示詞第五節實驗同一個開關兩種寫法">6-1. 【預測題】下面四種編譯方式各印出哪幾行？① <code>gcc level.c</code> ② <code>gcc -DCONFIG_LEVEL=1 -DCONFIG_NET_MODULE=1 level.c</code> ③ <code>gcc -DCONFIG_LEVEL=3 -DCONFIG_NET=1 level.c</code> ④ <code>gcc -DCONFIG_LEVEL -DCONFIG_NET_MODULE level.c</code>【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E6%96%87%E6%B3%95%E4%B8%83%E5%80%8B%E6%8C%87%E7%A4%BA%E8%A9%9E">第五節〈文法：七個指示詞〉</a>；<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97%E5%90%8C%E4%B8%80%E5%80%8B%E9%96%8B%E9%97%9C%E5%85%A9%E7%A8%AE%E5%AF%AB%E6%B3%95">第五節〈實驗：同一個開關，兩種寫法〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="347"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="7-字串函式strncpysnprintfstrlcpy">7. 字串函式：<code>strncpy</code>、<code>snprintf</code>、<code>strlcpy</code></h2>
+<p>7-1～7-3 用的程式 <code>str.c</code>（<code>dump</code> 把每個 byte 用十六進位印出來）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">dump</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="kt">size_t</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%s:&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span>
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">size_t</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">n</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot; %02x&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="p">)</span><span class="n">p</span><span class="p">[</span><span class="n">i</span><span class="p">]);</span>
+<span class="w">	</span><span class="n">putchar</span><span class="p">(</span><span class="sc">&#39;\n&#39;</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">d</span><span class="p">[</span><span class="mi">5</span><span class="p">],</span><span class="w"> </span><span class="n">e</span><span class="p">[</span><span class="mi">5</span><span class="p">];</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">size_t</span><span class="w"> </span><span class="n">m</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">memset</span><span class="p">(</span><span class="n">e</span><span class="p">,</span><span class="w"> </span><span class="sc">&#39;#&#39;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">e</span><span class="p">));</span>
+<span class="w">	</span><span class="n">strncpy</span><span class="p">(</span><span class="n">e</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;linux&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">e</span><span class="p">));</span>
+<span class="w">	</span><span class="n">dump</span><span class="p">(</span><span class="s">&quot;e&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">e</span><span class="p">));</span>
+
+<span class="w">	</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">snprintf</span><span class="p">(</span><span class="n">d</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">d</span><span class="p">),</span><span class="w"> </span><span class="s">&quot;%s-%d&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;cpu&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">42</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;n = %d, d = </span><span class="se">\&quot;</span><span class="s">%s</span><span class="se">\&quot;\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">d</span><span class="p">);</span>
+
+<span class="w">	</span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">strlcpy</span><span class="p">(</span><span class="n">d</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;ab&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">d</span><span class="p">));</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;m = %zu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="p">);</span>
+<span class="w">	</span><span class="n">dump</span><span class="p">(</span><span class="s">&quot;d&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">d</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">d</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<h3 id="7-1-預測題e-的-5-個-byte-是什麼用字元或-00-寫例如-l-i-00-筆記第七節實驗strncpy-的兩個怪行為">7-1. 【預測題】<code>e</code> 的 5 個 byte 是什麼（用字元或 <code>00</code> 寫，例如 <code>l i 00 …</code>）？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97strncpy-%E7%9A%84%E5%85%A9%E5%80%8B%E6%80%AA%E8%A1%8C%E7%82%BA">第七節〈實驗：<code>strncpy</code> 的兩個怪行為〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="392"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="7-2-預測題n-是多少snprintf-之後-d-是什麼字串筆記第七節實驗snprintf-與-strlcpy-的回傳值能抓到截斷">7-2. 【預測題】<code>n</code> 是多少？<code>snprintf</code> 之後 <code>d</code> 是什麼字串？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97snprintf-%E8%88%87-strlcpy-%E7%9A%84%E5%9B%9E%E5%82%B3%E5%80%BC%E8%83%BD%E6%8A%93%E5%88%B0%E6%88%AA%E6%96%B7">第七節〈實驗：<code>snprintf</code> 與 <code>strlcpy</code> 的回傳值能抓到截斷〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="399"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="7-3-預測題m-是多少strlcpy-之後-d-的-5-個-byte-是什麼筆記第七節總表第七節實驗snprintf-與-strlcpy-的回傳值能抓到截斷">7-3. 【預測題】<code>m</code> 是多少？<code>strlcpy</code> 之後 <code>d</code> 的 5 個 byte 是什麼？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E7%B8%BD%E8%A1%A8">第七節〈總表〉</a>；<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%AF%A6%E9%A9%97snprintf-%E8%88%87-strlcpy-%E7%9A%84%E5%9B%9E%E5%82%B3%E5%80%BC%E8%83%BD%E6%8A%93%E5%88%B0%E6%88%AA%E6%96%B7">第七節〈實驗：<code>snprintf</code> 與 <code>strlcpy</code> 的回傳值能抓到截斷〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="406"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="8-從組合語言算出返回位址在哪">8. 從組合語言算出返回位址在哪</h2>
+<p>8-1、8-2 用的程式 <code>login.c</code>，用 <code>gcc -O0 -fno-stack-protector -no-pie</code> 編譯（<code>read</code> 故意寫成最多讀 128 byte，<code>user</code> 只有 24 byte）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;unistd.h&gt;</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">login</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">long</span><span class="w"> </span><span class="n">tries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">char</span><span class="w"> </span><span class="n">user</span><span class="p">[</span><span class="mi">24</span><span class="p">];</span>
+<span class="w">	</span><span class="kt">ssize_t</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">read</span><span class="p">(</span><span class="n">STDIN_FILENO</span><span class="p">,</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="mi">128</span><span class="p">);</span>
+<span class="w">	</span><span class="n">tries</span><span class="o">++</span><span class="p">;</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%zd %ld</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">tries</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="n">login</span><span class="p">();</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><code>login</code> 的組合語言（<code>objdump -d --no-show-raw-insn</code>，註解是 Claude 加的）：</p>
+<pre><code class="language-asm"><span class="nl">login:</span>
+<span class="w">	</span><span class="nf">endbr64</span>
+<span class="w">	</span><span class="nf">push</span><span class="w">   </span><span class="nv">%rbp</span><span class="w">                 </span><span class="c1"># 推舊的 %rbp</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="nv">%rsp</span><span class="p">,</span><span class="nv">%rbp</span>
+<span class="w">	</span><span class="nf">sub</span><span class="w">    </span><span class="no">$0x30</span><span class="p">,</span><span class="nv">%rsp</span>
+<span class="w">	</span><span class="nf">movq</span><span class="w">   </span><span class="no">$0x0</span><span class="p">,-</span><span class="mi">0x8</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">      </span><span class="c1"># tries = 0</span>
+<span class="w">	</span><span class="nf">lea</span><span class="w">    </span><span class="mi">-0</span><span class="no">x30</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">),</span><span class="nv">%rax</span><span class="w">     </span><span class="c1"># read 的第 2 個參數：user 的位址</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="no">$0x80</span><span class="p">,</span><span class="nv">%edx</span><span class="w">           </span><span class="c1"># 第 3 個參數：128</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="nv">%rax</span><span class="p">,</span><span class="nv">%rsi</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="no">$0x0</span><span class="p">,</span><span class="nv">%edi</span><span class="w">            </span><span class="c1"># 第 1 個參數：0（標準輸入）</span>
+<span class="w">	</span><span class="nf">call</span><span class="w">   </span><span class="no">read</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="nv">%rax</span><span class="p">,-</span><span class="mi">0x10</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">     </span><span class="c1"># n = read 的回傳值</span>
+<span class="w">	</span><span class="nf">addq</span><span class="w">   </span><span class="no">$0x1</span><span class="p">,-</span><span class="mi">0x8</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">)</span><span class="w">      </span><span class="c1"># tries++</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="mi">-0</span><span class="no">x8</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">),</span><span class="nv">%rdx</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="mi">-0</span><span class="no">x10</span><span class="p">(</span><span class="nv">%rbp</span><span class="p">),</span><span class="nv">%rax</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="nv">%rax</span><span class="p">,</span><span class="nv">%rsi</span>
+<span class="w">	</span><span class="nf">lea</span><span class="w">    </span><span class="err">格式字串</span><span class="p">,</span><span class="nv">%rax</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="nv">%rax</span><span class="p">,</span><span class="nv">%rdi</span>
+<span class="w">	</span><span class="nf">mov</span><span class="w">    </span><span class="no">$0x0</span><span class="p">,</span><span class="nv">%eax</span>
+<span class="w">	</span><span class="nf">call</span><span class="w">   </span><span class="no">printf</span>
+<span class="w">	</span><span class="nf">nop</span>
+<span class="w">	</span><span class="nf">leave</span>
+<span class="w">	</span><span class="nf">ret</span>
+</code></pre>
+<h3 id="8-1-預測題輸入從-user0-開始寫從-0-算第幾到第幾個-byte-會落在-tries-上第幾到第幾個-byte-會落在返回位址上筆記第八節堆疊上陣列的後面是返回位址">8-1. 【預測題】輸入從 <code>user[0]</code> 開始寫（從 0 算），第幾到第幾個 byte 會落在 <code>tries</code> 上？第幾到第幾個 byte 會落在返回位址上？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%A0%86%E7%96%8A%E4%B8%8A%E9%99%A3%E5%88%97%E7%9A%84%E5%BE%8C%E9%9D%A2%E6%98%AF%E8%BF%94%E5%9B%9E%E4%BD%8D%E5%9D%80">第八節〈堆疊上，陣列的「後面」是返回位址〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="469"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="8-2-預測題輸入是-48-個-a0x41printf-印出的-tries用十六進位寫是多少筆記第八節堆疊上陣列的後面是返回位址">8-2. 【預測題】輸入是 48 個 <code>A</code>（<code>0x41</code>），<code>printf</code> 印出的 <code>tries</code>（用十六進位寫）是多少？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E5%A0%86%E7%96%8A%E4%B8%8A%E9%99%A3%E5%88%97%E7%9A%84%E5%BE%8C%E9%9D%A2%E6%98%AF%E8%BF%94%E5%9B%9E%E4%BD%8D%E5%9D%80">第八節〈堆疊上，陣列的「後面」是返回位址〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="476"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="8-3-回想題同一個程式改用-ubuntu-預設的選項重編但只加--fno-stack-protectorpie-仍開著系統的-aslr-也開著攻擊者照第八節的做法把返回位址蓋成從-nm-查到的某個函式位址通常跳不進去決定它跳不進去的是哪一個機制寫一句筆記第八節防線二aslr">8-3. 【回想題】同一個程式改用 Ubuntu 預設的選項重編，但只加 <code>-fno-stack-protector</code>（PIE 仍開著、系統的 ASLR 也開著），攻擊者照第八節的做法，把返回位址蓋成從 <code>nm</code> 查到的某個函式位址，通常跳不進去。決定它跳不進去的是哪一個機制？寫一句。【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E9%98%B2%E7%B7%9A%E4%BA%8Caslr%E4%BD%8D%E5%9D%80%E7%A9%BA%E9%96%93%E9%85%8D%E7%BD%AE%E9%9A%A8%E6%A9%9F%E5%8C%96">第八節〈防線二：ASLR〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="483"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="9-編譯期的型別檢查_generic-與-static_assert">9. 編譯期的型別檢查：<code>_Generic</code> 與 <code>static_assert</code></h2>
+<h3 id="9-1-預測題下面的程式印出哪-6-個字元筆記第四節編譯期的型別檢查第-9-課第六節整數提升">9-1. 【預測題】下面的程式印出哪 6 個字元？【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E7%B7%A8%E8%AD%AF%E6%9C%9F%E7%9A%84%E5%9E%8B%E5%88%A5%E6%AA%A2%E6%9F%A5_generic__same_typestatic_assert">第四節〈編譯期的型別檢查〉</a>；<a href="../../c/%E4%BD%8D%E5%85%83%E9%81%8B%E7%AE%97%E8%88%87%E5%9E%8B%E5%88%A5%E8%BD%89%E6%8F%9B-%E9%81%AE%E7%BD%A9%E3%80%81%E4%BD%8D%E7%A7%BB%E7%9A%84%E9%99%B7%E9%98%B1%E3%80%81%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E8%88%87%E6%B5%AE%E9%BB%9E%E6%95%B8.html#%E5%85%AD%E6%95%B4%E6%95%B8%E6%8F%90%E5%8D%87%E6%AF%94-int-%E5%B0%8F%E7%9A%84%E5%85%88%E8%AE%8A%E6%88%90-int">第 9 課第六節〈整數提升〉</a>】</h3>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="cp">#define KIND(x) _Generic((x),		\</span>
+<span class="cp">	int:		&#39;i&#39;,		\</span>
+<span class="cp">	unsigned int:	&#39;u&#39;,		\</span>
+<span class="cp">	long:		&#39;l&#39;,		\</span>
+<span class="cp">	double:		&#39;d&#39;,		\</span>
+<span class="cp">	default:	&#39;?&#39;)</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">short</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="n">uc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">200</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">u</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">	</span><span class="kt">float</span><span class="w"> </span><span class="n">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0f</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%c%c%c%c%c%c</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">KIND</span><span class="p">(</span><span class="n">s</span><span class="p">),</span><span class="w"> </span><span class="n">KIND</span><span class="p">(</span><span class="n">uc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">KIND</span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span>
+<span class="w">	       </span><span class="n">KIND</span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">1L</span><span class="p">),</span><span class="w"> </span><span class="n">KIND</span><span class="p">(</span><span class="n">f</span><span class="p">),</span><span class="w"> </span><span class="n">KIND</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">2.0</span><span class="p">));</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="517"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<h3 id="9-2-預測題下面的程式用-gcc--wall--wextra-recc-編譯結果是什麼編譯失敗的話寫出是第幾行印出的訊息是什麼寫出意思即可成功的話寫出印什麼static_assert-照抄-kernel-的定義每行前面的--n--是行號不是程式的一部分筆記第四節編譯期的型別檢查第-10-課對齊規則">9-2. 【預測題】下面的程式用 <code>gcc -Wall -Wextra rec.c</code> 編譯，結果是什麼？編譯失敗的話寫出是第幾行、印出的訊息是什麼（寫出意思即可）；成功的話寫出印什麼。（<code>static_assert</code> 照抄 kernel 的定義；每行前面的 <code>/* N */</code> 是行號，不是程式的一部分）【筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E7%B7%A8%E8%AD%AF%E6%9C%9F%E7%9A%84%E5%9E%8B%E5%88%A5%E6%AA%A2%E6%9F%A5_generic__same_typestatic_assert">第四節〈編譯期的型別檢查〉</a>；<a href="../../c/struct%E8%88%87%E5%87%BD%E5%BC%8F%E6%8C%87%E6%A8%99-%E8%A8%98%E6%86%B6%E9%AB%94%E7%89%88%E9%9D%A2%E8%88%87%E5%B0%8D%E9%BD%8A%E3%80%81union%E3%80%81enum%E3%80%81const%E8%88%87%E6%93%8D%E4%BD%9C%E8%A1%A8.html#%E5%B0%8D%E9%BD%8A%E8%A6%8F%E5%89%87%E6%AF%8F%E5%80%8B%E6%AC%84%E4%BD%8D%E6%94%BE%E5%9C%A8%E8%87%AA%E5%B7%B1%E5%A4%A7%E5%B0%8F%E7%9A%84%E5%80%8D%E6%95%B8%E4%B8%8A">第 10 課〈對齊規則〉</a>】</h3>
+<pre><code class="language-c"><span class="cm">/*  1 */</span><span class="w"> </span><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stddef.h&gt;</span>
+<span class="cm">/*  2 */</span><span class="w"> </span><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cm">/*  3 */</span><span class="w"> </span>
+<span class="cm">/*  4 */</span><span class="w"> </span><span class="cp">#define static_assert(expr, ...) __static_assert(expr, ##__VA_ARGS__, #expr)</span>
+<span class="cm">/*  5 */</span><span class="w"> </span><span class="cp">#define __static_assert(expr, msg, ...) _Static_assert(expr, msg)</span>
+<span class="cm">/*  6 */</span><span class="w"> </span>
+<span class="cm">/*  7 */</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">rec</span><span class="w"> </span><span class="p">{</span>
+<span class="cm">/*  8 */</span><span class="w"> 	</span><span class="kt">short</span><span class="w"> </span><span class="n">id</span><span class="p">;</span>
+<span class="cm">/*  9 */</span><span class="w"> 	</span><span class="kt">char</span><span class="w"> </span><span class="n">flag</span><span class="p">;</span>
+<span class="cm">/* 10 */</span><span class="w"> 	</span><span class="kt">long</span><span class="w"> </span><span class="n">val</span><span class="p">;</span>
+<span class="cm">/* 11 */</span><span class="w"> </span><span class="p">};</span>
+<span class="cm">/* 12 */</span><span class="w"> </span>
+<span class="cm">/* 13 */</span><span class="w"> </span><span class="k">static_assert</span><span class="p">(</span><span class="k">sizeof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">rec</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">11</span><span class="p">);</span>
+<span class="cm">/* 14 */</span><span class="w"> </span><span class="k">static_assert</span><span class="p">(</span><span class="n">offsetof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">rec</span><span class="p">,</span><span class="w"> </span><span class="n">val</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;val must start at 8&quot;</span><span class="p">);</span>
+<span class="cm">/* 15 */</span><span class="w"> </span>
+<span class="cm">/* 16 */</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="cm">/* 17 */</span><span class="w"> </span><span class="p">{</span>
+<span class="cm">/* 18 */</span><span class="w"> 	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%zu</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">rec</span><span class="p">));</span>
+<span class="cm">/* 19 */</span><span class="w"> 	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="cm">/* 20 */</span><span class="w"> </span><span class="p">}</span>
+</code></pre>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="547"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+<hr />
+<h2 id="10-my_strscpy照-kernel-規格寫一個安全的字串複製">10. <code>my_strscpy</code>：照 kernel 規格寫一個安全的字串複製</h2>
+<blockquote>
+<p>不擋進度的小專案（見上面〈說明〉）。程式寫在 <code>hw10/strscpy.c</code>。</p>
+</blockquote>
+<p><strong>規格</strong>：</p>
+<ol>
+<li>寫一個函式 <code>ssize_t my_strscpy(char *dst, const char *src, size_t size);</code>，行為照 kernel 的 <code>strscpy</code>（<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E7%B8%BD%E8%A1%A8">第七節〈總表〉</a>）：
+<ul>
+<li>把 <code>src</code> 複製進 <code>dst</code>，最多複製 <code>size - 1</code> 個字元，<strong><code>size</code> &gt; 0 時 <code>dst</code> 一定以 <code>'\0'</code> 結尾</strong>；</li>
+<li>沒截斷：回傳複製了幾個字元（不含 <code>'\0'</code>）；</li>
+<li>截斷了，或 <code>size</code> 是 0：回傳 <code>-E2BIG</code>（<code>&lt;errno.h&gt;</code>，本機是 7）；<code>size</code> 是 0 時<strong>不能寫</strong> <code>dst</code>；</li>
+<li>最多只讀 <code>src</code> 的前 <code>size</code> 個 byte（<code>src</code> 可能沒有 <code>'\0'</code>，不能先 <code>strlen(src)</code>）；</li>
+<li>不能呼叫 <code>strcpy</code>、<code>strncpy</code>、<code>strlcpy</code>、<code>snprintf</code>、<code>strlen</code>、<code>memcpy</code>。</li>
+</ul>
+</li>
+<li><code>main</code> 的用法：<code>./strscpy &lt;size&gt; &lt;src&gt;</code>
+<ul>
+<li><code>size</code> 是 0～16 的十進位整數；<code>dst</code> 是一個 16 byte 的 <code>char</code> 陣列，呼叫前先把 16 個 byte 都填成 <code>'#'</code>（<code>0x23</code>）；</li>
+<li>印一行：<code>ret=&lt;回傳值&gt; dst=&lt;dst 的前 size 個 byte，每個用兩位小寫十六進位，用一個空白隔開&gt;</code>，<code>size</code> 是 0 時 <code>dst=</code> 後面什麼都沒有；結束狀態 0；</li>
+<li>參數個數不對、<code>size</code> 不是 0～16 的十進位整數（含空字串、多餘字元、負數）：在 stderr 印 <code>usage: &lt;程式名&gt; &lt;size 0-16&gt; &lt;src&gt;</code>，結束狀態 1，stdout 不印任何東西。</li>
+</ul>
+</li>
+<li>用 <code>gcc -Wall -Wextra -O2</code> 編譯，零警告。</li>
+</ol>
+<p><strong>驗證</strong>（Claude 執行，你不必跑）：</p>
+<pre><code class="language-sh">./strscpy<span class="w"> </span><span class="m">8</span><span class="w"> </span>eth0<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./strscpy<span class="w"> </span><span class="m">5</span><span class="w"> </span>eth0<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./strscpy<span class="w"> </span><span class="m">4</span><span class="w"> </span>eth0<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./strscpy<span class="w"> </span><span class="m">1</span><span class="w"> </span>eth0<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./strscpy<span class="w"> </span><span class="m">0</span><span class="w"> </span>eth0<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./strscpy<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="s1">&#39;&#39;</span><span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./strscpy<span class="w"> </span><span class="m">17</span><span class="w"> </span>x<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+./strscpy<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exit=</span><span class="nv">$?</span><span class="s2">&quot;</span>
+</code></pre>
+<p>前兩行的正確輸出（示範格式）：</p>
+<pre><code class="language-text">ret=4 dst=65 74 68 30 00 23 23 23
+exit=0
+ret=4 dst=65 74 68 30 00
+exit=0
+</code></pre>
+<h3 id="10-1-實測題寫好-hw10strscpyc寫好說一聲規格筆記第七節總表">10-1. 【實測題】寫好 <code>hw10/strscpy.c</code>，寫好說一聲。【規格；筆記<a href="../../c/%E5%89%8D%E8%99%95%E7%90%86%E5%99%A8%E8%88%87%E5%AE%89%E5%85%A8%E7%9A%84C-%E5%B7%A8%E9%9B%86%E9%99%B7%E9%98%B1%E3%80%81typeof%E3%80%81%E6%A2%9D%E4%BB%B6%E7%B7%A8%E8%AD%AF%E3%80%81static-inline%E3%80%81%E5%AD%97%E4%B8%B2%E5%87%BD%E5%BC%8F%E8%88%87%E7%B7%A9%E8%A1%9D%E5%8D%80%E6%BA%A2%E4%BD%8D.html#%E7%B8%BD%E8%A1%A8">第七節〈總表〉</a>】</h3>
+<p><strong>第 1 次（YYYY-MM-DD）</strong></p>
+<details class="answer-fold" open><summary>作答</summary>
+<div class="answer-box" data-file="small-project/s1-12-preproc-safety/README.md" data-line="596"><textarea spellcheck="false" placeholder="在這裡作答"></textarea><div class="answer-bar"><button class="save" onclick="saveAnswer(this)">儲存</button><span class="status"></span></div></div>
+</details>
+
+</main>
+</div>
+</body>
+</html>

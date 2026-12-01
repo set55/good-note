@@ -1268,9 +1268,9 @@ struct task {
                    struct list_head  struct list_head          → 一樣，通過
     ```
 
-    傳錯成 `container_of(p, struct task, pid)`，右邊變成 `int`，兩邊不一樣，`static_assert` 讓編譯失敗。`typeof` 是第 12 課的內容，這裡只要知道「它取運算式的型別、不執行」。
+    傳錯成 `container_of(p, struct task, pid)`，右邊變成 `int`，兩邊不一樣，`static_assert` 讓編譯失敗。`typeof` 是[第 12 課](./前處理器與安全的C-巨集陷阱、typeof、條件編譯、static-inline、字串函式與緩衝區溢位.md#文法)的內容，這裡只要知道「它取運算式的型別、不執行」。
 - `__mptr - offsetof(…)`：跟上面的 `(char *)(ptr) - …` 一樣是退幾 byte，只是寫成對 `void *` 做減法（GNU 擴充，把 `void *` 當成 1 byte 為單位）。
-- `({ … })`（敘述運算式，statement expression）、`__same_type` 都是 GNU C 的語法，第 12 課才教；現在只要知道它「多檢查型別、算法不變」。
+- `({ … })`（敘述運算式，statement expression）、`__same_type` 都是 GNU C 的語法，[第 12 課](./前處理器與安全的C-巨集陷阱、typeof、條件編譯、static-inline、字串函式與緩衝區溢位.md#回頭看-container_of-的型別檢查)才教；現在只要知道它「多檢查型別、算法不變」。
 
 ### 實驗：`mylist.h` 與 `tasks.c`
 
@@ -1488,7 +1488,7 @@ for (t = ((typeof(*t) *)((char *)((&all_tasks)->next) - __builtin_offsetof (type
 
 **第 1 步：`typeof(*t)` → `struct task`**
 
-`t` 的型別是 `struct task *`，`*t` 是 `struct task`，所以 `typeof(*t)` 就是 `struct task`。`typeof` 是 GNU C 的擴充，第 12 課講；這裡只要知道它的用途：讓巨集不用另外傳型別名字。換掉後：
+`t` 的型別是 `struct task *`，`*t` 是 `struct task`，所以 `typeof(*t)` 就是 `struct task`。`typeof` 是 GNU C 的擴充，[第 12 課](./前處理器與安全的C-巨集陷阱、typeof、條件編譯、static-inline、字串函式與緩衝區溢位.md#文法)講；這裡只要知道它的用途：讓巨集不用另外傳型別名字。換掉後：
 
 ```c
 for (t = ((struct task *)((char *)((&all_tasks)->next) - __builtin_offsetof (struct task, all)));
