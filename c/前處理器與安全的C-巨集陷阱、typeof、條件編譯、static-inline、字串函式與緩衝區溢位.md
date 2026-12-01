@@ -911,7 +911,7 @@ gcc -Wall -Wextra unqual.c -o unqual && ./unqual
 **改用 `typeof`：區域變數變成唯讀**
 
 ```sh
-gcc -Wall -Wextra -DBAD unqual.c -o unqual   # -DBAD 打開 typeof(flag) bad 那段
+gcc -Wall -Wextra -DBAD unqual.c -o unqual 2>&1 | grep error   # -DBAD 打開 typeof(flag) bad 那段
 ```
 
 ```text
@@ -923,7 +923,7 @@ unqual.c:41:12: error: increment of read-only variable ‘bad’
 **`volatile` 帶過來的代價：看組合語言**
 
 ```sh
-gcc -O2 -S -o - unqual.c | awk '/^twice_keep:/,/ret/'
+gcc -O2 -S -o - unqual.c | awk '/^twice_keep:/,/ret/' | grep -v cfi_
 ```
 
 ```text
@@ -939,7 +939,7 @@ twice_keep:
 ```
 
 ```sh
-gcc -O2 -S -o - unqual.c | awk '/^twice_unqual:/,/ret/'
+gcc -O2 -S -o - unqual.c | awk '/^twice_unqual:/,/ret/' | grep -v cfi_
 ```
 
 ```text
@@ -951,7 +951,7 @@ twice_unqual:
 	ret
 ```
 
-（輸出裡的 `.cfi_*`、`.p2align` 這種給除錯器和對齊用的指示已經刪掉。）
+（`grep -v cfi_` 刪掉了 `.cfi_startproc` 這種給除錯器用的指示。）
 
 - 兩個函式都只從 `*p` 讀**一次**（`movl (%rdi), %eax`），這是 `*p` 本身是 `volatile` 要求的。
 - `twice_keep` 的 `v` 也是 `volatile`：`-O2` 照樣把它放進堆疊（`movl %eax, -4(%rsp)`），`v + v` 又真的從堆疊讀兩次（`-4(%rsp)` 讀進 `%eax`、`%edx`），才相加。
@@ -1097,7 +1097,7 @@ pid = 42, name = init
 **`struct hdr` 有補齊，不是 5 byte：編譯失敗**
 
 ```sh
-gcc -Wall -Wextra -DBAD_SIZE assert.c -o assert
+gcc -Wall -Wextra -DBAD_SIZE assert.c -o assert 2>&1 | grep -E "error|note"
 ```
 
 ```text
@@ -1123,7 +1123,7 @@ _Static_assert(sizeof(struct hdr) == 5, "sizeof(struct hdr) == 5");
 [第 11 課〈`container_of`〉](./動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.md#container_of從成員退回整個-struct)說 kernel 的版本「多檢查型別、算法不變」。現在可以讀懂那一行了：
 
 ```sh
-gcc -Wall -Wextra -DBAD_MEMBER assert.c -o assert   # 把 all 寫錯成 pid
+gcc -Wall -Wextra -DBAD_MEMBER assert.c -o assert 2>&1 | grep -E "error|note"   # 把 all 寫錯成 pid
 ```
 
 ```text
@@ -1220,7 +1220,7 @@ GENMASK(63, 0)  = 0xffffffffffffffff
 **參數順序寫反：編譯失敗**
 
 ```sh
-gcc -Wall -Wextra -DBAD genmask.c -o genmask   # -DBAD 打開 GENMASK(4, 7)
+gcc -Wall -Wextra -DBAD genmask.c -o genmask 2>&1 | grep error   # -DBAD 打開 GENMASK(4, 7)
 ```
 
 ```text
@@ -1345,7 +1345,7 @@ IS_ENABLED = 1
 **前處理之後，兩種寫法的差別**
 
 ```sh
-gcc -E -P feature.c | tail -9                    # 沒定義
+gcc -E -P feature.c | tail -8                    # 沒定義
 gcc -E -P -DCONFIG_STATS=1 feature.c | tail -9   # 定義成 1
 ```
 
@@ -1447,12 +1447,71 @@ __is_defined(CONFIG_STATS)                  __is_defined(CONFIG_STATS)
    （多一層，讓 CONFIG_STATS 先展開成 1）       （沒定義，展開不了，原文不變）
 → ____is_defined(__ARG_PLACEHOLDER_1)       → ____is_defined(__ARG_PLACEHOLDER_CONFIG_STATS)
    （## 把兩段黏起來）                          （## 黏出一個沒人定義的名字）
-→ ____is_defined(0,)                        （沒有這個巨集，原文不變）
-   （__ARG_PLACEHOLDER_1 定義成「0,」）
-→ __take_second_arg(0, 1, 0)                → __take_second_arg(__ARG_PLACEHOLDER_CONFIG_STATS 1, 0)
-   （0, 1, 0：三個引數）                        （一團垃圾 1, 0：兩個引數）
+→ __take_second_arg(__ARG_PLACEHOLDER_1 1, 0)
+                                            → __take_second_arg(__ARG_PLACEHOLDER_CONFIG_STATS 1, 0)
+   （代進 ____is_defined 的替換文字）           （代進 ____is_defined 的替換文字）
+→ __take_second_arg(0, 1, 0)                （__ARG_PLACEHOLDER_CONFIG_STATS 沒人定義，原文不變）
+   （__ARG_PLACEHOLDER_1 定義成「0,」，
+     展開後多出一個逗號：0, 1, 0 三個引數）      （一團垃圾 1, 0：兩個引數）
 → 1（第二個引數）                            → 0（第二個引數）
 ```
+
+上面每一步是照前處理器的規則手動展開的。用 `gcc -E` 把每一步單獨拿出來驗證：`isen.c`（檔案：[`isen.c`](../small-project/s1-12-preproc-safety/examples/config/isen.c)）完整原始碼，每一行是上圖的一步（`kconfig.h` 就是上面那份）：
+
+```c
+#include "kconfig.h"
+s1: __is_defined(CONFIG_STATS)
+s2: ____is_defined(__ARG_PLACEHOLDER_1)
+s3: ____is_defined(__ARG_PLACEHOLDER_CONFIG_STATS)
+s4: __take_second_arg(0, 1, 0)
+s5: __take_second_arg(__ARG_PLACEHOLDER_CONFIG_STATS 1, 0)
+s6: ___is_defined(CONFIG_STATS)
+s7: IS_MODULE(CONFIG_STATS) IS_ENABLED(CONFIG_STATS) IS_BUILTIN(CONFIG_STATS)
+```
+
+**定義了 `CONFIG_STATS=1`**
+
+```sh
+gcc -E -P -DCONFIG_STATS=1 isen.c
+```
+
+```text
+s1: 1
+s2: 1
+s3: 0
+s4: 1
+s5: 0
+s6: 0
+s7: 0 1 1
+```
+
+- `s1`：整條展開的結果是 1。`s2`、`s4` 是左欄（定義了）的兩個中間步驟，都得到 1；`s3`、`s5` 是右欄（沒定義）的兩個中間步驟，都得到 0。
+- `s6`：**直接**呼叫 `___is_defined(CONFIG_STATS)`，即使定義了也得到 0。因為 `___is_defined` 的參數接在 `##` 旁邊，不會先展開，黏出來的是 `__ARG_PLACEHOLDER_CONFIG_STATS`。這就是為什麼外面要多包一層 `__is_defined`。
+- `s7`：`IS_MODULE` 0、`IS_ENABLED` 1、`IS_BUILTIN` 1。
+
+**沒定義**
+
+```sh
+gcc -E -P isen.c | grep "s1\|s7"
+```
+
+```text
+s1: 0
+s7: 0 0 0
+```
+
+**選成模組（`CONFIG_STATS_MODULE=1`）**
+
+```sh
+gcc -E -P -DCONFIG_STATS_MODULE=1 isen.c | grep "s1\|s7"
+```
+
+```text
+s1: 0
+s7: 1 1 0
+```
+
+- `IS_BUILTIN` 是 0、`IS_MODULE` 是 1，`IS_ENABLED`（兩個的 `__or`）是 1。
 
 - 關鍵在 `__ARG_PLACEHOLDER_1` 被定義成 `0,`，**帶一個逗號**。定義成 1 的設定會黏出這個名字，展開後多出一個逗號，把後面的 `1` 推到「第二個引數」的位置；沒定義的設定黏出的名字什麼都不是，`1` 還是第一個引數的一部分，第二個引數是後面的 `0`。
 - 中間多一層 `___is_defined`，是第三節 `XSTR` 的同一招：參數接在 `##` 旁邊不會先展開，所以先經過一層，讓 `CONFIG_STATS` 換成 `1`。
@@ -2318,7 +2377,7 @@ gcc -O0 -fno-stack-protector -no-pie -z execstack vuln.c -o vuln_x 2>/dev/null &
 | `-fsanitize=address` | ASan | 第七節 |
 | `-O0`、`-O2` | 最佳化等級 | 第五～七節 |
 
-查本機 gcc 預設加了哪些選項：`echo 'int main(){}' | gcc -x c - -###`，輸出裡每個傳給 `cc1` 的選項都看得到（本機實測有 `-fstack-protector-strong`、`-fstack-clash-protection`、`-fcf-protection`、`-pie`）。
+查本機 gcc 預設加了哪些選項：`echo 'int main(){}' | gcc -x c - -###` 印出 gcc 會執行的每個指令，不真的執行。本機實測：傳給 `cc1`（編譯器本體）的那一行有 `-fstack-protector-strong`、`-fstack-clash-protection`、`-fcf-protection`；傳給 `collect2`（連結器）的那一行有 `-pie`、`-z now`、`-z relro`。`-fPIE` 不會出現在這裡，它是 gcc 建置時就設好的預設值（`gcc -v` 的設定裡有 `--enable-default-pie`），用 `gcc -Q --help=common | grep PIE` 才看得到 `-fPIE [enabled]`。`_FORTIFY_SOURCE` 用 `gcc -O1 -dM -E -x c /dev/null | grep FORTIFY` 查：`-O0` 沒有，`-O1`、`-O2` 是 `3`。
 
 ### 前處理指示詞與運算子
 
@@ -2335,7 +2394,7 @@ gcc -O0 -fno-stack-protector -no-pie -z execstack vuln.c -o vuln_x 2>/dev/null &
 
 ### GNU 擴充與 `__attribute__`
 
-本課用了 `typeof`、`({ })`、`__auto_type`／`auto`、內建函式 `__builtin_types_compatible_p`、空的 `struct`（大小 0），C11 標準的 `_Generic` 與 `_Static_assert`（第四節〈編譯期的型別檢查〉），以及 `format`、`noreturn`、`warn_unused_result`、`unused`、`access`（glibc 的 `read`）5 個屬性（第 10 課用過 `packed`）。gcc 的屬性分函式、變數、型別、敘述幾類，各有幾十個，完整清單見 gcc 手冊〈Function Attributes〉、〈Variable Attributes〉、〈Type Attributes〉（<https://gcc.gnu.org/onlinedocs/gcc/Attribute-Syntax.html>）。kernel 7.0 的 [`include/linux/compiler_attributes.h`](https://github.com/torvalds/linux/blob/v7.0/include/linux/compiler_attributes.h) 把 kernel 用到的包成 37 個短名字的巨集，每個都有註解並連到 gcc 手冊，讀 kernel 時查這個檔最快。
+本課用了 `typeof`、`({ })`、`__auto_type`／`auto`、內建函式 `__builtin_types_compatible_p`、空的 `struct`（大小 0），C11 標準的 `_Generic` 與 `_Static_assert`（第四節〈編譯期的型別檢查〉），以及 `format`、`noreturn`、`warn_unused_result`、`unused`、`access`（glibc 的 `read`）5 個屬性（第 10 課用過 `packed`）。gcc 的屬性分函式、變數、型別、敘述幾類，各有幾十個，完整清單見 gcc 手冊〈Function Attributes〉、〈Variable Attributes〉、〈Type Attributes〉（<https://gcc.gnu.org/onlinedocs/gcc/Attribute-Syntax.html>）。kernel 7.0 的 [`include/linux/compiler_attributes.h`](https://github.com/torvalds/linux/blob/v7.0/include/linux/compiler_attributes.h) 把 kernel 用到的包成 44 個短名字的巨集（本機 Ubuntu 的標頭檔多一個 `__noipa`，45 個），每個都有註解並連到 gcc 手冊，讀 kernel 時查這個檔最快。
 
 ### 字串與記憶體函式
 

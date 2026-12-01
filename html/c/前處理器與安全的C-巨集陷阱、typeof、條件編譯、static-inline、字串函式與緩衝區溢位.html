@@ -914,7 +914,7 @@ k++     -&gt; int, k = 0
 <li><code>copy</code> 的型別是 <code>int</code>，可以 <code>copy++</code>。</li>
 </ul>
 <p><strong>改用 <code>typeof</code>：區域變數變成唯讀</strong></p>
-<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-DBAD<span class="w"> </span>unqual.c<span class="w"> </span>-o<span class="w"> </span>unqual<span class="w">   </span><span class="c1"># -DBAD 打開 typeof(flag) bad 那段</span>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-DBAD<span class="w"> </span>unqual.c<span class="w"> </span>-o<span class="w"> </span>unqual<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>error<span class="w">   </span><span class="c1"># -DBAD 打開 typeof(flag) bad 那段</span>
 </code></pre>
 <pre><code class="language-text">unqual.c:41:12: error: increment of read-only variable ‘bad’
 </code></pre>
@@ -922,7 +922,7 @@ k++     -&gt; int, k = 0
 <li><code>typeof(flag)</code> 是 <code>const volatile int</code>，連 <code>const</code> 一起帶過來了。</li>
 </ul>
 <p><strong><code>volatile</code> 帶過來的代價：看組合語言</strong></p>
-<pre><code class="language-sh">gcc<span class="w"> </span>-O2<span class="w"> </span>-S<span class="w"> </span>-o<span class="w"> </span>-<span class="w"> </span>unqual.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">&#39;/^twice_keep:/,/ret/&#39;</span>
+<pre><code class="language-sh">gcc<span class="w"> </span>-O2<span class="w"> </span>-S<span class="w"> </span>-o<span class="w"> </span>-<span class="w"> </span>unqual.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">&#39;/^twice_keep:/,/ret/&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span>cfi_
 </code></pre>
 <pre><code class="language-text">twice_keep:
 .LFB23:
@@ -934,7 +934,7 @@ k++     -&gt; int, k = 0
 	addl	%edx, %eax
 	ret
 </code></pre>
-<pre><code class="language-sh">gcc<span class="w"> </span>-O2<span class="w"> </span>-S<span class="w"> </span>-o<span class="w"> </span>-<span class="w"> </span>unqual.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">&#39;/^twice_unqual:/,/ret/&#39;</span>
+<pre><code class="language-sh">gcc<span class="w"> </span>-O2<span class="w"> </span>-S<span class="w"> </span>-o<span class="w"> </span>-<span class="w"> </span>unqual.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">&#39;/^twice_unqual:/,/ret/&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span>cfi_
 </code></pre>
 <pre><code class="language-text">twice_unqual:
 .LFB24:
@@ -943,7 +943,7 @@ k++     -&gt; int, k = 0
 	addl	%eax, %eax
 	ret
 </code></pre>
-<p>（輸出裡的 <code>.cfi_*</code>、<code>.p2align</code> 這種給除錯器和對齊用的指示已經刪掉。）</p>
+<p>（<code>grep -v cfi_</code> 刪掉了 <code>.cfi_startproc</code> 這種給除錯器用的指示。）</p>
 <ul>
 <li>兩個函式都只從 <code>*p</code> 讀<strong>一次</strong>（<code>movl (%rdi), %eax</code>），這是 <code>*p</code> 本身是 <code>volatile</code> 要求的。</li>
 <li><code>twice_keep</code> 的 <code>v</code> 也是 <code>volatile</code>：<code>-O2</code> 照樣把它放進堆疊（<code>movl %eax, -4(%rsp)</code>），<code>v + v</code> 又真的從堆疊讀兩次（<code>-4(%rsp)</code> 讀進 <code>%eax</code>、<code>%edx</code>），才相加。</li>
@@ -1081,7 +1081,7 @@ sizeof(long) = 8, sizeof(long long) = 8
 <pre><code class="language-text">pid = 42, name = init
 </code></pre>
 <p><strong><code>struct hdr</code> 有補齊，不是 5 byte：編譯失敗</strong></p>
-<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-DBAD_SIZE<span class="w"> </span>assert.c<span class="w"> </span>-o<span class="w"> </span>assert
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-DBAD_SIZE<span class="w"> </span>assert.c<span class="w"> </span>-o<span class="w"> </span>assert<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s2">&quot;error|note&quot;</span>
 </code></pre>
 <pre><code class="language-text">assert.c:6:41: error: static assertion failed: &quot;sizeof(struct hdr) == 5&quot;
 assert.c:5:34: note: in expansion of macro ‘__static_assert’
@@ -1098,7 +1098,7 @@ _Static_assert(sizeof(struct hdr) == 5, &quot;sizeof(struct hdr) == 5&quot;);
 </ul>
 <h4 id="回頭看-container_of-的型別檢查">回頭看 <code>container_of</code> 的型別檢查</h4>
 <p><a href="%E5%8B%95%E6%85%8B%E8%A8%98%E6%86%B6%E9%AB%94%E8%88%87%E9%8F%88%E7%B5%90%E4%B8%B2%E5%88%97-malloc%E8%88%87free%E3%80%81%E8%A8%98%E6%86%B6%E9%AB%94%E9%8C%AF%E8%AA%A4%E8%88%87ASan%E3%80%81%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E3%80%81list_head%E8%88%87container_of%E3%80%81goto%E6%B8%85%E7%90%86.html#container_of%E5%BE%9E%E6%88%90%E5%93%A1%E9%80%80%E5%9B%9E%E6%95%B4%E5%80%8B-struct">第 11 課〈<code>container_of</code>〉</a>說 kernel 的版本「多檢查型別、算法不變」。現在可以讀懂那一行了：</p>
-<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-DBAD_MEMBER<span class="w"> </span>assert.c<span class="w"> </span>-o<span class="w"> </span>assert<span class="w">   </span><span class="c1"># 把 all 寫錯成 pid</span>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-DBAD_MEMBER<span class="w"> </span>assert.c<span class="w"> </span>-o<span class="w"> </span>assert<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s2">&quot;error|note&quot;</span><span class="w">   </span><span class="c1"># 把 all 寫錯成 pid</span>
 </code></pre>
 <pre><code class="language-text">assert.c:6:41: error: static assertion failed: &quot;pointer type mismatch in container_of()&quot;
 assert.c:5:34: note: in expansion of macro ‘__static_assert’
@@ -1175,7 +1175,7 @@ GENMASK(63, 0)  = 0xffffffffffffffff
 <li><code>GENMASK(7, 4)</code>：<code>~0UL &lt;&lt; 4</code> 是低 4 位為 0，<code>~0UL &gt;&gt; 56</code> 是只剩低 8 位為 1，<code>&amp;</code> 起來是第 4～7 位，<code>0xf0</code>。</li>
 </ul>
 <p><strong>參數順序寫反：編譯失敗</strong></p>
-<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-DBAD<span class="w"> </span>genmask.c<span class="w"> </span>-o<span class="w"> </span>genmask<span class="w">   </span><span class="c1"># -DBAD 打開 GENMASK(4, 7)</span>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-DBAD<span class="w"> </span>genmask.c<span class="w"> </span>-o<span class="w"> </span>genmask<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>error<span class="w">   </span><span class="c1"># -DBAD 打開 GENMASK(4, 7)</span>
 </code></pre>
 <pre><code class="language-text">genmask.c:5:31: error: static assertion failed: &quot;(7) &gt; (4) is true&quot;
 </code></pre>
@@ -1338,7 +1338,7 @@ IS_ENABLED = 1
 <li>第 5～6 行是 <code>mod</code>：<code>#ifdef CONFIG_STATS</code> 沒印（定義的是 <code>CONFIG_STATS_MODULE</code>，不是 <code>CONFIG_STATS</code>），<code>IS_ENABLED</code> 印了：<code>y</code> 和 <code>m</code> 它都算「有開」。</li>
 </ul>
 <p><strong>前處理之後，兩種寫法的差別</strong></p>
-<pre><code class="language-sh">gcc<span class="w"> </span>-E<span class="w"> </span>-P<span class="w"> </span>feature.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-9<span class="w">                    </span><span class="c1"># 沒定義</span>
+<pre><code class="language-sh">gcc<span class="w"> </span>-E<span class="w"> </span>-P<span class="w"> </span>feature.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-8<span class="w">                    </span><span class="c1"># 沒定義</span>
 gcc<span class="w"> </span>-E<span class="w"> </span>-P<span class="w"> </span>-DCONFIG_STATS<span class="o">=</span><span class="m">1</span><span class="w"> </span>feature.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-9<span class="w">   </span><span class="c1"># 定義成 1</span>
 </code></pre>
 <pre><code class="language-text">int main(void)
@@ -1423,16 +1423,65 @@ __is_defined(CONFIG_STATS)                  __is_defined(CONFIG_STATS)
    （多一層，讓 CONFIG_STATS 先展開成 1）       （沒定義，展開不了，原文不變）
 → ____is_defined(__ARG_PLACEHOLDER_1)       → ____is_defined(__ARG_PLACEHOLDER_CONFIG_STATS)
    （## 把兩段黏起來）                          （## 黏出一個沒人定義的名字）
-→ ____is_defined(0,)                        （沒有這個巨集，原文不變）
-   （__ARG_PLACEHOLDER_1 定義成「0,」）
-→ __take_second_arg(0, 1, 0)                → __take_second_arg(__ARG_PLACEHOLDER_CONFIG_STATS 1, 0)
-   （0, 1, 0：三個引數）                        （一團垃圾 1, 0：兩個引數）
+→ __take_second_arg(__ARG_PLACEHOLDER_1 1, 0)
+                                            → __take_second_arg(__ARG_PLACEHOLDER_CONFIG_STATS 1, 0)
+   （代進 ____is_defined 的替換文字）           （代進 ____is_defined 的替換文字）
+→ __take_second_arg(0, 1, 0)                （__ARG_PLACEHOLDER_CONFIG_STATS 沒人定義，原文不變）
+   （__ARG_PLACEHOLDER_1 定義成「0,」，
+     展開後多出一個逗號：0, 1, 0 三個引數）      （一團垃圾 1, 0：兩個引數）
 → 1（第二個引數）                            → 0（第二個引數）
 </code></pre>
+<p>上面每一步是照前處理器的規則手動展開的。用 <code>gcc -E</code> 把每一步單獨拿出來驗證：<code>isen.c</code>（檔案：<a href="../../small-project/s1-12-preproc-safety/examples/config/isen.c"><code>isen.c</code></a>）完整原始碼，每一行是上圖的一步（<code>kconfig.h</code> 就是上面那份）：</p>
+<pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;kconfig.h&quot;</span>
+<span class="nl">s1</span><span class="p">:</span><span class="w"> </span><span class="n">__is_defined</span><span class="p">(</span><span class="n">CONFIG_STATS</span><span class="p">)</span>
+<span class="nl">s2</span><span class="p">:</span><span class="w"> </span><span class="n">____is_defined</span><span class="p">(</span><span class="n">__ARG_PLACEHOLDER_1</span><span class="p">)</span>
+<span class="nl">s3</span><span class="p">:</span><span class="w"> </span><span class="n">____is_defined</span><span class="p">(</span><span class="n">__ARG_PLACEHOLDER_CONFIG_STATS</span><span class="p">)</span>
+<span class="nl">s4</span><span class="p">:</span><span class="w"> </span><span class="n">__take_second_arg</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="nl">s5</span><span class="p">:</span><span class="w"> </span><span class="n">__take_second_arg</span><span class="p">(</span><span class="n">__ARG_PLACEHOLDER_CONFIG_STATS</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="nl">s6</span><span class="p">:</span><span class="w"> </span><span class="n">___is_defined</span><span class="p">(</span><span class="n">CONFIG_STATS</span><span class="p">)</span>
+<span class="nl">s7</span><span class="p">:</span><span class="w"> </span><span class="n">IS_MODULE</span><span class="p">(</span><span class="n">CONFIG_STATS</span><span class="p">)</span><span class="w"> </span><span class="n">IS_ENABLED</span><span class="p">(</span><span class="n">CONFIG_STATS</span><span class="p">)</span><span class="w"> </span><span class="n">IS_BUILTIN</span><span class="p">(</span><span class="n">CONFIG_STATS</span><span class="p">)</span>
+</code></pre>
+<p><strong>定義了 <code>CONFIG_STATS=1</code></strong></p>
+<pre><code class="language-sh">gcc<span class="w"> </span>-E<span class="w"> </span>-P<span class="w"> </span>-DCONFIG_STATS<span class="o">=</span><span class="m">1</span><span class="w"> </span>isen.c
+</code></pre>
+<pre><code class="language-text">s1: 1
+s2: 1
+s3: 0
+s4: 1
+s5: 0
+s6: 0
+s7: 0 1 1
+</code></pre>
 <ul>
-<li>關鍵在 <code>__ARG_PLACEHOLDER_1</code> 被定義成 <code>0,</code>，<strong>帶一個逗號</strong>。定義成 1 的設定會黏出這個名字，展開後多出一個逗號，把後面的 <code>1</code> 推到「第二個引數」的位置；沒定義的設定黏出的名字什麼都不是，<code>1</code> 還是第一個引數的一部分，第二個引數是後面的 <code>0</code>。</li>
-<li>中間多一層 <code>___is_defined</code>，是第三節 <code>XSTR</code> 的同一招：參數接在 <code>##</code> 旁邊不會先展開，所以先經過一層，讓 <code>CONFIG_STATS</code> 換成 <code>1</code>。</li>
-<li><code>IS_MODULE</code> 一樣，只是先用 <code>option##_MODULE</code> 黏出 <code>CONFIG_STATS_MODULE</code>；<code>IS_ENABLED</code> 是兩個的 <code>__or</code>。</li>
+<li><code>s1</code>：整條展開的結果是 1。<code>s2</code>、<code>s4</code> 是左欄（定義了）的兩個中間步驟，都得到 1；<code>s3</code>、<code>s5</code> 是右欄（沒定義）的兩個中間步驟，都得到 0。</li>
+<li><code>s6</code>：<strong>直接</strong>呼叫 <code>___is_defined(CONFIG_STATS)</code>，即使定義了也得到 0。因為 <code>___is_defined</code> 的參數接在 <code>##</code> 旁邊，不會先展開，黏出來的是 <code>__ARG_PLACEHOLDER_CONFIG_STATS</code>。這就是為什麼外面要多包一層 <code>__is_defined</code>。</li>
+<li><code>s7</code>：<code>IS_MODULE</code> 0、<code>IS_ENABLED</code> 1、<code>IS_BUILTIN</code> 1。</li>
+</ul>
+<p><strong>沒定義</strong></p>
+<pre><code class="language-sh">gcc<span class="w"> </span>-E<span class="w"> </span>-P<span class="w"> </span>isen.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s2">&quot;s1\|s7&quot;</span>
+</code></pre>
+<pre><code class="language-text">s1: 0
+s7: 0 0 0
+</code></pre>
+<p><strong>選成模組（<code>CONFIG_STATS_MODULE=1</code>）</strong></p>
+<pre><code class="language-sh">gcc<span class="w"> </span>-E<span class="w"> </span>-P<span class="w"> </span>-DCONFIG_STATS_MODULE<span class="o">=</span><span class="m">1</span><span class="w"> </span>isen.c<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s2">&quot;s1\|s7&quot;</span>
+</code></pre>
+<pre><code class="language-text">s1: 0
+s7: 1 1 0
+</code></pre>
+<ul>
+<li>
+<p><code>IS_BUILTIN</code> 是 0、<code>IS_MODULE</code> 是 1，<code>IS_ENABLED</code>（兩個的 <code>__or</code>）是 1。</p>
+</li>
+<li>
+<p>關鍵在 <code>__ARG_PLACEHOLDER_1</code> 被定義成 <code>0,</code>，<strong>帶一個逗號</strong>。定義成 1 的設定會黏出這個名字，展開後多出一個逗號，把後面的 <code>1</code> 推到「第二個引數」的位置；沒定義的設定黏出的名字什麼都不是，<code>1</code> 還是第一個引數的一部分，第二個引數是後面的 <code>0</code>。</p>
+</li>
+<li>
+<p>中間多一層 <code>___is_defined</code>，是第三節 <code>XSTR</code> 的同一招：參數接在 <code>##</code> 旁邊不會先展開，所以先經過一層，讓 <code>CONFIG_STATS</code> 換成 <code>1</code>。</p>
+</li>
+<li>
+<p><code>IS_MODULE</code> 一樣，只是先用 <code>option##_MODULE</code> 黏出 <code>CONFIG_STATS_MODULE</code>；<code>IS_ENABLED</code> 是兩個的 <code>__or</code>。</p>
+</li>
 </ul>
 <hr />
 <h2 id="六標頭檔裡的函式為什麼一定是-static-inline">六、標頭檔裡的函式：為什麼一定是 <code>static inline</code></h2>
@@ -2340,7 +2389,7 @@ secret 0x401196
 </tr>
 </tbody>
 </table>
-<p>查本機 gcc 預設加了哪些選項：<code>echo 'int main(){}' | gcc -x c - -###</code>，輸出裡每個傳給 <code>cc1</code> 的選項都看得到（本機實測有 <code>-fstack-protector-strong</code>、<code>-fstack-clash-protection</code>、<code>-fcf-protection</code>、<code>-pie</code>）。</p>
+<p>查本機 gcc 預設加了哪些選項：<code>echo 'int main(){}' | gcc -x c - -###</code> 印出 gcc 會執行的每個指令，不真的執行。本機實測：傳給 <code>cc1</code>（編譯器本體）的那一行有 <code>-fstack-protector-strong</code>、<code>-fstack-clash-protection</code>、<code>-fcf-protection</code>；傳給 <code>collect2</code>（連結器）的那一行有 <code>-pie</code>、<code>-z now</code>、<code>-z relro</code>。<code>-fPIE</code> 不會出現在這裡，它是 gcc 建置時就設好的預設值（<code>gcc -v</code> 的設定裡有 <code>--enable-default-pie</code>），用 <code>gcc -Q --help=common | grep PIE</code> 才看得到 <code>-fPIE [enabled]</code>。<code>_FORTIFY_SOURCE</code> 用 <code>gcc -O1 -dM -E -x c /dev/null | grep FORTIFY</code> 查：<code>-O0</code> 沒有，<code>-O1</code>、<code>-O2</code> 是 <code>3</code>。</p>
 <h3 id="前處理指示詞與運算子">前處理指示詞與運算子</h3>
 <table>
 <thead>
@@ -2378,7 +2427,7 @@ secret 0x401196
 </table>
 <p>完整說明在 gcc 的〈The C Preprocessor〉手冊（<code>cpp</code> 的 info 頁；本機沒有安裝 info 文件，線上版 <a href="https://gcc.gnu.org/onlinedocs/cpp/">https://gcc.gnu.org/onlinedocs/cpp/</a>）。</p>
 <h3 id="gnu-擴充與-__attribute__">GNU 擴充與 <code>__attribute__</code></h3>
-<p>本課用了 <code>typeof</code>、<code>({ })</code>、<code>__auto_type</code>／<code>auto</code>、內建函式 <code>__builtin_types_compatible_p</code>、空的 <code>struct</code>（大小 0），C11 標準的 <code>_Generic</code> 與 <code>_Static_assert</code>（第四節〈編譯期的型別檢查〉），以及 <code>format</code>、<code>noreturn</code>、<code>warn_unused_result</code>、<code>unused</code>、<code>access</code>（glibc 的 <code>read</code>）5 個屬性（第 10 課用過 <code>packed</code>）。gcc 的屬性分函式、變數、型別、敘述幾類，各有幾十個，完整清單見 gcc 手冊〈Function Attributes〉、〈Variable Attributes〉、〈Type Attributes〉（<a href="https://gcc.gnu.org/onlinedocs/gcc/Attribute-Syntax.html">https://gcc.gnu.org/onlinedocs/gcc/Attribute-Syntax.html</a>）。kernel 7.0 的 <a href="https://github.com/torvalds/linux/blob/v7.0/include/linux/compiler_attributes.h"><code>include/linux/compiler_attributes.h</code></a> 把 kernel 用到的包成 37 個短名字的巨集，每個都有註解並連到 gcc 手冊，讀 kernel 時查這個檔最快。</p>
+<p>本課用了 <code>typeof</code>、<code>({ })</code>、<code>__auto_type</code>／<code>auto</code>、內建函式 <code>__builtin_types_compatible_p</code>、空的 <code>struct</code>（大小 0），C11 標準的 <code>_Generic</code> 與 <code>_Static_assert</code>（第四節〈編譯期的型別檢查〉），以及 <code>format</code>、<code>noreturn</code>、<code>warn_unused_result</code>、<code>unused</code>、<code>access</code>（glibc 的 <code>read</code>）5 個屬性（第 10 課用過 <code>packed</code>）。gcc 的屬性分函式、變數、型別、敘述幾類，各有幾十個，完整清單見 gcc 手冊〈Function Attributes〉、〈Variable Attributes〉、〈Type Attributes〉（<a href="https://gcc.gnu.org/onlinedocs/gcc/Attribute-Syntax.html">https://gcc.gnu.org/onlinedocs/gcc/Attribute-Syntax.html</a>）。kernel 7.0 的 <a href="https://github.com/torvalds/linux/blob/v7.0/include/linux/compiler_attributes.h"><code>include/linux/compiler_attributes.h</code></a> 把 kernel 用到的包成 44 個短名字的巨集（本機 Ubuntu 的標頭檔多一個 <code>__noipa</code>，45 個），每個都有註解並連到 gcc 手冊，讀 kernel 時查這個檔最快。</p>
 <h3 id="字串與記憶體函式">字串與記憶體函式</h3>
 <p><code>&lt;string.h&gt;</code> 的完整清單：<code>man 3 string</code> 列出 <code>str*</code> 家族，<code>man 3 strcpy</code>、<code>man 3 strncpy</code>、<code>man 3 strlcpy</code>、<code>man 3 memcpy</code>、<code>man 3 memmove</code> 各一頁。本課的 11 個在第七節總表（<code>gets</code> 在 glibc 的 C11 以後模式不宣告，<code>man 3 gets</code> 還在）。kernel 這一側的替代品：<code>strscpy</code>、<code>strscpy_pad</code>、<code>memtostr</code>、<code>strtomem</code>、<code>memcpy_and_pad</code>、<code>scnprintf</code>，說明在 <a href="https://docs.kernel.org/process/deprecated.html#strncpy">deprecated.rst</a>。</p>
 <h3 id="觀察工具">觀察工具</h3>
