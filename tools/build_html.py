@@ -40,8 +40,10 @@ def lineno_page(rel):
 
 
 def answerable(rel):
-    """這個檔案的作答框要不要變成輸入框：作答區資料夾，或 ANSWER_FILES 裡的檔案。"""
-    return rel.parts[0] in PRACTICE_DIRS or rel.as_posix() in ANSWER_FILES
+    """這個檔案的作答框要不要變成輸入框：作答區資料夾、ANSWER_FILES 裡的檔案，
+    或 LWN 導讀（2026-11-30 使用者指定：〈生字〉框直接放在導讀頁，邊讀邊寫）。"""
+    return (rel.parts[0] in PRACTICE_DIRS or rel.as_posix() in ANSWER_FILES
+            or (rel.parts[0] == "lwn" and rel.name.startswith("LWN導讀-")))
 SKIP_FILES = set()
 ROOT_FILES = {"CLAUDE.md"}  # 根目錄裡也要轉的檔（規則文件）
 LANG_ALIAS = {"asm": "gas", "sh": "bash", "zsh": "bash", "jsonc": "json", "console": "console"}

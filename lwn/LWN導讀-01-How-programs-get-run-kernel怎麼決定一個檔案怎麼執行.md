@@ -5,13 +5,13 @@
 > 原文：David Drysdale，[How programs get run](https://lwn.net/Articles/630727/)，LWN.net，2015-01-28（免費公開）。
 > 下週接著讀第二篇 [How programs get run: ELF binaries](https://lwn.net/Articles/631631/)（2015-02-04）
 > 情境：平行軌道 D 每週由 Claude 依進度挑一篇 LWN 文章、寫導讀；使用者讀原文，讀完在對話裡講給 Claude 聽
-> 適用範圍：原文以 Linux 3.18 為準；跟 2026-11 的主線原始碼不同的地方整理在[第五節](#五2015-年到現在改了什麼)。本機實驗是 Ubuntu 24.04、kernel `7.0.0-42-generic`
+> 適用範圍：原文以 Linux 3.18 為準；跟 2026-11 的主線原始碼不同的地方整理在[第四節](#四2015-年到現在改了什麼)。本機實驗是 Ubuntu 24.04、kernel `7.0.0-42-generic`
 > 對應檔案：範例在 [`small-project/lwn-w01-how-programs-run/`](../small-project/lwn-w01-how-programs-run/README.md)，會進 git
 
 **一句話結論：`execve()` 進到 kernel 之後，kernel 先把檔案開頭讀進一塊緩衝區，再拿去問每一個「格式處理器」（binfmt）認不認得；
 `#!` 腳本的處理器只是把直譯器換上去、改寫 `argv`，然後**重新問一輪**，直到遇到真正的 ELF 執行檔為止。**
 
-> 這篇是**逐段對照的導讀**：照原文的順序，每一段原文先引一句英文關鍵句，再用中文把整段完整重述（不是全文翻譯：原文有版權）；讀完[第三節](#三分段導讀)就不必再開原網頁。導讀的問題（[第八節](#八讀完要能回答的問題)）在對話裡回答，不排間隔複習。
+> 這篇是**逐段對照的導讀**：照原文的順序，每一段原文先引一句英文關鍵句，再用中文把整段完整重述（不是全文翻譯：原文有版權）；讀完[第三節](#三分段導讀)就不必再開原網頁。導讀的問題（[第七節](#七讀完要能回答的問題)）在對話裡回答，不排間隔複習。
 
 ---
 
@@ -20,13 +20,10 @@
 - [一、為什麼選這篇](#一為什麼選這篇)
 - [二、讀之前要知道的](#二讀之前要知道的)
 - [三、分段導讀](#三分段導讀)
-- [四、在本機實際看一次](#四在本機實際看一次)
-- [五、2015 年到現在改了什麼](#五2015-年到現在改了什麼)
-- [六、術語表](#六術語表)
-- [七、社群觀察](#七社群觀察)
-- [八、讀完要能回答的問題](#八讀完要能回答的問題)
-- [九、課後討論](#九課後討論)
-- [十、commit message 精讀](#十commit-message-精讀)
+- [四、2015 年到現在改了什麼](#四2015-年到現在改了什麼)
+- [五、術語表](#五術語表)
+- [六、社群觀察](#六社群觀察)
+- [七、讀完要能回答的問題](#七讀完要能回答的問題)
 
 ---
 
@@ -494,7 +491,7 @@ exit=1
 
 > *"to allow for a more dynamic way of associating binary format handlers with formats"*
 
-如果每個處理器都不認得，而檔案開頭四個 byte 看起來像二進位檔，kernel 會試著載入一個名叫 `binfmt-XXXX` 的模組，`XXXX` 是第 3、4 個 byte 的十六進位值——這是 Linux 1.3.57（1996 年）加的老機制，讓「格式 → 處理器」的對應可以動態一點。後來有了更有彈性的 `binfmt_misc`（第 7 段）。（這個老機制現在已經拿掉，見[第五節](#五2015-年到現在改了什麼)。）
+如果每個處理器都不認得，而檔案開頭四個 byte 看起來像二進位檔，kernel 會試著載入一個名叫 `binfmt-XXXX` 的模組，`XXXX` 是第 3、4 個 byte 的十六進位值——這是 Linux 1.3.57（1996 年）加的老機制，讓「格式 → 處理器」的對應可以動態一點。後來有了更有彈性的 `binfmt_misc`（第 7 段）。（這個老機制現在已經拿掉，見[第四節](#四2015-年到現在改了什麼)。）
 
 ### 第 5 段：Binary formats——有哪些格式
 
@@ -723,108 +720,18 @@ kernel 裡的實作（[`fs/binfmt_misc.c`](https://github.com/torvalds/linux/blo
 - 主詞很長：從 `Files` 一直到右括號都是主詞，**動詞要等到 `are treated` 才出現**。讀長主詞的句子，先跳著找動詞（這裡是 `are`），主幹就出來了。
 - **帶走的句型**：`X that … are treated as Y.`（……的 X 被當成 Y）；`have the bit set`（設了那個位元）。
 
+### 生字
 
-## 四、在本機實際看一次
+讀這篇〈分段導讀〉的英文關鍵句與〈句型拆解〉時，不認得的英文字寫在下面（一行一個，可以附上在哪一則看到，例如 `interpreter（第 2 段 ¶5）`），用 `python3 tools/serve.py` 開這一頁就能直接打字、儲存。寫完跟 Claude 說，單字本沒有的字會排進[英文單字排程](../learning/英文單字排程.md)〈新字佇列〉技術類的最前面。這不是測驗，不批改。
 
-> 2026-11-30 起，照原文做的實驗（`do_execve` 的 A～F、`binfmt_misc`）都放進〈分段導讀〉第 2 段、第 7 段裡，標「🔬 動手」，讀一段做一段。這一節留著的是**從 bash 直接執行**的版本（①～③），[第九節第 1 章](#九課後討論)就是用它。
+#### 生字：不認得的英文字，一行一個
 
-範例在 [`small-project/lwn-w01-how-programs-run/examples/shebang/`](../small-project/lwn-w01-how-programs-run/README.md)。
-
-`show_args.c`（檔案：[`show_args.c`](../small-project/lwn-w01-how-programs-run/examples/shebang/show_args.c)）把收到的 `argv` 一格一格印出來，拿它當 `#!` 的直譯器，就看得到 kernel 交給直譯器的參數：
-
-```c
-#include <stdio.h>
-
-int main(int argc, char *argv[])
-{
-	for (int i = 0; i < argc; i++)
-		printf("argv[%d] = \"%s\"\n", i, argv[i]);
-	return 0;
-}
+```
 ```
 
-`mkscripts.sh`（檔案：[`mkscripts.sh`](../small-project/lwn-w01-how-programs-run/examples/shebang/mkscripts.sh)）建立實驗用的腳本：
+---
 
-```sh
-#!/bin/sh
-# 建立 LWN 導讀第 1 週的實驗腳本（在這個資料夾裡執行：sh mkscripts.sh）
-# opt.sh：#! 行的直譯器後面帶三個選項，看 kernel 怎麼把它們交給直譯器
-printf '#!./show_args -a -b -c\n' > opt.sh
-# s0～s6：一層包一層的腳本。s0 的直譯器是 show_args，s1 的直譯器是 s0，依此類推
-printf '#!./show_args\n' > s0
-for i in 1 2 3 4 5 6; do
-	printf '#!./s%d\n' $((i - 1)) > s$i
-done
-chmod +x opt.sh s0 s1 s2 s3 s4 s5 s6
-```
-
-準備（`#!./show_args` 是相對路徑，相對於**執行時的目前目錄**，所以以下都在這個資料夾裡執行；用 bash 執行）：
-
-```sh
-gcc -Wall -Wextra show_args.c -o show_args   # 編出直譯器
-sh mkscripts.sh                              # 建立 opt.sh 與 s0～s6
-```
-
-**① `#!` 行的選項不會被拆開：整串變成一格**
-
-```sh
-./opt.sh x y; echo "exit=$?"    # opt.sh 的第一行是 #!./show_args -a -b -c
-```
-
-```text
-argv[0] = "./show_args"
-argv[1] = "-a -b -c"
-argv[2] = "./opt.sh"
-argv[3] = "x"
-argv[4] = "y"
-exit=0
-```
-
-- 第 2 行：`-a -b -c` 是**一格**，不是三格。Linux 的 `binfmt_script` 把直譯器名後面的整段當成一個參數（原文的讀者留言有討論：其他作業系統拆法不一樣）。
-- 順序就是第三節第 6 段講的：直譯器、`#!` 行的參數、腳本路徑，最後才是使用者打的 `x`、`y`。
-- 原本的 `argv[0]`（`./opt.sh`）沒有留在第 0 格，換成直譯器名；腳本路徑是 kernel 另外放進去的。
-
-> 課後討論：[第九節第 1 章〈`./opt.sh x y` 的 argv 是怎麼來的：`pathname` 和 `argv[0]` 是兩回事〉](#1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事)
-
-**② 一層包一層：5 層可以**
-
-```sh
-cat s4; ./s4; echo "exit=$?"    # s4 的直譯器是 s3，s3 的是 s2……s0 的是 show_args
-```
-
-```text
-#!./s3
-argv[0] = "./show_args"
-argv[1] = "./s0"
-argv[2] = "./s1"
-argv[3] = "./s2"
-argv[4] = "./s3"
-argv[5] = "./s4"
-exit=0
-```
-
-- 第 1 行是 `cat s4` 印的 `#!` 行。
-- 每經過一層腳本，那一層的路徑就被擠進 `argv`：最後跑起來的是 `show_args`，它看得到整條鏈。
-- `s4` 到 `show_args` 中間經過 `s4`、`s3`、`s2`、`s1`、`s0` 五個腳本，也就是改寫了 5 次。
-
-**③ 6 層就失敗：`ELOOP`**
-
-```sh
-./s5; echo "exit=$?"            # 比 s4 多包一層
-```
-
-```text
-bash: ./s5: ./s4: bad interpreter: Too many levels of symbolic links
-exit=126
-```
-
-- 錯誤訊息是 bash 印的：`execve` 失敗、`errno` 是 `ELOOP`，`strerror` 翻成「Too many levels of symbolic links」——明明沒有符號連結，因為 kernel 借用了這個錯誤碼。
-- 上限寫在現在的 `fs/exec.c` 的 `exec_binprm()` 裡：註解說允許 5 層改寫，`depth > 5` 就回傳 `-ELOOP`。跟 ② 的 5 層對得上。
-- `exit=126` 是 bash 的慣例：「找到了檔案但執行不了」。
-
-**④ 本機的 `binfmt_misc`**：已移到[第 7 段 ¶4 後面的〈🔬 動手：本機的 `binfmt_misc`〉](#第-7-段miscellaneous-interpreter-detection-binfmt_miscc用設定檔加新格式)，邊讀邊做。
-
-## 五、2015 年到現在改了什麼
+## 四、2015 年到現在改了什麼
 
 原文的原始碼連結都指向 3.18 版。2026-11-09 對照主線（torvalds/linux 的 master）的原始碼：
 
@@ -835,12 +742,12 @@ exit=126
 | `#!` 行太長就靜靜截斷 | 直譯器**路徑**被截斷時回傳 `-ENOEXEC`（註解：不要執行被截斷的直譯器路徑）；只有參數被截斷是允許的 | 不會因為截斷而執行到錯的程式 |
 | 都不認得時試著載入 `binfmt-XXXX` 模組 | 這段已經拿掉 | — |
 | 有 a.out、em86、SOM 等格式 | `fs/Kconfig.binfmt` 只剩 ELF、ELF FDPIC、腳本、flat、misc | 老格式都移除了 |
-| 層數上限在 `search_binary_handler()` 的遞迴 | 改成 `exec_binprm()` 裡的迴圈，`depth > 5` 回傳 `-ELOOP` | 行為一樣（第四節 ②③） |
+| 層數上限在 `search_binary_handler()` 的遞迴 | 改成 `exec_binprm()` 裡的迴圈，`depth > 5` 回傳 `-ELOOP` | 行為一樣（第三節第 2 段〈🔬 動手 E、F〉） |
 | （第二篇）`flush_old_exec()` | 改名 `begin_new_exec()` | 下週讀第二篇時會用到 |
 
 **教訓**：LWN 的舊文章觀念通常還對，但**函式名、常數、檔案路徑會變**。讀舊文章時，搭配現在的原始碼對照（之後 K0 編好 kernel，就直接在自己的原始碼樹裡 `grep`）。
 
-## 六、術語表
+## 五、術語表
 
 | 英文 | 中文說明 |
 |---|---|
@@ -854,35 +761,35 @@ exit=126
 | `ELOOP` | 「太多層」的錯誤碼，這裡指腳本包太多層 |
 | contributed article | 外部作者投稿、LWN 編輯過的文章（相對於 LWN 編輯自己寫的） |
 
-## 七、社群觀察
+## 六、社群觀察
 
 - **作者 David Drysdale**：文章開頭的 `execveat()` 是他當時正在提交的 patch，動機之一是讓 Capsicum 這類沙箱不必靠 `/proc` 也能做 `fexecve()`；這個系統呼叫後來在 **Linux 3.19** 合進主線（本機 `man 2 execveat` 的 HISTORY 一節寫「Linux 3.19」）。
   這是一個常見的路：**為了實作一個新功能讀懂了一段程式碼，順手寫成文章**；LWN 刊登外部投稿，這也是在社群累積能見度的一種方法。
 - **讀者留言**（原文頁面底下）：
-  - 一串討論 `#!` 行的參數在不同作業系統怎麼拆（Linux 整串當一格、有的系統會拆開），大家推薦 Sven Mascheck 整理的各系統差異頁面。第四節 ① 就是 Linux 的行為。
-  - 2019 年有人回報文章裡的原始碼連結壞了——這正是第五節講的「舊文章的連結與名字會變」。
+  - 一串討論 `#!` 行的參數在不同作業系統怎麼拆（Linux 整串當一格、有的系統會拆開），大家推薦 Sven Mascheck 整理的各系統差異頁面。第三節第 2 段〈🔬 動手 D〉就是 Linux 的行為。
+  - 2019 年有人回報文章裡的原始碼連結壞了——這正是第四節講的「舊文章的連結與名字會變」。
 - **誰在維護這一塊**：kernel 原始碼根目錄的 `MAINTAINERS` 檔裡有 exec／binfmt 相關的一段，寫著誰負責收這些檔案的 patch。到 K1 學會 `get_maintainer.pl` 之後，對 `fs/exec.c` 跑一次就查得到（這份導讀沒有先查，留給你到時候自己查）。
 
-## 八、讀完要能回答的問題
+## 七、讀完要能回答的問題
 
 > 在對話裡回答，Claude 批改；不排間隔複習。
 
 1. `execve()` 執行一個 `#!` 腳本時，kernel 為什麼要讀檔案開頭的一段到 `buf`？`binfmt_script` 認出 `#!` 之後做了哪三件事（改寫什麼、換掉什麼、然後呢）？
-   > **參考答案**【[第三節第 4 段〈Binary format handler iteration〉、第 6 段〈Script invocation〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)、[第九節第 1 章](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事)】（2026-11-10～11 對話中作答，判定：對——「然後呢」那一點在對話裡補答正確）
+   > **參考答案**【[第三節第 4 段〈Binary format handler iteration〉、第 6 段〈Script invocation〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)】（2026-11-10～11 對話中作答，判定：對——「然後呢」那一點在對話裡補答正確）
    > 核心關鍵：
    > 1. `buf` 是檔案開頭的一段，kernel 拿它一個一個問格式處理器（`linux_binfmt`）認不認得，靠開頭的 byte（例如 `#!`、ELF 的魔數）決定由誰載入。
    > 2. 改寫 `argv`：丟掉原本的 `argv[0]`，往前插入腳本路徑、`#!` 行的參數、直譯器名。
    > 3. 把這次要執行的檔案換成直譯器。
    > 4. 重讀直譯器的開頭到 `buf`，**再問一輪**格式處理器（直譯器是 ELF 就由 ELF 處理器載入；又是腳本就再改寫一次）。
    >
-   > 詳細說明：這一切都在**同一次** `execve` 系統呼叫裡發生，不是又呼叫一次 `execve`（`strace` 只看得到 `opt.sh` 那一次）。因為第 4 點會一直遞迴，kernel 設了上限：改寫超過 5 次就回傳 `ELOOP`（第四節 ②③ 的 `s4` 成功、`s5` 失敗）。
-2. 用第四節 ① 的輸出說明：`#!./show_args -a -b -c` 的腳本執行時，直譯器收到的 `argv` 為什麼是那個順序？`-a -b -c` 為什麼是一格？
-   > **參考答案**【[第三節第 6 段〈Script invocation〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)、[第九節第 1 章](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事)】（2026-11-10 對話中作答，判定：對）
+   > 詳細說明：這一切都在**同一次** `execve` 系統呼叫裡發生，不是又呼叫一次 `execve`（`strace` 只看得到執行腳本的那一次）。因為第 4 點會一直遞迴，kernel 設了上限：改寫超過 5 次就回傳 `ELOOP`（第三節第 2 段〈🔬 動手 E、F〉的 `wrapper5` 成功、`wrapper6` 失敗）。
+2. 用第三節第 2 段〈🔬 動手 D〉的輸出說明：`./do_execve ./wrapper_args`（`wrapper_args` 第一行是 `#!./show_info -a -b -c`）執行時，直譯器收到的 `argv` 為什麼是那個順序？`-a -b -c` 為什麼是一格？（2026-11-30 改用 `do_execve` 的實驗；原題用已刪除的第四節 `opt.sh`，11-10 對話中作答，判定：對）
+   > **參考答案**【[第三節第 2 段〈🔬 動手 D〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#第-2-段the-view-from-user-space從使用者空間看)、[第 6 段〈Script invocation〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)】
    > 核心關鍵：
-   > 1. 順序是 kernel 改寫出來的：丟掉原本的 `argv[0]`，往前依序插入腳本路徑、`#!` 行的參數、直譯器名，所以是「直譯器 → `-a -b -c` → `./opt.sh` → `x` `y`」。
+   > 1. 順序是 kernel 改寫出來的：丟掉原本的 `argv[0]`（`zero`），往前依序插入腳本路徑、`#!` 行的參數、直譯器名，所以是「`./show_info` → `-a -b -c` → `./wrapper_args` → `one` `two`」。
    > 2. `binfmt_script` 只在直譯器名後面切一次，後面整段當成**一個**參數，所以 `-a -b -c` 是一格（shell 碰到空白就切，kernel 不會）。
    >
-   > 詳細說明：shell 送出的是 `execve("./opt.sh", ["./opt.sh","x","y"])`，`-a -b -c` 寫在檔案裡、shell 沒讀；插進去的腳本路徑取自 `execve` 的第一個參數 `pathname`，不是原本的 `argv[0]`（第九節第 1 章對照 2 用 `exec -a FAKE` 證明）。其他作業系統對 `#!` 參數的拆法不同（第七節〈讀者留言〉）。
+   > 詳細說明：`do_execve` 送出的是 `execve("./wrapper_args", ["zero","one","two"], …)`；插進去的腳本路徑取自 `execve` 的第一個參數 `pathname`，不是原本的 `argv[0]`——所以 `zero` 整個消失，`./wrapper_args` 照樣出現。其他作業系統對 `#!` 參數的拆法不同（第六節〈社群觀察〉）。
 3. `binfmt_misc` 跟 `binfmt_script` 都是「找一支直譯器來執行這個檔案」，兩者差在哪裡（怎麼認出檔案、誰決定用哪支直譯器）？
    > **參考答案**【[第三節第 7 段〈Miscellaneous interpreter detection〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#三分段導讀)、[第三節第 7 段〈🔬 動手：本機的 `binfmt_misc`〉](../html/lwn/LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.html#第-7-段miscellaneous-interpreter-detection-binfmt_miscc用設定檔加新格式)】（2026-11-11 對話中作答，判定：大致對——缺 `binfmt_misc` 怎麼認出檔案、規則由誰註冊）
    > 核心關鍵：
@@ -891,401 +798,3 @@ exit=126
    > 3. `binfmt_misc` 的直譯器寫在**註冊的規則**裡，由系統管理者（root）在**執行期**寫進 `/proc/sys/fs/binfmt_misc/register` 決定，不是由檔案決定。
    >
    > 詳細說明：本機的 `python3.12` 規則來自 `python3.12-minimal` 套件裝的 `/usr/lib/binfmt.d/python3.12.conf`（一行 `:python3.12:M::\xcb\x0d\x0d\x0a::/usr/bin/python3.12:`），開機時 `systemd-binfmt.service` 讀它、寫進 `register`；`register` 的權限是 `--w-------`，只有 root 能寫。兩者都是 binfmt 處理器，都會把要執行的檔案換成直譯器、再問一輪。
-
-## 九、課後討論
-
-追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。
-
-- [第 1 章](#1-optsh-x-y-的-argv-是怎麼來的pathname-和-argv0-是兩回事)：`./opt.sh x y` 的 argv 是怎麼來的：`pathname` 和 `argv[0]` 是兩回事
-
-### 1. `./opt.sh x y` 的 argv 是怎麼來的：`pathname` 和 `argv[0]` 是兩回事
-
-> - 2026-11-10 提問：「我看不懂 how program get run 那個筆記裏 ./opt.sh那個例子爲什麼打印出來是這樣?」
-> - 2026-11-10 提問：「我不理解對照2, FAKE 爲什麼會沒出現?執行的時候不是execve(FAKE, [FAKE, ./opt.sh, x, y]...?」
-> - 2026-11-10 提問：「可能要先解釋exec -a 是什麼?」
->
-> 正文出處：[第四節〈在本機實際看一次〉的 ①〈`#!` 行的選項不會被拆開：整串變成一格〉](#四在本機實際看一次)，以及[第三節第 6 段〈Script invocation〉](#三分段導讀)講的改寫順序。
-
-**結論：拆參數、排參數的是 kernel，不是 shell。shell 只呼叫一次 `execve(pathname, argv)`；kernel 讀到 `#!` 後，丟掉原本的 `argv[0]`，往前依序插入「`pathname`」「`#!` 行的參數（整串一格）」「直譯器名」，再改去執行直譯器。腳本路徑取自 `pathname`，不是原本的 `argv[0]`——兩者平常相同，所以看不出來。**
-
-以下實驗都用正文第四節的 `show_args.c`、`mkscripts.sh`（在 [`small-project/lwn-w01-how-programs-run/examples/shebang/`](../small-project/lwn-w01-how-programs-run/examples/shebang/) 裡，先照正文〈準備〉編出 `show_args`、跑 `sh mkscripts.sh`），在那個資料夾裡用 bash 執行。`opt.sh` 只有一行：
-
-```sh
-#!./show_args -a -b -c
-```
-
-#### 先認識工具：bash 的 `exec` 與 `exec -a`
-
-`exec` 是 bash 的內建命令（builtin），`help exec` 的文法：
-
-```text
-exec [-cl] [-a name] [command [argument ...]] [redirection ...]
-```
-
-- `command [argument ...]`：要執行的程式與參數，跟平常打命令一樣。
-- 選項（`help exec` 列出的**全部 3 個**）：
-  - `-a name`：把 `name` 當成新程式的第 0 個參數（`argv[0]`）。
-  - `-c`：用空的環境變數執行。
-  - `-l`：在 `argv[0]` 前面加一個 `-`（登入 shell 就是靠開頭的 `-` 認出自己是登入 shell）。
-- `[redirection ...]`：沒給 `command`、只給重導向時（例如 `exec > log.txt`），重導向直接套用在目前這個 shell 上。
-- 執行不了 `command` 時，非互動的 shell 會直接結束（除非設了 `shopt -s execfail`）。
-
-**① 不加 `exec`：shell 還在**
-
-```sh
-bash -c './show_args hi; echo "back in shell"'   # 平常的執行方式
-```
-
-```text
-argv[0] = "./show_args"
-argv[1] = "hi"
-back in shell
-```
-
-- shell 先分出一個子行程，由子行程去 `execve`；shell 本身還在，所以 `show_args` 結束後第 3 行的 `back in shell` 印得出來。（「分出子行程」就是 `fork`，第 ② 站才教，這裡知道有這一步就好。）
-
-**② 加 `exec`：shell 被換掉**
-
-```sh
-bash -c 'exec ./show_args hi; echo "back in shell"'   # 同一行，前面加 exec
-```
-
-```text
-argv[0] = "./show_args"
-argv[1] = "hi"
-```
-
-- 沒有 `back in shell`：`exec` 不分子行程，是 bash **自己**呼叫 `execve`，這個行程裡的程式從 bash 換成 `show_args`；`show_args` 結束，行程就結束了，沒有人去跑後面的 `echo`。這就是 `help exec` 寫的 "Replace the shell with the given command"。
-
-**③ 加 `-a FAKE`：自己決定 `argv[0]`**
-
-```sh
-bash -c 'exec -a FAKE ./show_args hi'   # 執行的還是 show_args，只換 argv[0]
-```
-
-```text
-argv[0] = "FAKE"
-argv[1] = "hi"
-```
-
-- 平常 shell 把你打的命令名自動放進 `argv[0]`，你改不了；`exec -a` 是 bash 讓你自己填 `argv[0]` 的方法。正文[第三節第 2 段](#三分段導讀)說過：kernel 不檢查 `argv[0]`，呼叫者愛填什麼就填什麼。
-
-**④ 外面加括號：只換掉子 shell**
-
-```sh
-bash -c '(exec -a FAKE ./show_args hi); echo "back in shell"'   # ( ) 開一個子 shell
-```
-
-```text
-argv[0] = "FAKE"
-argv[1] = "hi"
-back in shell
-```
-
-- `( … )` 開一個子 shell，被 `exec` 換掉的是子 shell，外面的 shell 還在，所以第 3 行印得出來。在互動終端機實驗時要這樣寫，不然你的 shell 被換掉，`show_args` 跑完終端機就關了。
-
-**⑤ 用 `strace` 看兩種寫法送出的 `execve`**
-
-```sh
-strace -f -e trace=execve bash -c './show_args hi; exec -a FAKE ./show_args hi'   # -f 連子行程一起追；只看 execve
-```
-
-```text
-[pid 16536] execve("./show_args", ["./show_args", "hi"], 0x5a208f162b20 /* 89 vars */) = 0
-execve("/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/show_args", ["FAKE", "hi"], 0x5a208f163cd0 /* 88 vars */) = 0
-```
-
-（只留下這兩行；`strace` 還會印出 bash 本身的 `execve`、`show_args` 的輸出和行程結束訊息。路徑是 Claude 跑實驗的暫存資料夾。）
-
-- 第 1 行是 ① 的寫法：開頭有 `[pid 16536]`，是分出來的子行程呼叫的；`pathname` 和 `argv[0]` 都是 `./show_args`。
-- 第 2 行是 `exec -a FAKE` 的寫法：沒有 `[pid …]`，是 bash 本身呼叫的。**第一個參數 `pathname` 仍是 `show_args` 的路徑，只有 `argv[0]` 變成 `FAKE`。**
-
-`execve(pathname, argv, envp)` 的前兩個參數**各管各的**：
-
-| 參數 | 是什麼 | kernel 怎麼用 |
-|---|---|---|
-| `pathname` | 要執行的**檔案** | 真的去打開它；不存在就回 `ENOENT` |
-| `argv` | 交給新程式的**一串字串** | 不檢查內容，原樣（或照 `#!` 改寫後）放上新程式的堆疊 |
-
-平常 shell 把兩者填成一樣的字（都是 `./opt.sh`），所以很容易誤以為是同一個東西；`exec -a` 讓它們不一樣（bash 這時把 `pathname` 填成完整路徑，是 bash 實作的細節，跟這裡的重點無關）。
-
-#### `./opt.sh x y` 的四個步驟
-
-**步驟一：shell 只呼叫一次 `execve`**
-
-```sh
-strace -f -e trace=execve bash -c './opt.sh x y'   # 看 bash 送出的 execve
-```
-
-```text
-execve("/usr/bin/bash", ["bash", "-c", "./opt.sh x y"], 0x7ffd32b257e8 /* 89 vars */) = 0
-execve("./opt.sh", ["./opt.sh", "x", "y"], 0x5ff0dd64fb00 /* 89 vars */) = 0
-```
-
-（只留下 `execve` 那兩行。）
-
-- 第 1 行是 `strace` 啟動 bash 本身，不用管。
-- 第 2 行：bash 用空白把 `./opt.sh x y` 切成三格，`argv` 是 `["./opt.sh", "x", "y"]`。`-a -b -c` 還沒出現，它寫在檔案**裡面**，bash 沒讀這個檔。
-- 這裡只有 `opt.sh` 一次 `execve`，沒有 `show_args` 的：換成 `show_args` 是 kernel 在**同一次** `execve` 裡面做的，不是另一次系統呼叫。
-
-**步驟二：kernel 讀檔案開頭，認出 `#!`**
-
-kernel 把 `opt.sh` 開頭讀進 `linux_binprm` 的 `buf`，看到 `#!./show_args -a -b -c`，由 `binfmt_script` 處理。它只切**第一個空白**：
-
-- 之前的 `./show_args` 是直譯器；
-- 之後的**整段** `"-a -b -c"` 是**一個**參數。
-
-**步驟三：改寫 `argv`**（倒著往前插，所以結果的順序是 直譯器 → `#!` 參數 → 腳本路徑 → 使用者的參數）
-
-1. 丟掉原本的 `argv[0]`（`"./opt.sh"`）→ `["x", "y"]`
-2. 往前插入**腳本路徑，取自 `pathname`** → `["./opt.sh", "x", "y"]`
-3. 往前插入 `#!` 行的參數 → `["-a -b -c", "./opt.sh", "x", "y"]`
-4. 往前插入直譯器名 → `["./show_args", "-a -b -c", "./opt.sh", "x", "y"]`
-
-**步驟四：換成直譯器，再問一輪**
-
-要執行的檔案換成 `./show_args`，重讀它的開頭、再問一輪格式處理器；這次是 ELF，正常載入。`show_args` 照順序印出收到的 `argv`，就是正文 ① 的輸出：
-
-```text
-argv[0] = "./show_args"
-argv[1] = "-a -b -c"
-argv[2] = "./opt.sh"
-argv[3] = "x"
-argv[4] = "y"
-```
-
-圖一：`./opt.sh x y` 從 shell 到 `show_args`（`argv` 的值對應上面步驟一的 `strace` 與步驟四的輸出）
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant B as bash
-    participant K as kernel（execve）
-    participant S as binfmt_script
-    participant E as binfmt_elf
-    participant P as show_args
-    B->>K: execve("./opt.sh",<br/>["./opt.sh","x","y"])
-    K->>K: 讀 opt.sh 開頭到 buf
-    K->>S: 認得嗎？（開頭是 #!）
-    S->>S: 切出直譯器 ./show_args<br/>與一個參數 "-a -b -c"
-    S->>S: 丟掉 argv[0]，往前插入<br/>pathname、"-a -b -c"、./show_args
-    S->>K: 改執行 ./show_args，再問一輪
-    K->>E: 認得嗎？（開頭是 ELF）
-    E->>P: 載入並開始執行
-    P->>P: 印出 ["./show_args","-a -b -c",<br/>"./opt.sh","x","y"]
-```
-
-這張圖要看的是：從 bash 的角度只有第 1 步一次 `execve`；第 2～8 步全在 kernel 裡，`argv` 是在第 5 步被改寫的。
-
-#### 對照 1：同一串交給 shell，就會拆成三格
-
-```sh
-./show_args -a -b -c ./opt.sh x y   # 把 kernel 組出來的那串，自己在 shell 打一次
-```
-
-```text
-argv[0] = "./show_args"
-argv[1] = "-a"
-argv[2] = "-b"
-argv[3] = "-c"
-argv[4] = "./opt.sh"
-argv[5] = "x"
-argv[6] = "y"
-```
-
-- 第 2～4 行：`-a`、`-b`、`-c` 各一格。差別只在**誰切字串**：shell 碰到空白就切；kernel 的 `#!` 只切第一個空白，後面整段一格。
-
-#### 對照 2：腳本路徑取自 `pathname`，不是原本的 `argv[0]`
-
-```sh
-bash -c '(exec -a FAKE ./opt.sh x y)'   # 把 argv[0] 故意填成 FAKE
-```
-
-```text
-argv[0] = "./show_args"
-argv[1] = "-a -b -c"
-argv[2] = "/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/opt.sh"
-argv[3] = "x"
-argv[4] = "y"
-```
-
-這時 bash 送出的 `execve` 是：
-
-```sh
-strace -f -e trace=execve bash -c '(exec -a FAKE ./opt.sh x y)'   # 看 exec -a 送出什麼
-```
-
-```text
-[pid 16350] execve("/tmp/claude-1000/-home-set-work-Projects-github-good-note/3a7662e2-acb7-4ecf-8b91-9b4fc9be975c/scratchpad/opt/opt.sh", ["FAKE", "x", "y"], 0x59aaabc11b10 /* 89 vars */) = 0
-```
-
-（只留下這一行。）
-
-- 常見的誤會是以為送出的是 `execve(FAKE, [FAKE, ./opt.sh, x, y])`。實際上：`pathname` 還是 `opt.sh` 的路徑（`FAKE` 不是檔案，填進去 kernel 會找不到）；`-a FAKE` 是**取代**第 0 格，不是多插一格，所以 `argv` 是 `["FAKE", "x", "y"]`。
-- 套上步驟三：第 1 步丟掉 `argv[0]`，`FAKE` 就在這裡消失；第 2 步插入的腳本路徑取自 `pathname`，所以第 3 行的 `argv[2]` 是完整路徑。
-- 這就是正文 ① 那句「腳本路徑是 kernel 另外放進去的」的證據：平常 `pathname` 與 `argv[0]` 一樣，看不出腳本路徑是從哪一個來的；把 `argv[0]` 換成 `FAKE`，結果 `FAKE` 沒出現，出現的是 `pathname`。
-
-## 十、commit message 精讀
-
-這週讀原文第 1 段 ¶1 提到的那一個系統呼叫——作者自己送進 kernel 的 `execveat()`。原文說他是做這個 patch 時把 `execve` 讀了一遍；這則 commit message 就是他說服維護者「為什麼需要它」的那份說明。
-
-> commit：[`51f39a1f0cea1cacf8c787f652f26dfee9611874`](https://github.com/torvalds/linux/commit/51f39a1f0cea1cacf8c787f652f26dfee9611874)（作者 David Drysdale；Linux 3.19；13 個檔案 +145 −15，最多的是 [`fs/exec.c`](https://github.com/torvalds/linux/blob/51f39a1f0cea1cacf8c787f652f26dfee9611874/fs/exec.c) +100 −13）。
-> （放在第十節，是因為這篇已經有第九節〈課後討論〉；規則是新的一節接在最後，不重排舊的編號。）
-
-### 1. 完整的 commit message
-
-```text
-syscalls: implement execveat() system call
-
-This patchset adds execveat(2) for x86, and is derived from Meredydd
-Luff's patch from Sept 2012 (https://lkml.org/lkml/2012/9/11/528).
-
-The primary aim of adding an execveat syscall is to allow an
-implementation of fexecve(3) that does not rely on the /proc
-filesystem, at least for executables (rather than scripts).  The
-current glibc version of fexecve(3) is implemented via /proc, which
-causes problems in sandboxed or otherwise restricted environments.
-
-Given the desire for a /proc-free fexecve() implementation, HPA
-suggested (https://lkml.org/lkml/2006/7/11/556) that an execveat(2)
-syscall would be an appropriate generalization.
-
-Also, having a new syscall means that it can take a flags argument
-without back-compatibility concerns.  The current implementation just
-defines the AT_EMPTY_PATH and AT_SYMLINK_NOFOLLOW flags, but other
-flags could be added in future -- for example, flags for new namespaces
-(as suggested at https://lkml.org/lkml/2006/7/11/474).
-
-Related history:
- - https://lkml.org/lkml/2006/12/27/123 is an example of someone
-   realizing that fexecve() is likely to fail in a chroot environment.
- - http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=514043 covered
-   documenting the /proc requirement of fexecve(3) in its manpage, to
-   "prevent other people from wasting their time".
- - https://bugzilla.redhat.com/show_bug.cgi?id=241609 described a
-   problem where a process that did setuid() could not fexecve()
-   because it no longer had access to /proc/self/fd; this has since
-   been fixed.
-
-This patch (of 4):
-
-Add a new execveat(2) system call.  execveat() is to execve() as
-openat() is to open(): it takes a file descriptor that refers to a
-directory, and resolves the filename relative to that.
-
-In addition, if the filename is empty and AT_EMPTY_PATH is specified,
-execveat() executes the file to which the file descriptor refers.  This
-replicates the functionality of fexecve(), which is a system call in
-other UNIXen, but in Linux glibc it depends on opening
-"/proc/self/fd/<fd>" (and so relies on /proc being mounted).
-
-The filename fed to the executed program as argv[0] (or the name of the
-script fed to a script interpreter) will be of the form "/dev/fd/<fd>"
-(for an empty filename) or "/dev/fd/<fd>/<filename>", effectively
-reflecting how the executable was found.  This does however mean that
-execution of a script in a /proc-less environment won't work; also,
-script execution via an O_CLOEXEC file descriptor fails (as the file
-will not be accessible after exec).
-
-Based on patches by Meredydd Luff.
-
-Signed-off-by: David Drysdale
-Cc: Meredydd Luff
-Cc: Shuah Khan
-Cc: Eric W. Biederman
-Cc: Andy Lutomirski
-Cc: Alexander Viro
-Cc: Thomas Gleixner
-Cc: Ingo Molnar
-Cc: H. Peter Anvin
-Cc: Kees Cook
-Cc: Arnd Bergmann
-Cc: Rich Felker
-Cc: Christoph Hellwig
-Cc: Michael Kerrisk
-Signed-off-by: Andrew Morton
-Signed-off-by: Linus Torvalds
-```
-
-（GitHub 網頁把內文的換行壓平了，這裡照 kernel 慣例每行約 72 字重排、段落照內容分；文字一字不改。trailer 原本後面都有 email，這裡拿掉。）
-
-### 2. 格式：這則比上週那則多了什麼
-
-| 部分 | 這則的內容 | 說明 |
-|---|---|---|
-| **標題** | `syscalls: implement execveat() system call` | `子系統: ` ＋ 祈使句（`implement`，動詞原形） |
-| **系列說明**（cover letter） | 從 `This patchset adds…` 到 `Related history` 的清單 | 一組 patch（這組有 4 個）的總說明：**為什麼**需要這個功能、以前誰提過、相關的 bug。Andrew Morton 收 patch 時把它併進第一個 patch 的 commit message 裡 |
-| **這個 patch 的說明** | `This patch (of 4):` 之後 | 這一個 patch 做了什麼、行為細節、已知的限制 |
-| **致謝** | `Based on patches by Meredydd Luff.` | 根據別人的舊 patch 改寫時要寫明 |
-| **trailer** | 1 個作者的 Signed-off-by、13 個 Cc、2 個收的人的 Signed-off-by | 見下面 |
-
-trailer 的路徑：作者 David Drysdale 簽名 → 副本寄給 13 個相關的人（系統呼叫、安全、man page 的維護者，例如 Michael Kerrisk 是 man page 維護者、Kees Cook 管安全加固）→ Andrew Morton 收進他的 `-mm` 樹並簽名 → Linus Torvalds 合進主線並簽名。**每經過一個人的手就多一個 Signed-off-by**，所以從 trailer 讀得出這個 patch 走了哪條路。
-
-### 3. 逐句讀
-
-**系列說明**
-
-| 原文 | 中文 |
-|---|---|
-| This patchset adds execveat(2) for x86, and is derived from Meredydd Luff's patch from Sept 2012. | 這組 patch 替 x86 加上 `execveat(2)`，是從 Meredydd Luff 2012 年 9 月的 patch 改來的。 |
-| The primary aim of adding an execveat syscall is to allow an implementation of fexecve(3) that does not rely on the /proc filesystem, at least for executables (rather than scripts). | 加 `execveat` 的主要目的，是讓 `fexecve(3)` 可以不靠 `/proc` 檔案系統來實作——至少對執行檔（不是腳本）是這樣。 |
-| The current glibc version of fexecve(3) is implemented via /proc, which causes problems in sandboxed or otherwise restricted environments. | 目前 glibc 的 `fexecve(3)` 是透過 `/proc` 實作的，這在沙箱或其他受限制的環境裡會出問題。 |
-| Given the desire for a /proc-free fexecve() implementation, HPA suggested that an execveat(2) syscall would be an appropriate generalization. | 既然大家想要一個不用 `/proc` 的 `fexecve()`，HPA（H. Peter Anvin）建議：做一個 `execveat(2)` 系統呼叫，會是恰當的一般化做法。 |
-| Also, having a new syscall means that it can take a flags argument without back-compatibility concerns. | 另外，開一個新的系統呼叫，就能加一個旗標參數，不必擔心向下相容。 |
-| The current implementation just defines the AT_EMPTY_PATH and AT_SYMLINK_NOFOLLOW flags, but other flags could be added in future. | 目前只定義了 `AT_EMPTY_PATH` 和 `AT_SYMLINK_NOFOLLOW` 兩個旗標，但以後可以再加別的（例如跟新的命名空間有關的）。 |
-| Related history: … | 相關的歷史：有人發現 `fexecve()` 在 chroot 環境裡大概會失敗；Debian 有個 bug 要求在 man page 寫明它需要 `/proc`，「免得別人白費時間」；Red Hat 有個 bug 是做過 `setuid()` 的行程因為碰不到 `/proc/self/fd` 而不能 `fexecve()`（這個已經修好了）。 |
-
-**這個 patch 的說明**
-
-| 原文 | 中文 |
-|---|---|
-| Add a new execveat(2) system call. | 新增 `execveat(2)` 系統呼叫。（祈使句，跟標題同一個語氣） |
-| execveat() is to execve() as openat() is to open(): it takes a file descriptor that refers to a directory, and resolves the filename relative to that. | `execveat()` 之於 `execve()`，就像 `openat()` 之於 `open()`：它拿一個指向目錄的檔案描述符，檔名從那個目錄算起。 |
-| In addition, if the filename is empty and AT_EMPTY_PATH is specified, execveat() executes the file to which the file descriptor refers. | 另外，檔名是空字串而且指定了 `AT_EMPTY_PATH` 時，`execveat()` 執行的就是那個 fd 本身指向的檔案。 |
-| This replicates the functionality of fexecve(), which is a system call in other UNIXen, but in Linux glibc it depends on opening "/proc/self/fd/<fd>". | 這就是 `fexecve()` 的功能；它在別的 Unix 上是系統呼叫，但在 Linux 的 glibc 裡要靠打開 `/proc/self/fd/<fd>`（所以需要掛載 `/proc`）。 |
-| The filename fed to the executed program as argv[0] … will be of the form "/dev/fd/<fd>" … or "/dev/fd/<fd>/<filename>", effectively reflecting how the executable was found. | 交給被執行程式當 `argv[0]` 的檔名（或交給直譯器的腳本名），會是 `/dev/fd/<fd>`（檔名空的時候）或 `/dev/fd/<fd>/<檔名>` 這種形式，等於反映出「這個執行檔是怎麼找到的」。 |
-| This does however mean that execution of a script in a /proc-less environment won't work; also, script execution via an O_CLOEXEC file descriptor fails. | 不過這也表示：在沒有 `/proc` 的環境裡執行腳本會失敗；透過設了 `O_CLOEXEC` 的 fd 執行腳本也會失敗（exec 之後那個 fd 已經關了，直譯器打不開腳本）。 |
-
-- 最後一句接回第 1 週：腳本要靠直譯器**再打開一次**腳本檔（第 6 段 ¶3 的 `argv` 改寫，腳本路徑就是 `/dev/fd/<fd>`），而 `/dev/fd` 是連到 `/proc/self/fd` 的。這就是 `execveat` 說「至少對執行檔」的原因。
-- `X is to Y as A is to B`（X 之於 Y，就像 A 之於 B）：英文說明新介面最常用的類比句型。
-- `This does however mean that …`：`does` 是強調，「不過這**確實**表示……」——commit message 講限制時常用。
-
-### 4. 對照程式碼
-
-[`fs/exec.c`](https://github.com/torvalds/linux/blob/51f39a1f0cea1cacf8c787f652f26dfee9611874/fs/exec.c) 新增的系統呼叫入口（縮排照 kernel 風格重排；GPL）：
-
-```c
-SYSCALL_DEFINE5(execveat,
-		int, fd, const char __user *, filename,
-		const char __user *const __user *, argv,
-		const char __user *const __user *, envp,
-		int, flags)
-{
-	int lookup_flags = (flags & AT_EMPTY_PATH) ? LOOKUP_EMPTY : 0;
-
-	return do_execveat(fd,
-			   getname_flags(filename, lookup_flags, NULL),
-			   argv, envp, flags);
-}
-```
-
-- `SYSCALL_DEFINE5` 定義一個 5 個參數的系統呼叫；比 `execve` 多了最前面的 `fd` 和最後面的 `flags`。
-- 只做一件事：有 `AT_EMPTY_PATH` 就允許空檔名（`LOOKUP_EMPTY`），然後交給共用的 `do_execveat()`——`execve` 也改成走同一條路，所以第 1 週講的 `linux_binprm`、輪流問格式處理器，兩個系統呼叫完全共用。
-
-### 5. 生字
-
-| 字 | 這裡的意思 |
-|---|---|
-| patchset | 一組 patch |
-| derive (be derived from) | 從……衍生、改來 |
-| aim | 目的 |
-| rely on | 依賴 |
-| sandboxed | 在沙箱裡的 |
-| restricted | 受限制的 |
-| generalization | 一般化（把特例推廣成通用的做法） |
-| back-compatibility（backward compatibility） | 向下相容 |
-| replicate | 複製、重現（功能） |
-| effectively | 實際上、等於 |
-| reflect | 反映 |
-
-還有不認得的字，寫進 [`small-project/lwn-w01-how-programs-run/README.md`〈生字〉](../small-project/lwn-w01-how-programs-run/README.md#生字)。

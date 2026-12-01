@@ -4,13 +4,13 @@
 > 日期：2026-11-16
 > 原文：David Drysdale，[How programs get run: ELF binaries](https://lwn.net/Articles/631631/)，LWN.net，2015-02-04（免費公開）。上一篇是第 1 週的 [How programs get run](https://lwn.net/Articles/630727/)（[導讀](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md)）
 > 情境：第 1 週導讀預告「下週接著讀第二篇」；這篇剛好也接上第 10 課的函式指標操作表（`struct linux_binfmt`）
-> 適用範圍：原文以 Linux 3.18 為準；跟 2026-11-16 主線（7.4-rc3）不同的地方整理在[第五節](#五2015-年到現在改了什麼)。本機實驗是 Ubuntu 24.04、gcc 13.3
+> 適用範圍：原文以 Linux 3.18 為準；跟 2026-11-16 主線（7.4-rc3）不同的地方整理在[第四節](#四2015-年到現在改了什麼)。本機實驗是 Ubuntu 24.04、gcc 13.3
 > 對應檔案：範例在 [`small-project/lwn-w02-elf-binaries/`](../small-project/lwn-w02-elf-binaries/README.md)，會進 git
 
 **一句話結論：ELF 處理器只看程式標頭（program header）裡的三種：`PT_LOAD` 告訴 kernel 把檔案哪幾段映射到哪裡、`PT_INTERP` 告訴它還要載入哪支動態載入器、`PT_GNU_STACK` 決定堆疊能不能執行；
 清掉舊程式、映射好新程式、在堆疊頂端排好 `argc`／`argv`／`envp`／輔助向量（auxv）之後，把「回到使用者空間時的 `%rip`」改成進入點——動態連結的程式，這個進入點是 `ld.so` 的，不是你的 `main`。**
 
-> 這篇是**逐段對照的導讀**：照原文的順序，每一段原文先引一句英文關鍵句，再用中文把整段完整重述（不是全文翻譯：原文有版權）；讀完[第三節](#三分段導讀)就不必再開原網頁。導讀的問題（[第八節](#八讀完要能回答的問題)）在對話裡回答，不排間隔複習。
+> 這篇是**逐段對照的導讀**：照原文的順序，每一段原文先引一句英文關鍵句，再用中文把整段完整重述（不是全文翻譯：原文有版權）；讀完[第三節](#三分段導讀)就不必再開原網頁。導讀的問題（[第七節](#七讀完要能回答的問題)）在對話裡回答，不排間隔複習。
 
 ---
 
@@ -19,13 +19,10 @@
 - [一、為什麼選這篇](#一為什麼選這篇)
 - [二、讀之前要知道的](#二讀之前要知道的)
 - [三、分段導讀](#三分段導讀)
-- [四、在本機實際看一次](#四在本機實際看一次)
-- [五、2015 年到現在改了什麼](#五2015-年到現在改了什麼)
-- [六、術語表](#六術語表)
-- [七、社群觀察](#七社群觀察)
-- [八、讀完要能回答的問題](#八讀完要能回答的問題)
-- [九、課後討論](#九課後討論)
-- [十、commit message 精讀](#十commit-message-精讀)
+- [四、2015 年到現在改了什麼](#四2015-年到現在改了什麼)
+- [五、術語表](#五術語表)
+- [六、社群觀察](#六社群觀察)
+- [七、讀完要能回答的問題](#七讀完要能回答的問題)
 
 ---
 
@@ -82,7 +79,7 @@ flowchart TD
 ```
 
 - 看三個地方：kernel 只映射**程式本身和 `ld.so`**，`libc` 是 `ld.so` 回到使用者空間後自己載入的；「清掉舊程式」是不能回頭的那一刻；整個 kernel 方框都在同一次 `execve` 裡，`execve`「返回」就到了新程式的第一個指令。
-- 函式名照原文（3.18）；現在主線「清掉舊程式」和大半的「設定新程式」都併進 `begin_new_exec()`，見[第五節](#五2015-年到現在改了什麼)。接在這張圖前面的是第 1 週[第三節的總覽圖](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md#三分段導讀)。
+- 函式名照原文（3.18）；現在主線「清掉舊程式」和大半的「設定新程式」都併進 `begin_new_exec()`，見[第四節](#四2015-年到現在改了什麼)。接在這張圖前面的是第 1 週[第三節的總覽圖](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md#三分段導讀)。
 
 ### 第 1 段：（開頭，沒有標題）接上一篇
 
@@ -247,7 +244,7 @@ Program Headers:
 - 4 個 `LOAD` 就是 kernel 要映射的 4 段，權限分別是 `R`、`R E`（程式碼）、`R`、`RW`（資料）。
 - 最後一個 `LOAD` 的 `MemSiz` `0x268` 比 `FileSiz` `0x260` 多 8 byte：這 8 byte 就是 `.bss`（檔案裡沒有，載入時補 0）——原文說的「BSS 只存長度」。
 - `INTERP` 那一列直接寫出要的直譯器；`GNU_STACK` 的旗標是 `RW`，沒有 `E`：堆疊不可執行。
-- `GNU_PROPERTY` 是原文沒提到的第四種，現在的 kernel 也會看（第五節）。
+- `GNU_PROPERTY` 是原文沒提到的第四種，現在的 kernel 也會看（第四節）。
 
 **¶4**
 
@@ -447,7 +444,7 @@ env -i ENVVAR1=1 ENVVAR2=2 ./stackdump zero one two   # env -i 清空環境，�
 - 指標指去的字串都在 `0x7ffc2592bf..` 那一帶，比 auxv 還高——第 1 週講的「字串先複製到堆疊最頂端」。
 - auxv 每一項 16 byte（`id` 8 byte＋值 8 byte），到 `AT_NULL` 結束。值用十六進位印：`AT_PAGESZ` `0x1000` 就是 4096、`AT_UID` `0x3e8` 就是 1000、`AT_PHENT` `0x38` 就是 56（一個 64 位元程式標頭的大小），跟原文的數字一樣。
 - `AT_RANDOM`、`AT_PLATFORM` 指去的 `0x7ffc2592b019`、`0x7ffc2592b029` 在 auxv 上面一點點、字串區下面——原文說的「放不進 8 byte 的東西先推上去」。
-- 跟原文（2015）比，多了 `AT_MINSIGSTKSZ`、`AT_HWCAP2`、`AT_RSEQ_FEATURE_SIZE`、`AT_RSEQ_ALIGN`，見[第五節](#五2015-年到現在改了什麼)。
+- 跟原文（2015）比，多了 `AT_MINSIGSTKSZ`、`AT_HWCAP2`、`AT_RSEQ_FEATURE_SIZE`、`AT_RSEQ_ALIGN`，見[第四節](#四2015-年到現在改了什麼)。
 
 圖一：把上面的輸出畫成堆疊（位址取自上面那次執行，高位址在上）：
 
@@ -481,7 +478,6 @@ env -i ENVVAR1=1 ENVVAR2=2 ./stackdump zero one two   # env -i 清空環境，�
 
 重點：「表」（`argc`、兩個指標陣列、auxv）在下面，「表指去的資料」（字串、隨機 byte）在上面；中間的空隙大小每次不同，但程式從 `%rsp` 往上照指標走就全部找得到。
 
-> 課後討論：[第九節第 1 章〈堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 `%rsp` 往下減不衝突〉](#1-堆疊往下長程式往上讀kernel-排初始堆疊跟組合語言的-rsp-往下減不衝突)
 
 **¶6**
 
@@ -672,17 +668,18 @@ Linux 上每一支程式都要經過 `execve()` 這道門，所以它值得好�
 - `enough X to V` 是一組：「夠（拿來）做 V 的 X」。中文：「只要懂到能把各段載入記憶體的程度就夠了」。
 - **帶走的句型**：`only need just enough X to V`（只需要剛好夠做 V 的 X）。
 
+### 生字
 
-## 四、在本機實際看一次
+讀這篇〈分段導讀〉的英文關鍵句與〈句型拆解〉時，不認得的英文字寫在下面（一行一個，可以附上在哪一則看到，例如 `interpreter（第 2 段 ¶5）`），用 `python3 tools/serve.py` 開這一頁就能直接打字、儲存。寫完跟 Claude 說，單字本沒有的字會排進[英文單字排程](../learning/英文單字排程.md)〈新字佇列〉技術類的最前面。這不是測驗，不批改。
 
-> 2026-11-30 起，這一節的實驗都搬進〈分段導讀〉，標「🔬 動手」，讀一段做一段：
->
-> - 準備（`stackdump.c`）與 ③ 程式標頭：[第 2 段 ¶3 後面](#第-2-段the-elf-formatelf-格式)
-> - ① 新程式一開始的堆疊：[第 4 段 ¶5 後面](#第-4-段populating-the-stack-the-auxiliary-vector-environment-and-arguments把堆疊排好)
-> - ② 靜態連結的 `AT_BASE`：[第 5 段 ¶3 後面](#第-5-段dynamically-linked-programs動態連結的程式)
-> - ④ 第一個指令在 `ld.so` 裡：[第 5 段 ¶4 後面](#第-5-段dynamically-linked-programs動態連結的程式)
+#### 生字：不認得的英文字，一行一個
 
-## 五、2015 年到現在改了什麼
+```
+```
+
+---
+
+## 四、2015 年到現在改了什麼
 
 2026-11-16 對照主線（torvalds/linux master，`Makefile` 寫 7.4-rc3）的 `fs/exec.c`、`fs/binfmt_elf.c`、`include/linux/binfmts.h`：
 
@@ -690,7 +687,7 @@ Linux 上每一支程式都要經過 `execve()` 這道門，所以它值得好�
 |---|---|---|
 | `flush_old_exec()` 清掉舊程式 | 改名 **`begin_new_exec()`**，而且吸收了原本在 `setup_new_exec()` 的大半：決定能不能 dump、設 `comm`、`flush_signal_handlers()`、關掉 close-on-exec 的 fd（`close_cloexec_files()`） | 讀原始碼時找新名字；`setup_new_exec()` 還在，但只剩記憶體配置（`arch_pick_mmap_layout()`）這類事 |
 | `install_exec_creds()` 另外裝身分 | 這個函式已經沒有了；`commit_creds()` 和兩個 LSM hook 都在 `begin_new_exec()` 裡 | 身分在「不能回頭」的那一刻一起換 |
-| `buf` 前 128 byte | 256 byte（第 1 週[第五節](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md#五2015-年到現在改了什麼)） | — |
+| `buf` 前 128 byte | 256 byte（第 1 週[第四節](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md#四2015-年到現在改了什麼)） | — |
 | 程式標頭在 `load_elf_binary()` 裡讀 | 拆出 `load_elf_phdrs()`；每一段的映射與 BSS 補 0 拆成 `elf_load()` | 函式變短 |
 | 只看 `PT_INTERP`、`PT_GNU_STACK` | 另外看 **`PT_GNU_PROPERTY`**（例如 x86 的 CET／IBT、arm64 的 BTI 這類硬體保護要不要開）和架構專用的 `PT_LOPROC`～`PT_HIPROC` | 第 2 段〈🔬 ③〉的 `GNU_PROPERTY` 那一列 |
 | auxv 到 `AT_SYSINFO_EHDR` 為止 | 多了 `AT_HWCAP2`／`AT_HWCAP3`／`AT_HWCAP4`、`AT_BASE_PLATFORM`、`AT_EXECFD`、`AT_RSEQ_FEATURE_SIZE`／`AT_RSEQ_ALIGN`；x86 另外有 `AT_MINSIGSTKSZ` | 第 4 段〈🔬 ①〉看得到其中 4 個 |
@@ -700,7 +697,7 @@ Linux 上每一支程式都要經過 `execve()` 這道門，所以它值得好�
 
 **教訓**（跟第 1 週一樣）：觀念沒變，名字和切法變了。這次最大的變化是「哪個函式做哪件事」重新分了一次：以「從這裡開始失敗也不能回到舊程式」為界，前面的都收進 `begin_new_exec()`。
 
-## 六、術語表
+## 五、術語表
 
 | 英文 | 中文說明 |
 |---|---|
@@ -717,16 +714,16 @@ Linux 上每一支程式都要經過 `execve()` 這道門，所以它值得好�
 | `comm` | kernel 記的行程名字（`ps`、`/proc/<pid>/comm` 看到的） |
 | point of no return | `exec` 過程中「之後失敗也無法回到舊程式」的那一刻 |
 
-## 七、社群觀察
+## 六、社群觀察
 
 - **同一位作者的系列文**：第 1 週介紹過作者 David Drysdale 為了 `execveat()` 讀懂了這一段。兩篇連著寫，這篇比第一篇深，原始碼連結密到幾乎每一步都有行號——好的 LWN 教學文就是「帶著讀原始碼」。
 - **讀者留言**：
   - 有人修正文章：`AT_SYSINFO_EHDR` 指的是 vDSO 裡的 **ELF 標頭**，不是「vDSO 那一頁的開頭」（以前另一個 `AT_SYSINFO` 才是指頁的開頭）。作者就在留言區接受指正——社群的技術討論就是這樣，錯了被糾正很正常。
   - 有人問「位址 0 放空頁」是不是要明確開啟才會發生；作者回覆：只有透過 `personality()` 設了特定的舊 Unix 相容模式才會開，setuid／setgid 程式會清掉它。
   - 有人貼了一個只有 45 byte、回傳 42 的 ELF 程式（手工擠出來的最小執行檔），當作「kernel 最少需要什麼」的有趣延伸。
-- **主線一直在整理這一段**：2015 年到現在，函式被改名、拆開、重新劃分責任（第五節）。到 K1 學 `git log -- fs/exec.c` 之後，可以自己看是哪些 patch 做的、commit message 怎麼說理由。
+- **主線一直在整理這一段**：2015 年到現在，函式被改名、拆開、重新劃分責任（第四節）。到 K1 學 `git log -- fs/exec.c` 之後，可以自己看是哪些 patch 做的、commit message 怎麼說理由。
 
-## 八、讀完要能回答的問題
+## 七、讀完要能回答的問題
 
 > 在對話裡回答，Claude 批改；不排間隔複習。
 
@@ -738,7 +735,7 @@ Linux 上每一支程式都要經過 `execve()` 這道門，所以它值得好�
    > 3. `PT_GNU_STACK`：堆疊能不能執行。
    > 4. BSS 的內容全是 0，存一堆 0 沒有資訊，只要知道多大，載入時給全 0 的頁就好（`MemSiz` 比 `FileSiz` 多出的部分）。
    >
-   > 詳細說明：第 2 段〈🔬 ③〉最後一個 `LOAD` 的 `MemSiz` `0x268` 比 `FileSiz` `0x260` 多 8 byte，就是 `.bss`。現在的 kernel 另外也看 `PT_GNU_PROPERTY`（第五節），但原文講的是這三種。
+   > 詳細說明：第 2 段〈🔬 ③〉最後一個 `LOAD` 的 `MemSiz` `0x268` 比 `FileSiz` `0x260` 多 8 byte，就是 `.bss`。現在的 kernel 另外也看 `PT_GNU_PROPERTY`（第四節），但原文講的是這三種。
 2. 用第 4 段〈🔬 ①〉的輸出說明：新程式開始時 `%rsp` 指著什麼？從那裡往高位址依序是哪幾塊？字串和隨機空隙的位置每次不同，程式為什麼還找得到 `envp` 和 auxv？
    > **參考答案**【[第三節第 4 段〈Populating the stack〉](../html/lwn/LWN導讀-02-How-programs-get-run-ELF-binaries-kernel怎麼把ELF載入記憶體並跳進去.html#三分段導讀)、[第三節第 4 段〈🔬 ①〉、圖一](../html/lwn/LWN導讀-02-How-programs-get-run-ELF-binaries-kernel怎麼把ELF載入記憶體並跳進去.html#第-4-段populating-the-stack-the-auxiliary-vector-environment-and-arguments把堆疊排好)】
    > 核心關鍵：
@@ -755,202 +752,3 @@ Linux 上每一支程式都要經過 `execve()` 這道門，所以它值得好�
    > 3. kernel 把程式的進入點放在 auxv 的 `AT_ENTRY`，`ld.so` 從那裡讀到。
    >
    > 詳細說明：第 5 段〈🔬 ④〉的 `starti` 停在 `ld-linux-x86-64.so.2` 的 `_start`，映射表裡只有 `stackdump`、vDSO、`ld.so`、堆疊。靜態連結的程式沒有 `PT_INTERP`，第一個指令就是自己的 `_start`（`0x401790`，等於 `AT_ENTRY`），`AT_BASE` 是 0。
-
-## 九、課後討論
-
-追問與延伸討論集中在這一節，正文被問到的地方放一行連結指過來。
-
-- [第 1 章](#1-堆疊往下長程式往上讀kernel-排初始堆疊跟組合語言的-rsp-往下減不衝突)：堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 `%rsp` 往下減不衝突
-
-### 1. 堆疊往下長、程式往上讀：kernel 排初始堆疊跟組合語言的 `%rsp` 往下減不衝突
-
-> 2026-11-22 課後提問：「我發現lwn堆疊都是往上對,但我在看組語的時候常常見rsp往下減」
-> 正文出處：[第三節第 4 段〈🔬 動手 ①〉的圖一](#第-4-段populating-the-stack-the-auxiliary-vector-environment-and-arguments把堆疊排好)（「程式從 `%rsp` 往上照指標走」）、[第三節第 4 段〈Populating the stack〉](#三分段導讀)
-
-**結論：堆疊「長」的方向一直是往下（位址變小），kernel 排初始堆疊時也一樣；正文說的「往上」是程式「讀」這張表的方向——`argv` 是陣列，照索引走本來就是往高位址。**
-
-#### 長：kernel 也是往下放
-
-照時間順序，新程式的初始堆疊是這樣排出來的：
-
-1. 第 1 週[第三節第 3 段](./LWN導讀-01-How-programs-get-run-kernel怎麼決定一個檔案怎麼執行.md#三分段導讀)：檔名、環境變數、`argv` 的**字串**先放在最上面；
-2. 本篇第三節第 4 段：**往下**放平台字串 `"x86_64"`、16 個隨機 byte；
-3. 再**往下**要一塊空間，放 auxv、`envp` 指標陣列、`argv` 指標陣列、`argc`，`%rsp` 指著最底下的 `argc`。
-
-越晚放的越低——跟第 5 課[第二節〈堆疊：`%rsp` 指著頂端，往低位址長〉](../c/x86-64組合語言入門二-call與ret、堆疊框、參數與呼叫慣例.md#二堆疊rsp-指著頂端往低位址長)的規則一樣。程式開始跑以後，`_start`、`__libc_start_main`、`main` 的堆疊框、每一次 `call`，都接在 `argc` **下面**繼續往下長；組合語言裡的 `sub $…, %rsp`、`push` 就是這一段。
-
-#### 讀：陣列照索引走，就是往上
-
-`argv` 是陣列，`argv[1]` 一定在 `argv[0]` 的高位址那邊（第 3 課[第一節〈陣列：一段連續、同型別的格子〉](../c/陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#一陣列一段連續同型別的格子)）。程式拿到 `%rsp` 之後，`argc` → `argv[0]` → `argv[1]` → … → `envp` → auxv 一路是**往上**讀；這是讀一張已經排好的表，`%rsp` 沒有動。
-
-#### 實測：`down.c`
-
-印出字串、指標陣列、`argc`，以及 `main` 和它呼叫的函式的區域變數各在哪裡。`down.c`（檔案：[`down.c`](../small-project/lwn-w02-elf-binaries/examples/down/down.c)）完整原始碼：
-
-```c
-#include <stdio.h>
-
-static void callee(void)
-{
-	int y = 2;
-	printf("callee 的 y     %p\n", (void *)&y);
-}
-
-int main(int argc, char **argv)
-{
-	int x = 1;
-	printf("argv[0] 字串    %p\n", (void *)argv[0]);
-	printf("argv[1] 那一格  %p\n", (void *)&argv[1]);
-	printf("argv[0] 那一格  %p\n", (void *)&argv[0]);
-	printf("argc 那一格     %p\n", (void *)((long *)argv - 1));
-	printf("main 的 x       %p\n", (void *)&x);
-	callee();
-	return argc - 1;
-}
-```
-
-```sh
-gcc -O0 -Wall -Wextra down.c -o down   # -O0：x、y 一定放在堆疊上
-env -i ./down one                      # 清空環境、給一個參數
-```
-
-```text
-argv[0] 字串    0x7fff081fefe6
-argv[1] 那一格  0x7fff081fd260
-argv[0] 那一格  0x7fff081fd258
-argc 那一格     0x7fff081fd250
-main 的 x       0x7fff081fd124
-callee 的 y     0x7fff081fd0f4
-```
-
-- 6 行的位址由上往下一路變小：kernel 最早放的字串最高，`argc` 是 kernel 放的最後一格，`main` 的 `x`、`callee` 的 `y` 是程式跑起來後才放的，更低。這就是「往下長」。
-- 第 2、3 行：`argv[1]` 那一格比 `argv[0]` 那一格大 8 byte。照索引讀是往上，這就是「往上讀」。
-- `argc`（`…d250`）到 `x`（`…d124`）中間隔了約 300 byte：進 `main` 之前先經過 `_start`、`__libc_start_main`，它們的堆疊框夾在中間。
-- 結束狀態是 1（`return argc - 1`，`argc` 是 2），只是讓 `argc` 有被用到，不是錯誤。
-
-圖一：把上面的輸出畫成堆疊（高位址在上，跟正文圖一同一個畫法）：
-
-```text
- 高位址
- 0x7fff081fefe6  "./down\0" …       ① kernel 最早放（第 1 週）
-        ⋮        隨機 byte、auxv、envp …
- 0x7fff081fd260  argv[1]   ▲         ③ 程式照索引往上讀
- 0x7fff081fd258  argv[0]   │
- 0x7fff081fd250  argc      │ ◀── 新程式開始時 %rsp 指這裡（② kernel 最後放的一格）
-        ⋮        _start、__libc_start_main 的堆疊框
- 0x7fff081fd124  main 的 x   │
- 0x7fff081fd0f4  callee 的 y ▼        ④ 程式跑起來後繼續往下長（sub、push、call）
- 低位址
-```
-
-重點：①②④ 是「放」的順序，一路往下；③ 是「讀」的方向，往上。圖的上下只是約定：正文圖一和第 5 課的堆疊圖都把高位址畫在上面，記住「上面＝高位址」，往下長就是位址變小。
-
-## 十、commit message 精讀
-
-這週讀一則改 `exec` 的 commit，主題是第 3 段 ¶3【段 3-3】那一句「從這一步開始，失敗也回不去舊程式了」：kernel 用一個旗標 `point_of_no_return`（不歸點）記住「已經過了那一刻」，這則 commit 把設旗標的地方往前移。
-
-> commit：[`6834e0bb41bbe144d42b8cd843f3ee30bfe2c825`](https://github.com/torvalds/linux/commit/6834e0bb41bbe144d42b8cd843f3ee30bfe2c825)（作者 Eric W. Biederman；只改 [`fs/exec.c`](https://github.com/torvalds/linux/blob/6834e0bb41bbe144d42b8cd843f3ee30bfe2c825/fs/exec.c) +5 −7）。
-> 這時原文的 `flush_old_exec()` 已經改名叫 `begin_new_exec()`（見[第五節](#五2015-年到現在改了什麼)），所以 diff 裡看到的是新名字。
-> （放在第十節，是因為這篇已經有第九節〈課後討論〉；規則是新的一節接在最後，不重排舊的編號。）
-
-### 1. 完整的 commit message
-
-```text
-exec: Set the point of no return sooner
-
-Make the code more robust by marking the point of no return sooner.
-This ensures that future code changes don't need to worry about how
-they return errors if they are past this point.
-
-This results in no actual change in behavior as __do_execve_file does
-not force SIGSEGV when there is a pending fatal signal pending past
-the point of no return.  Further the only error returns from de_thread
-and exec_mmap that can occur result in fatal signals being pending.
-
-Reviewed-by: Kees Cook
-Link: https://lkml.kernel.org/r/87sgga5klu.fsf_-_@x220.int.ebiederm.org
-Signed-off-by: Eric W. Biederman
-```
-
-（GitHub 網頁把內文的換行壓平了，這裡照 kernel 慣例每行約 72 字重排、段落照內容分；文字一字不改。trailer 原本後面有 email，這裡拿掉。）
-
-### 2. 格式
-
-| 部分 | 這則的內容 | 說明 |
-|---|---|---|
-| **標題** | `exec: Set the point of no return sooner` | 子系統 `exec`，祈使句 `Set`（有些子系統習慣冒號後大寫開頭，有些小寫，跟著那個子系統的歷史走） |
-| **第一段** | 做了什麼、好處是什麼 | `Make the code more robust by …`：改動＋理由 |
-| **第二段** | 為什麼這樣改**不會改變行為** | 重構類的 commit 一定要說明「行為不變」的根據，維護者才敢收 |
-| **trailer** | `Reviewed-by`、`Link`、`Signed-off-by` | 見下面 |
-
-- `Reviewed-by: Kees Cook`：他**仔細審過**程式碼，認為正確。比上週的 `Acked-by`（同意這個方向）強。
-- `Link:`：這個 patch 在郵件論壇上的討論串網址，之後的人可以去看當初的討論。
-- `Signed-off-by: Eric W. Biederman`：作者。他當時也負責整理 exec 這一塊的 patch，放在自己的樹裡、再請 Linus 用 pull 合併；pull 合併不會在每個 commit 加 Signed-off-by，所以這則只有一個。
-
-### 3. 逐句讀
-
-| 原文 | 中文 |
-|---|---|
-| Make the code more robust by marking the point of no return sooner. | 提早標記不歸點，讓程式碼更穩健。 |
-| This ensures that future code changes don't need to worry about how they return errors if they are past this point. | 這保證以後改程式碼的人，只要是在這個點之後，就不用擔心要怎麼回傳錯誤。 |
-| This results in no actual change in behavior as __do_execve_file does not force SIGSEGV when there is a pending fatal signal pending past the point of no return. | 這實際上不改變行為，因為過了不歸點之後，如果已經有一個待處理的致命訊號，`__do_execve_file` 不會再強制送 `SIGSEGV`。 |
-| Further the only error returns from de_thread and exec_mmap that can occur result in fatal signals being pending. | 而且，`de_thread` 和 `exec_mmap` 可能發生的錯誤返回，都只會造成「有致命訊號待處理」的結果。 |
-
-- **為什麼要有不歸點**：舊的記憶體放掉之後（第 3 段 ¶3），就算後面失敗，也沒有舊程式可以回去了，`execve()` 不能像平常一樣回傳 −1。kernel 的做法是：過了不歸點之後出錯，就直接讓行程收到 `SIGSEGV` 死掉。旗標 `point_of_no_return` 就是用來判斷「這個錯誤要回傳，還是要殺掉行程」。
-- **為什麼提早不改變行為**：提早的那一段裡會出錯的只有 `de_thread`（殺掉其他執行緒，第 3 段 ¶3 第一項）和 `exec_mmap`（換上新的記憶體），而它們出錯時都已經有致命訊號在等著了，行程反正會死；所以把旗標提早設，結果一樣。第二段就是在講這個。
-- **原文有一個重複的字**：`a pending fatal signal pending`——`pending` 寫了兩次。跟上週的 `implements` 一樣，連資深維護者的 commit message 也有這種小錯，照樣被收進去。
-- `This results in no actual change in behavior`：「這不會造成實際的行為改變」——重構類 commit 的標準句子，值得背。`result in X`（造成 X）和第二句的 `result in fatal signals being pending` 是同一個片語。
-- `Further`：放在句首當「而且、再者」（＝ Furthermore），後面原文沒加逗號。
-
-### 4. 對照程式碼
-
-[`fs/exec.c`](https://github.com/torvalds/linux/blob/6834e0bb41bbe144d42b8cd843f3ee30bfe2c825/fs/exec.c) 的完整 diff（縮排照 kernel 風格重排；GPL）：
-
-```diff
-@@ -1304,6 +1304,11 @@ int begin_new_exec(struct linux_binprm * bprm)
- 	struct task_struct *me = current;
- 	int retval;
- 
-+	/*
-+	 * Ensure all future errors are fatal.
-+	 */
-+	bprm->point_of_no_return = true;
-+
- 	/*
- 	 * Make this the only thread in the thread group.
- 	 */
-@@ -1326,13 +1331,6 @@ int begin_new_exec(struct linux_binprm * bprm)
- 	if (retval)
- 		goto out;
- 
--	/*
--	 * With the new mm installed it is completely impossible to
--	 * fail and return to the original process. If anything from
--	 * here on returns an error, the check in __do_execve_file()
--	 * will SEGV current.
--	 */
--	bprm->point_of_no_return = true;
--
- 	bprm->mm = NULL;
- 
- #ifdef CONFIG_POSIX_TIMERS
-```
-
-- `-` 開頭的行是刪掉的、`+` 開頭的是加上的。設旗標那一行從「換上新記憶體之後」搬到 `begin_new_exec()` 的**最開頭**、殺掉其他執行緒（`Make this the only thread in the thread group`）之前。
-- 刪掉的那段註解本身就是很好的英文教材：*With the new mm installed it is completely impossible to fail and return to the original process.*（新的 mm 裝上之後，就完全不可能失敗並回到原本的行程）——`With X installed`（X 裝好之後）、`it is impossible to V`（不可能 V）。
-- 新的註解只有一句：*Ensure all future errors are fatal.*（確保之後所有的錯誤都是致命的）——祈使句，跟 commit 標題同一種語氣。
-
-### 5. 生字
-
-| 字 | 這裡的意思 |
-|---|---|
-| point of no return | 不歸點（過了就回不去的那一刻） |
-| robust | 穩健的、不容易壞的 |
-| ensure | 確保 |
-| worry about | 擔心 |
-| result in | 造成、導致 |
-| pending | 待處理的、還沒送達的（訊號） |
-| fatal | 致命的 |
-| further（句首） | 而且、再者 |
-
-還有不認得的字，寫進 [`small-project/lwn-w02-elf-binaries/README.md`〈生字〉](../small-project/lwn-w02-elf-binaries/README.md#生字)。

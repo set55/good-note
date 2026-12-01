@@ -4,24 +4,22 @@
 > 日期：2026-11-23
 > 原文：Neil Brown，[Object-oriented design patterns in the kernel, part 1](https://lwn.net/Articles/444910/)，LWN.net，2011-06-01（免費公開）。下一篇（part 2）講「資料的繼承」，也就是第 11 課要教的 `container_of`
 > 情境：第 10 課[第七節〈操作表：裝滿函式指標的 `struct`〉](../c/struct與函式指標-記憶體版面與對齊、union、enum、const與操作表.md#操作表裝滿函式指標的-struct)剛教完；這篇是 kernel 老手整理「操作表在 kernel 裡實際怎麼用、哪些用法好、哪些不好」
-> 適用範圍：原文以 Linux 2.6.39 為準；跟本機 7.0 標頭檔不同的地方整理在[第五節](#五2011-年到現在改了什麼)。本機實驗是 Ubuntu 24.04、gcc 13.3
+> 適用範圍：原文以 Linux 2.6.39 為準；跟本機 7.0 標頭檔不同的地方整理在[第四節](#四2011-年到現在改了什麼)。本機實驗是 Ubuntu 24.04、gcc 13.3
 > 對應檔案：範例在 [`small-project/lwn-w03-oo-patterns/`](../small-project/lwn-w03-oo-patterns/README.md)，會進 git
 
 **一句話結論：kernel 的「類別」就是一張 `const` 的操作表（vtable），物件裡只放一個指向它的指標；表裡只放函式指標，預設行為最好明寫成函式，而不是留 NULL 讓每個呼叫端去檢查。**
 
-> 這篇是**逐段對照的導讀**：照原文的順序，每一段原文先引一句英文關鍵句，再用中文把整段完整重述（不是全文翻譯：原文有版權）；讀完[第三節](#三分段導讀)就不必再開原網頁。導讀的問題（[第八節](#八讀完要能回答的問題)）在對話裡回答，不排間隔複習。
+> 這篇是**逐段對照的導讀**：照原文的順序，每一段原文先引一句英文關鍵句，再用中文把整段完整重述（不是全文翻譯：原文有版權）；讀完[第三節](#三分段導讀)就不必再開原網頁。導讀的問題（[第七節](#七讀完要能回答的問題)）在對話裡回答，不排間隔複習。
 
 ## 目錄
 
 - [一、為什麼選這篇](#一為什麼選這篇)
 - [二、讀之前要知道的](#二讀之前要知道的)
 - [三、分段導讀](#三分段導讀)
-- [四、在本機實際看一次](#四在本機實際看一次)
-- [五、2011 年到現在改了什麼](#五2011-年到現在改了什麼)
-- [六、術語表](#六術語表)
-- [七、社群觀察](#七社群觀察)
-- [八、讀完要能回答的問題](#八讀完要能回答的問題)
-- [九、commit message 精讀](#九commit-message-精讀)
+- [四、2011 年到現在改了什麼](#四2011-年到現在改了什麼)
+- [五、術語表](#五術語表)
+- [六、社群觀察](#六社群觀察)
+- [七、讀完要能回答的問題](#七讀完要能回答的問題)
 
 ---
 
@@ -49,7 +47,7 @@
 
 原文有七個部分：沒有標題的引言，加上 Method Dispatch、NULL function pointers、Members other than function pointers、Combining Methods for different objects、Directly embedded function pointers、Method Dispatch Summary 六個小標題。〈Combining Methods…〉的後半講「函式指標該放在哪一個物件上」，自成一題，這裡拆成第 6 段；〈Directly embedded…〉和〈Summary〉合成第 7 段，所以下面一樣是 7 段（2026-11-27 重讀原文，更正原本「那段夾在第 4、5 個小標題之間」的說法）。下面照原文順序逐段對照：原文每一段是一則（¶1、¶2……），先引那段的一句英文關鍵句，再用中文把整段完整講一遍。原文的圖重畫在對應的那一則，下面附原圖連結；kernel 檔案連到原文根據的版本（v2.6.39）。
 
-**這篇不畫總覽流程圖**：原文是設計準則的整理（哪種寫法好、為什麼），不是帶著讀一條程式碼路徑，也沒有先後順序或狀態轉換，用第五節的表與第 7 段的摘要表比較清楚。
+**這篇不畫總覽流程圖**：原文是設計準則的整理（哪種寫法好、為什麼），不是帶著讀一條程式碼路徑，也沒有先後順序或狀態轉換，用第四節的表與第 7 段的摘要表比較清楚。
 
 ### 第 1 段：引言——kernel 的物件導向長什麼樣
 
@@ -718,16 +716,18 @@ sizeof(struct obj_vtable)   = 16
 - 一句裡三個被動式（`is used`、`is used`、`is requested`）：技術寫作常用被動，因為重點是「機制」，不是「誰」去用。
 - **帶走的句型**：`X is not used; instead, Y is used to V.`（不用 X，改用 Y 來做 V）。分號＋`instead` 是寫 commit message 說明「改了什麼」的常用講法。
 
+### 生字
 
-## 四、在本機實際看一次
+讀這篇〈分段導讀〉的英文關鍵句與〈句型拆解〉時，不認得的英文字寫在下面（一行一個，可以附上在哪一則看到，例如 `interpreter（第 2 段 ¶5）`），用 `python3 tools/serve.py` 開這一頁就能直接打字、儲存。寫完跟 Claude 說，單字本沒有的字會排進[英文單字排程](../learning/英文單字排程.md)〈新字佇列〉技術類的最前面。這不是測驗，不批改。
 
-> 2026-11-30 起，這一節的實驗都搬進〈分段導讀〉，標「🔬 動手」，讀一段做一段：
->
-> - ① NULL 當預設 vs `_DEFAULTS` 巨集：[第 3 段 ¶8 後面](#第-3-段null-function-pointers表裡的-null-是什麼意思)
-> - ② 呼叫端檢查 NULL，組合語言多了什麼：[第 3 段 ¶10 後面](#第-3-段null-function-pointers表裡的-null-是什麼意思)
-> - ③ 函式指標放在每個物件裡 vs 共用一張表：[第 6 段 ¶4 後面](#第-6-段函式指標該放在哪一個物件上沒有標題的那段)
+#### 生字：不認得的英文字，一行一個
 
-## 五、2011 年到現在改了什麼
+```
+```
+
+---
+
+## 四、2011 年到現在改了什麼
 
 2026-11-23 對照本機 `linux-hwe-7.0-headers-7.0.0-43` 的 `include/`（Ubuntu 的標頭檔套件，只有標頭、沒有 `.c`，所以只能查定義、查不到呼叫端）：
 
@@ -743,7 +743,7 @@ sizeof(struct obj_vtable)   = 16
 
 **教訓**：準則還在、例子換了名字。讀舊 LWN 時，用 `grep` 對照現在的標頭檔，很快就知道哪些還成立。
 
-## 六、術語表
+## 五、術語表
 
 | 英文 | 中文說明 |
 |---|---|
@@ -758,14 +758,14 @@ sizeof(struct obj_vtable)   = 16
 | mixin | 掛在別的物件上的一組附加功能 |
 | bit-rot | 程式碼沒人維護、慢慢跟現實脫節 |
 
-## 七、社群觀察
+## 六、社群觀察
 
 - **作者是誰**：Neil Brown 長年維護 md（軟體 RAID）與 kernel 的 NFS 伺服器，所以第 4 段拿 RAID 的 `mdk_personality` 當範本、mixin 拿 NFS 匯出當例子——寫自己最熟的子系統。這是 LWN 的**客座文章**（guest article），不是編輯寫的。
 - **讀者的留言進了正文**：`_DEFAULTS` 巨集的技巧來自讀者 wahern 在 LWN 的一則留言，作者寫進這篇並註明出處。LWN 留言區常有這種品質的內容。
 - **這是「整理慣例」的文章**，不是規格：作者自己說很多放法是歷史的意外，也承認 NULL 檢查實際上到處都是。kernel 沒有一份「物件導向規範」，只有慣例；讀懂慣例，review 別人的 patch 時才知道「這裡為什麼要你改成 `const`」「為什麼不要傳 `void *`」。
 - **系列文**：這篇屬於 LWN 的「Linux kernel design patterns」系列（[系列首篇](https://lwn.net/Articles/336224/)，2009），part 2 講資料繼承。
 
-## 八、讀完要能回答的問題
+## 七、讀完要能回答的問題
 
 > 在對話裡回答，Claude 批改；不排間隔複習。
 
@@ -795,113 +795,3 @@ sizeof(struct obj_vtable)   = 16
    > 2. 不能宣告 `const`：有 `list_head`，註冊時要改它的指標。
    >
    > 詳細說明：`max_xfer` 是每個裝置的資料，應該放在物件（裝置的 `struct`）裡，或做成一個函式讓表回答。`owner`、`name` 本身不必改，所以要 `const` 的話，可以把串列拆到另一個註冊用的 `struct`——這是設計上的取捨，原文沒有規定。
-
-## 九、commit message 精讀
-
-這週讀原文第 3 段 ¶2 提到的那一則：替 `struct regulator_ops` 加 `set_voltage_time_sel()` 的 commit。它正好示範原文講的「**漸進開發**：操作表加一格，呼叫端先檢查 NULL」。
-
-> commit：[`77af1b2641faf45788a0d480db94082ebee931dc`](https://github.com/torvalds/linux/commit/77af1b2641faf45788a0d480db94082ebee931dc)（作者 Linus Walleij；改了 [`drivers/regulator/core.c`](https://github.com/torvalds/linux/blob/77af1b2641faf45788a0d480db94082ebee931dc/drivers/regulator/core.c) +25、[`include/linux/regulator/driver.h`](https://github.com/torvalds/linux/blob/77af1b2641faf45788a0d480db94082ebee931dc/include/linux/regulator/driver.h) +9 −2）。
-> regulator（穩壓器）是板子上供電給晶片的元件，驅動程式可以叫它換電壓；selector（選擇子）是「電壓表的第幾格」，很多穩壓器只能從一張固定的電壓表裡挑一格。
-
-### 1. 完整的 commit message
-
-```text
-regulator: add set_voltage_time_sel infrastructure
-
-This makes it possible to set the stabilization time for voltage
-regulators in the same manner as enable_time(). The interface only
-supports regulators that implements fixed selectors.
-
-Cc: Bengt Jonsson
-Signed-off-by: Linus Walleij
-Acked-by: Mark Brown
-Signed-off-by: Liam Girdwood
-```
-
-（GitHub 網頁把內文顯示成一段，原本在哪裡換行看不出來，這裡照 kernel 慣例每行約 72 字重排；trailer 原本後面都有 email，這裡拿掉。）
-
-### 2. 格式：三個部分
-
-| 部分 | 這則的內容 | 規則 |
-|---|---|---|
-| **標題** | `regulator: add set_voltage_time_sel infrastructure` | `子系統: ` 開頭（這裡是 `regulator`），後面用**祈使句、動詞原形**（`add`，不是 `added`、`adds`），句尾不加句號 |
-| **內文** | 兩句：做了什麼、限制是什麼 | 跟標題之間空一行；講「這個改動做了什麼、為什麼要做」，不重述程式碼 |
-| **trailer** | `Cc:`、`Signed-off-by:`、`Acked-by:` | 每行一個；誰經手、誰同意。順序就是 patch 一路經過的人 |
-
-trailer 的意思：
-
-- `Cc: Bengt Jonsson`：寄 patch 時副本給他（相關的人，可能是要用到這個介面的驅動作者）；不代表他同意。
-- `Signed-off-by: Linus Walleij`：作者聲明「這是我寫的、我有權用 GPL 送出」（DCO，Developer Certificate of Origin，開發者原創聲明）。
-- `Acked-by: Mark Brown`：他看過、同意這個改動（當時 regulator 子系統的維護者之一）。
-- `Signed-off-by: Liam Girdwood`：第二個 Signed-off-by 是**把它收進自己的樹**的維護者（他也是 commit 的 committer）。
-
-### 3. 逐句讀
-
-**標題** `regulator: add set_voltage_time_sel infrastructure`
-
-- 「regulator 子系統：加上 `set_voltage_time_sel` 的基礎設施」。`infrastructure` 在這裡是「讓別人能用的框架」：這個 commit 只加介面和呼叫端，還沒有任何驅動實作它——原文 ¶2 說的「後來的 commit `42ab616afe8844` 才替一個裝置實作」。
-
-**第 1 句** *This makes it possible to set the stabilization time for voltage regulators in the same manner as enable_time().*
-
-| 塊 | 是什麼 | 中文 |
-|---|---|---|
-| **This makes it possible** | 主幹：`make it possible to V`，`it` 是虛受詞，真正的受詞是後面的 `to set …` | 這讓……變得可能 |
-| to set the stabilization time | 真受詞：不定詞片語 | 設定穩定時間 |
-| for voltage regulators | 介系詞片語，修飾 `time` | 穩壓器的 |
-| in the same manner as enable_time() | 方式：`in the same manner as X`＝用跟 X 一樣的方式 | 跟 `enable_time()` 一樣的做法 |
-
-整句：「這讓穩壓器（換電壓後）的穩定時間，可以用跟 `enable_time()` 一樣的方式設定。」`This makes it possible to …` 是 commit message 開頭的標準句型，值得背起來。
-
-**第 2 句** *The interface only supports regulators that implements fixed selectors.*
-
-- 「這個介面只支援用固定選擇子的穩壓器。」`that implements fixed selectors` 是關係子句，修飾 `regulators`。
-- **原文有文法錯誤**：`regulators` 是複數，應該是 `that implement`。kernel 社群很多人英文不是母語，這種小錯很常見，也照樣被收進去——維護者在乎的是意思清不清楚。所以你以後寫 commit message 不必怕英文不完美。
-
-### 4. 對照程式碼：漸進開發的樣子
-
-[`include/linux/regulator/driver.h`](https://github.com/torvalds/linux/blob/77af1b2641faf45788a0d480db94082ebee931dc/include/linux/regulator/driver.h)：在 `struct regulator_ops` 加一格（縮排照 kernel 風格重排；GPL）
-
-```c
-	/* Time taken to enable or set voltage on the regulator */
-	int (*enable_time) (struct regulator_dev *);
-	int (*set_voltage_time_sel) (struct regulator_dev *,
-				     unsigned int old_selector,
-				     unsigned int new_selector);
-```
-
-[`drivers/regulator/core.c`](https://github.com/torvalds/linux/blob/77af1b2641faf45788a0d480db94082ebee931dc/drivers/regulator/core.c)：呼叫端**先檢查 NULL**，有實作才呼叫
-
-```c
-	/*
-	 * If we can't obtain the old selector there is not enough
-	 * info to call set_voltage_time_sel().
-	 */
-	if (rdev->desc->ops->set_voltage_time_sel &&
-	    rdev->desc->ops->get_voltage_sel) {
-		unsigned int old_selector = 0;
-
-		ret = rdev->desc->ops->get_voltage_sel(rdev);
-		if (ret < 0)
-			return ret;
-		old_selector = ret;
-		delay = rdev->desc->ops->set_voltage_time_sel(rdev,
-					old_selector, selector);
-	}
-```
-
-- 既有的驅動都沒填這一格，指定初始化讓它自動是 NULL，所以 `if` 不成立、`delay` 維持 0，行為跟以前一樣——這就是原文 ¶1 說的「先寫呼叫端、之後再慢慢補實作」。
-- 程式碼裡的註解：*If we can't obtain the old selector there is not enough info to call set_voltage_time_sel().*（拿不到舊的選擇子，就沒有足夠的資訊呼叫 `set_voltage_time_sel()`）——`there is not enough info to V` 也是常用句型。
-- 同一個 commit 在 [`driver.h`](https://github.com/torvalds/linux/blob/77af1b2641faf45788a0d480db94082ebee931dc/include/linux/regulator/driver.h) 的註解裡順手把拼錯的 `stabalise` 改成 `stabilise`：拼字修正常常夾帶在相關的 commit 裡。
-
-### 5. 生字
-
-| 字 | 這裡的意思 |
-|---|---|
-| infrastructure | 基礎設施、讓別人能用的框架 |
-| stabilization（英式 stabilisation） | 穩定（換電壓後等電壓穩下來） |
-| in the same manner as | 用跟……一樣的方式 |
-| selector | 選擇子（電壓表的第幾格） |
-| implement | 實作 |
-| obtain | 取得 |
-
-還有不認得的字，寫進 [`small-project/lwn-w03-oo-patterns/README.md`〈生字〉](../small-project/lwn-w03-oo-patterns/README.md#生字)。
