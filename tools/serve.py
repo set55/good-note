@@ -17,9 +17,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_html  # noqa: E402
+import importlib  # noqa: E402
 
 ROOT = build_html.ROOT
 LOCK = threading.Lock()
+
+
+def rebuild():
+    """重建 HTML 前先重新載入 build_html.py（2026-12-01：serve.py 開著時改了 build_html.py，
+    存檔觸發的重建還在用啟動時的舊程式，把首頁新加的按鈕、專案練習區蓋掉）。呼叫端要持有 LOCK。"""
+    importlib.reload(build_html)
+    build_html.main()
 FENCE_OPEN = re.compile(r"^(\s*)(`{3,}|~{3,})\s*$")
 
 
@@ -210,12 +218,12 @@ class Handler(SimpleHTTPRequestHandler):
                 self.reply(200, {"ok": True, "time": now})
                 self.log_message("計時 %s 第 %d 行 %s = %s", req["file"], int(req["line"]) + 1, req["field"], now)
                 with LOCK:
-                    build_html.main()
+                    rebuild()
                 return
             with LOCK:
                 delta, new_line = save_answer(req["file"], int(req["line"]), req["original"], req["content"],
                                               bool(req.get("insert")), req.get("anchor"))
-                build_html.main()
+                rebuild()
             self.log_message("已寫入 %s 第 %d 行", req["file"], int(req["line"]) + 1)
             reply = {"ok": True, "delta": delta}
             if new_line is not None:

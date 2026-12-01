@@ -42,6 +42,7 @@
 | [`examples/gdb-args/`](./examples/gdb-args/) | [`argstdin.c`](./examples/gdb-args/argstdin.c) | [gdb完整命令參考第九節第 3 章](../../html/c/gdb完整命令參考.html#3-gdb-prog-檔案-中斷點不停第二個字被當成-core-檔) | `gdb ./prog one.txt` 把 `one.txt` 當 core 檔、程式 `argc == 1` 停在 `read(fd=0)`；改用 `--args` 或 `run one.txt`（11-06 追問） |
 | [`examples/ctype/`](./examples/ctype/) | [`spaces.c`](./examples/ctype/spaces.c)、[`classes.c`](./examples/ctype/classes.c) | [第七節](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#七wc-與-cat-的精確行為作業的規格)〈`wc` 數的三個數字〉 | `isspace` 認定的 6 個空白 byte；0～255 分成空白、可印、其他三類 |
 | [`examples/lines/`](./examples/lines/) | [`lines.c`](./examples/lines/lines.c) | [第十節第 4 章](../../html/c/寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.html#4-數行的規則最後一行沒有換行時要多判斷什麼) | 三種數行規則對照：數 `\n`（`wc`）、「第一個 byte＋每個 `\n`」（會多算）、數行的開頭（`grep -c ''`）（作業 2-2 補教） |
+| [`examples/readin/`](./examples/readin/) | [`readin.c`](./examples/readin/readin.c) | 不在筆記裡：[實用 C 函式〈一、讀標準輸入（stdin）〉](../../html/c/實用C函式-常用的函式依用途放在同一頁.html#一讀標準輸入stdin) | 同一份 stdin 用 `getchar`、`fgets`、`getline`、`scanf`、`fread`、`read`、`ungetc` 讀，看每次拿到多少；`read` 的短讀、`fgets` 遇到 `'\0'` 數錯 |
 
 ---
 

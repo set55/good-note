@@ -814,7 +814,8 @@ def add_course_tags(list_html, courses):
 # 首頁每個領域最上面的按鈕（2026-11-29 使用者指定：實用 C 工具頁要像〈課程目錄〉那樣是按鈕，放在 C 筆記最上面，不要排在筆記列表的最後）。
 # 值是 (按鈕文字, 相對 repo 根目錄的 .md 路徑)；該領域 README 另外在「## 速查工具」一節列出，完整 README 也點得到。
 DOMAIN_BUTTONS = {
-    "c": [("🧰 實用 C 工具（常查的表）", "c/實用C工具-常查的表放在同一頁.md")],
+    "c": [("🧰 實用 C 工具（常查的表）", "c/實用C工具-常查的表放在同一頁.md"),
+          ("🧩 實用 C 函式（依用途）", "c/實用C函式-常用的函式依用途放在同一頁.md")],
 }
 
 
@@ -840,6 +841,24 @@ def todo_block(converted, md):
             "<script>(function(){var s=document.querySelector('.todo');if(!s)return;"
             "var d=new Date(),t=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);"
             "if(s.dataset.date!==t){s.classList.add('stale');s.querySelector('.todo-stale').hidden=false;}})();</script>")
+
+
+PROJECTS = ROOT / "learning" / "專案練習.md"
+
+
+def projects_block(converted, md):
+    """首頁〈今日待辦〉下面的「專案練習區」（2026-12-01 使用者指定）：畫出 learning/專案練習.md 的
+    「## 專案列表」一節（到下一個 ## 為止），列出全部完成與未完成的寫程式專案，連到規格與程式碼資料夾。"""
+    if not PROJECTS.is_file():
+        return ""
+    lines = PROJECTS.read_text(encoding="utf-8").split("\n")
+    start = next((i for i, l in enumerate(lines) if l.startswith("## 專案列表")), None)
+    if start is None:
+        return ""
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    body, _ = render_readme_part("\n".join(lines[start + 1:end]), PROJECTS.relative_to(ROOT), "projects", converted, md)
+    return (f'<section class="todo projects"><div class="todo-head">🛠️ 專案練習區（不擋進度）'
+            f'<a href="learning/{quote("專案練習")}.html">原檔與規則</a></div>{body}</section>')
 
 
 def domain_buttons(dom):
@@ -885,7 +904,7 @@ def build_index(domains, converted, md, courses):
                 '<a href="CLAUDE.html">📜 上課與筆記規則（CLAUDE.md）</a>'
                 + (f'<a href="review/{quote(reviews[-1].stem)}.html">📅 最新複習：{html.escape(reviews[-1].stem)}</a>'
                    if reviews else "") + "</div>")
-    body = ('<h1>筆記總索引</h1>' + todo_block(converted, md) + practice +
+    body = ('<h1>筆記總索引</h1>' + todo_block(converted, md) + projects_block(converted, md) + practice +
             f'<input class="search" id="q" placeholder="搜尋筆記、主題、關鍵字（共 {total} 篇，空白分隔多個詞）" autofocus>'
             '<p class="empty" id="empty" hidden>沒有符合的筆記。</p>'
             + '<div class="index">' + "\n".join(blocks) + "</div>"
