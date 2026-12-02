@@ -507,6 +507,9 @@ Menlo,Consolas,"Noto Sans Mono CJK TC",monospace}
 .answer-box.dirty .status{color:var(--accent)}
 .practice{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 6px}
 .practice a{border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+.nav-grid{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;margin:0 0 14px}
+.nav-grid .practice{margin:0}.nav-label{font-weight:700;white-space:nowrap}
+.reading table{font-size:.9em}
 .todo{border:2px solid var(--link);border-radius:8px;padding:10px 18px 4px;margin:0 0 14px}
 .todo.stale{border-color:#cf222e}
 .todo-head{display:flex;align-items:center;gap:12px;font-weight:700;font-size:1.1em}
@@ -903,7 +906,28 @@ def latest_vocab_button():
     m = re.search(r"\d{4}-(\d{2}-\d{2})", h)
     label = h.split("：")[0] + (f"（{m.group(1)}）" if m else "")
     return (f'<a href="english/{quote("技術英文單字本")}.html#{quote(slugify(h))}">'
-            f'🆕 最新新字：{html.escape(label)}</a>')
+            f'🆕 新字：{html.escape(label)}</a>')
+
+
+READING = ROOT / "small-project" / "en-reading-check" / "README.md"
+
+
+def reading_block(converted, md):
+    """首頁的「📈 英文閱讀檢測趨勢」（2026-12-02 使用者指定）：畫出 small-project/en-reading-check/README.md
+    〈四、趨勢表〉一節裡的表格（只取表格的行，說明留在原檔）。"""
+    if not READING.is_file():
+        return ""
+    lines = READING.read_text(encoding="utf-8").split("\n")
+    start = next((i for i, l in enumerate(lines) if l.startswith("## ") and "趨勢表" in l), None)
+    if start is None:
+        return ""
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    table = [l for l in lines[start + 1:end] if l.startswith("|")]
+    if not table:
+        return ""
+    body, _ = render_readme_part("\n".join(table), READING.relative_to(ROOT), "reading", converted, md)
+    return (f'<section class="todo reading"><div class="todo-head">📈 英文閱讀檢測趨勢（每週一）'
+            f'<a href="small-project/en-reading-check/README.html#{quote(slugify(lines[start][3:]))}">原檔與規則</a></div>{body}</section>')
 
 
 def domain_buttons(dom):
@@ -941,15 +965,24 @@ def build_index(domains, converted, md, courses):
     side = ('<div class="crumbs">🏠 首頁</div><div class="tools"><button onclick="toggleTheme()">🌓 主題</button></div>'
             "<ul>" + "".join(side_items) + "</ul>")
     reviews = sorted((ROOT / "review").glob("20*.md"))
-    practice = ('<div class="practice">' +
-                '<a href="learning/%E8%AA%B2%E7%A8%8B%E7%9B%AE%E9%8C%84.html">📚 課程目錄</a>'
-                '<a href="small-project/README.html">✍️ 課程練習區（small-project）</a>'
-                '<a href="review/README.html">🔁 間隔複習（review）</a>'
-                '<a href="learning/%E5%95%8F%E7%AD%94%E7%B4%80%E9%8C%84.html">💬 問答紀錄</a>'
-                '<a href="CLAUDE.html">📜 上課與筆記規則（CLAUDE.md）</a>'
-                + (f'<a href="review/{quote(reviews[-1].stem)}.html">📅 最新複習：{html.escape(reviews[-1].stem)}</a>'
-                   if reviews else "") + latest_vocab_button() + "</div>")
-    body = ('<h1>筆記總索引</h1>' + struggle_block(converted, md) + todo_block(converted, md) + projects_block(converted, md) + practice +
+
+    def link(rel, label):
+        return f'<a href="{quote(rel)}">{html.escape(label)}</a>'
+
+    # 首頁導覽按鈕分三列（2026-12-02 使用者指定：按鈕太多要整理）：今天要用的、課程與紀錄、英文
+    nav_rows = [
+        ("📅 今天", (link(f"review/{reviews[-1].stem}.html", f"🔁 最新複習：{reviews[-1].stem[:10]}") if reviews else "")
+         + latest_vocab_button()),
+        ("📚 課程", link("learning/課程目錄.html", "課程目錄") + link("small-project/README.html", "課程練習區")
+         + link("review/README.html", "間隔複習") + link("learning/問答紀錄.html", "問答紀錄")
+         + link("CLAUDE.html", "上課與筆記規則")),
+        ("🔤 英文", link("learning/英文學習進度.html", "英文學習進度") + link("english/技術英文單字本.html", "單字本")
+         + link("learning/英文單字排程.html", "單字排程") + link("small-project/en-reading-check/README.html", "閱讀檢測")),
+    ]
+    practice = ('<div class="nav-grid">' + "".join(
+        f'<div class="nav-label">{label}</div><div class="practice">{links}</div>' for label, links in nav_rows)
+        + "</div>")
+    body = ('<h1>筆記總索引</h1>' + struggle_block(converted, md) + todo_block(converted, md) + projects_block(converted, md) + reading_block(converted, md) + practice +
             f'<input class="search" id="q" placeholder="搜尋筆記、主題、關鍵字（共 {total} 篇，空白分隔多個詞）" autofocus>'
             '<p class="empty" id="empty" hidden>沒有符合的筆記。</p>'
             + '<div class="index">' + "\n".join(blocks) + "</div>"
