@@ -539,6 +539,38 @@ gcc -E -P -DBAD variadic.c | grep start
 - 第 1 行是 `LOG("start\n")`：`__VA_ARGS__` 換成空的，但 `fmt` 後面那個逗號是替換文字自己寫的，還留著，變成 `printf(…, )`，語法錯誤。
 - 第 2 行是 `LOG2("start\n")`：GNU 擴充規定，`, ##__VA_ARGS__` 在 `__VA_ARGS__` 是空的時候，**把前面那個逗號一起刪掉**。這是 `##` 的另一個用法，跟第三節的黏貼無關。
 - C23 的標準寫法是 `__VA_OPT__(,)`：`...` 有接到東西時才放括號裡的逗號。本機實測 `printf("[log] " fmt __VA_OPT__(,) __VA_ARGS__)` 在 gcc 預設的 `-std=gnu17` 下可以用（`-std=c17 -pedantic` 會警告 `__VA_OPT__ is not available until C2X`）。kernel 照舊用 `##__VA_ARGS__`。
+  - 補充：`__VA_OPT__(,)` 怎麼讀？`__VA_OPT__(內容)` 的意思是「**`...` 有接到東西，才放進括號裡的內容**」。`__VA_OPT__(,)` 括號裡的內容剛好就是一個逗號，所以要分兩層看：
+
+    ```text
+    __VA_OPT__(  ,  )
+    ───────── ─── ─
+        │      │  └─ 結束
+        │      └──── 括號裡的「內容」：這裡只有一個逗號
+        └─────────── 「...」有接到東西 → 換成內容；沒接到 → 換成空的
+    ```
+
+    再跟 `##` 的寫法對照。兩種寫法的差別在**逗號是誰寫的**：
+
+    ```text
+    GNU：   printf("[log] " fmt , ##__VA_ARGS__)
+                                ▲
+                                逗號是替換文字自己寫的；沒有引數時，## 把它刪掉
+
+    C23：   printf("[log] " fmt __VA_OPT__(,) __VA_ARGS__)
+                                ▲
+                                替換文字本身沒寫逗號；有引數時，__VA_OPT__ 才放一個進來
+    ```
+
+    本機 `gcc -E` 實測，`LOG3` 用的是 C23 寫法（`#define LOG3(fmt, ...) printf("[log] " fmt __VA_OPT__(,) __VA_ARGS__)`；檔案：[`vaopt.c`](../small-project/s1-12-preproc-safety/examples/macro/vaopt.c)，`gcc -E -P -DSHOW_T vaopt.c` 看展開）：
+
+    ```text
+    LOG3("n = %d\n", n)    →  printf("[log] " "n = %d\n" , n);   ← 有引數：放逗號
+    LOG3("start\n")        →  printf("[log] " "start\n" );       ← 沒引數：什麼都不放
+    ```
+
+    兩種寫法結果一樣。差別只在一個是 GNU 擴充，一個是 C23 標準，kernel 用的是前者。
+
+    括號裡不一定要放逗號，可以放任何東西。例如 `#define T(x, ...) [x __VA_OPT__(has:) __VA_ARGS__]`：`T(a, 1, 2)` 展開成 `[a has: 1, 2]`，`T(a)` 展開成 `[a ]`。只是最常見的用途就是處理這個逗號。
 
 **kernel 的 `pr_info`**（[`include/linux/printk.h` 第 583～584 行](https://github.com/torvalds/linux/blob/v7.0/include/linux/printk.h#L583-L584)，GPL-2.0）：
 

@@ -267,8 +267,15 @@ def mark_answer_boxes(tokens, src_rel, lines):
             slot = practice_slot(tokens, lines, j)
             if slot:
                 inserts.append(slot)
+        # 2026-12-02 起的複習檔不再寫「**第 1 次（日期）**」標籤（使用者指定）：緊接在題目程式碼（標了語言的區塊）後面的
+        # 沒標語言區塊，也是作答框。只看 review/ 裡檔名日期在 2026-12-02 以後的檔，舊檔裡沒標語言的輸出區塊不受影響
+        after_code = False
+        if src_rel.parts[0] == "review" and (DATE.match(src_rel.name) or [""])[0] >= "2026-12-02":
+            prev = tokens[idx - 1] if idx > 0 else None
+            after_code = bool(prev is not None and prev.type == "fence" and prev.info.strip()
+                              and prev.map and prev.map[1] - 1 == k)
         # 沒有作答標籤、但正下方就是批改的（早期複習檔把作答框直接接在題目程式碼後面），也是作答框
-        if k < 0 or not (ANSWER_PREV.match(lines[k].strip()) or graded):
+        if k < 0 or not (ANSWER_PREV.match(lines[k].strip()) or graded or after_code):
             continue
         # 日期在作答標籤上；標籤和作答框中間夾了 `> 題目：` 時往上多看一行；都沒有就用複習檔檔名的日期
         label = lines[k]
@@ -507,6 +514,8 @@ Menlo,Consolas,"Noto Sans Mono CJK TC",monospace}
 .todo-stale{color:#cf222e;font-size:.85em}
 .todo h2{font-size:1.05em;margin:.6em 0 .3em;border:0}.todo h3{font-size:.95em;margin:.8em 0 .2em}
 .todo ul{margin:.2em 0 .6em}
+.struggle{border:2px solid #cf222e;border-radius:8px;padding:10px 18px 4px;margin:0 0 14px}
+.struggle .todo-head{color:#cf222e}.struggle ul{margin:.2em 0 .6em}
 .course{display:inline-block;margin-top:3px;font-size:.82em;color:var(--muted)}
 @media (max-width:900px){.layout{display:block}nav.side{position:fixed;z-index:10;left:0;top:0;
 transform:translateX(-100%);transition:transform .2s;box-shadow:2px 0 12px rgba(0,0,0,.25)}
@@ -843,6 +852,24 @@ def todo_block(converted, md):
             "if(s.dataset.date!==t){s.classList.add('stale');s.querySelector('.todo-stale').hidden=false;}})();</script>")
 
 
+def struggle_block(converted, md):
+    """首頁〈今日待辦〉框的上面、獨立一框的「⚠️ 反覆錯的觀念」（2026-12-02 使用者指定）：畫出
+    learning/今日待辦.md 的「## ⚠️ 反覆錯的觀念」一節（到下一個 ## 為止）。一個項目都沒有（沒有 `- ` 開頭的行）就不畫。"""
+    if not TODO.is_file():
+        return ""
+    lines = TODO.read_text(encoding="utf-8").split("\n")
+    start = next((i for i, l in enumerate(lines) if l.startswith("## ⚠️ 反覆錯的觀念")), None)
+    if start is None:
+        return ""
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    part = [l for l in lines[start + 1:end] if not l.startswith(">")]  # 說明只留在原檔
+    if not any(l.startswith("- ") for l in part):
+        return ""
+    body, _ = render_readme_part("\n".join(part), TODO.relative_to(ROOT), "struggle", converted, md)
+    return (f'<section class="struggle"><div class="todo-head">⚠️ 反覆錯的觀念（升到盒子 3 才拿掉）'
+            f'<a href="learning/{quote("今日待辦")}.html">原檔</a></div>{body}</section>')
+
+
 PROJECTS = ROOT / "learning" / "專案練習.md"
 
 
@@ -904,7 +931,7 @@ def build_index(domains, converted, md, courses):
                 '<a href="CLAUDE.html">📜 上課與筆記規則（CLAUDE.md）</a>'
                 + (f'<a href="review/{quote(reviews[-1].stem)}.html">📅 最新複習：{html.escape(reviews[-1].stem)}</a>'
                    if reviews else "") + "</div>")
-    body = ('<h1>筆記總索引</h1>' + todo_block(converted, md) + projects_block(converted, md) + practice +
+    body = ('<h1>筆記總索引</h1>' + struggle_block(converted, md) + todo_block(converted, md) + projects_block(converted, md) + practice +
             f'<input class="search" id="q" placeholder="搜尋筆記、主題、關鍵字（共 {total} 篇，空白分隔多個詞）" autofocus>'
             '<p class="empty" id="empty" hidden>沒有符合的筆記。</p>'
             + '<div class="index">' + "\n".join(blocks) + "</div>"

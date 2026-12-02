@@ -2275,6 +2275,97 @@ err:
 
 真正要做的事被擠到第 4 層縮排，每樣資源的「失敗處理」也離「拿它的那一行」越來越遠，例如 `perror(src)` 在最下面。`goto` 版的主線從上往下一路讀完，縮排只有一層。kernel 驅動程式的 `probe` 函式（裝置接上時拿一堆資源的那個函式）幾乎都長這樣。
 
+### 補教：沒給初值的區域變數不是 0
+
+> 2026-12-02 複習 malloc 5-2 時使用者問：「`int out;` 難道 `out` 不是 0 嗎？」這一點正文沒有明講（[第 6 課〈函式裡的 `static`：不放堆疊，值留到下一次〉](./多檔案的C程式-標頭檔、static與extern、連結錯誤與make.md#函式裡的-static不放堆疊值留到下一次)只比較了 `static int n = 0;` 和 `int n = 0;`，兩個都有寫初值），在這裡補上。
+
+這一段要回答的問題：`copy_file` 開頭宣告了 `int out;`，沒有寫 `= 0`。在 `out = open(dst, …)` 執行之前，`out` 是多少？
+
+答案看變數放在哪裡：
+
+| 宣告 | 放在哪裡 | 沒寫初值時是多少 | 為什麼 |
+|---|---|---|---|
+| 全域 `int g;`、函式裡的 `static int s;` | `.bss`（[第 6 課〈函式裡的 `static`〉](./多檔案的C程式-標頭檔、static與extern、連結錯誤與make.md#函式裡的-static不放堆疊值留到下一次)） | **保證是 0** | C 標準規定；載入時 kernel 給的 `.bss` 分頁全部是 0 |
+| 函式裡的 `int out;`（區域變數） | 堆疊框裡的一格（[第 5 課第四節](./x86-64組合語言入門二-call與ret、堆疊框、參數與呼叫慣例.md#四堆疊框pushq-rbp-movq-rsp-rbp-與-leave)） | **不確定**：那一格上一次被誰用過，就是誰留下的值 | 進函式時只把 `%rsp` 往下移（`sub $…,%rsp`），不會把那塊清成 0 |
+| `malloc` 來的記憶體 | 堆積 | 不確定（本課[第二節〈`malloc` 不清 0〉](#實驗malloc-不清-0calloc-清-0realloc-會搬家)） | 同樣的道理：`malloc` 不清 |
+
+堆疊上的一格會被很多函式輪流用：一個函式回傳之後，它用過的那幾格沒有人清，下一個被呼叫的函式剛好用到同一格，讀到的就是上一個函式留下的值。
+
+```text
+main 先呼叫 dirty()                    main 再呼叫 show()
+┌──────────────┐                       ┌──────────────┐
+│ main 的堆疊框 │                       │ main 的堆疊框 │
+├──────────────┤ ← 兩次呼叫時 %rsp 一樣 ├──────────────┤
+│ 返回位址      │                       │ 返回位址      │
+│ 舊的 %rbp    │                       │ 舊的 %rbp    │
+│ -0x4(%rbp):  │  dirty 回傳後沒人清    │ -0x4(%rbp):  │
+│ x = 12345    │ ────────────────────▶ │ out 讀到 12345│
+└──────────────┘                       └──────────────┘
+```
+
+`stackval.c`（檔案：[`stackval.c`](../small-project/s1-11-malloc-list/examples/stackval/stackval.c)）完整原始碼：
+
+```c
+/* stackval.c：沒給初值的區域變數不是 0，是那格堆疊上一次留下的值；全域、static 才保證是 0 */
+#include <stdio.h>
+#include <unistd.h>
+
+int g;				/* 全域，沒給初值：放 .bss，保證是 0 */
+
+static void dirty(void)
+{
+	volatile int x = 12345;	/* 在堆疊上寫一個值就回去 */
+
+	(void)x;
+}
+
+static void show(void)
+{
+	int out;		/* 區域變數，沒給初值 */
+
+	printf("out = %d\n", out);
+}
+
+int main(void)
+{
+	static int s;		/* 函式裡的 static，沒給初值：也放 .bss，保證是 0 */
+
+	printf("g = %d, s = %d\n", g, s);
+	show();			/* ① 這格堆疊之前被誰用過，就是誰留下的值 */
+	dirty();
+	show();			/* ② 跟 dirty 的 x 用同一格 */
+	printf("close(0) = %d\n", close(0));	/* fd 0 也關得掉 */
+	return 0;
+}
+```
+
+```sh
+gcc -Wall -Wextra -O0 stackval.c -o stackval && ./stackval
+```
+
+```text
+stackval.c: In function ‘show’:
+stackval.c:18:9: warning: ‘out’ is used uninitialized [-Wuninitialized]
+   18 |         printf("out = %d\n", out);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~
+stackval.c:16:13: note: ‘out’ was declared here
+   16 |         int out;                /* 區域變數，沒給初值 */
+      |             ^~~
+g = 0, s = 0
+out = 32169
+out = 12345
+close(0) = 0
+```
+
+- 前 6 行是 gcc 的警告：`out` 沒給值就拿來用。
+- `g = 0, s = 0`：全域和 `static` 沒寫初值，保證是 0。
+- 第一個 `out = 32169`：這格之前被 `main` 之前的程式（`ld.so`、C 函式庫的啟動程式碼）用過，留下 32169。再跑一次是 `30649`，每次都不一樣。
+- 第二個 `out = 12345`：`dirty` 的 `x` 和 `show` 的 `out` 都在 `-0x4(%rbp)`（`objdump -d` 看得到兩個函式都用 `-0x4(%rbp)`），兩次呼叫時 `%rbp` 也一樣，所以是同一格，讀到 `dirty` 留下的值。
+- `close(0) = 0`：fd 0（stdin）也關得掉，`close` 不會因為它是 0 號而拒絕。
+- 這是 `-O0` 的結果。讀沒給值的區域變數，C 標準不保證任何結果；開最佳化後編譯器可能把它放在暫存器、甚至整段刪掉，印出的值會不一樣。能確定的只有一件事：**不能假設它是 0**。
+
+回到 `copy_file`：`malloc` 失敗時如果跳到 `out_close_out`，`close(out)` 關的是這個不確定的編號。它可能剛好是一個打開著的 fd（例如 `in` 自己是 3、`out` 剛好也是 3），就把別人正在用的檔案關掉了。`gcc -Wall -Wextra -O2` 會對這種寫法警告 `‘out’ may be used uninitialized`。
+
 ---
 
 ## 八、本課用到的工具、選項與完整清單
@@ -2360,7 +2451,7 @@ LSan 另有 `LSAN_OPTIONS`（例如 `suppressions=檔案`，忽略已知的洩�
    	return 0;
    }
    ```
-   (1) 【預測題】預測：在本機（glibc，程式一開始的三次配置）執行，`b - a`、`c - b` 各是多少？(2) 【預測題】對或錯？「`malloc` 拿到的記憶體一定是 0，因為 kernel 給的新分頁都清成 0。」錯的話給一個反例（寫出會拿到非 0 內容的幾行程式）。(3) 【預測題】預測：`size_t n = SIZE_MAX / 4 + 2;` 之後，`malloc(n * 4)` 實際要了幾 byte？`calloc(n, 4)` 回傳什麼？
+   (1) 【預測題】預測：在本機（glibc，程式一開始的三次配置）執行，`b - a`、`c - b` 各是多少？(2) 【預測題】對或錯？「`malloc` 拿到的記憶體一定是 0，因為 kernel 給的新分頁都清成 0。」錯的話給一個反例（寫出會拿到非 0 內容的幾行程式）。(3) 【預測題】預測：`size_t n = SIZE_MAX / 4 + 2;`（本機 `SIZE_MAX` ＝ 2⁶⁴ − 1 ＝ 18446744073709551615 ＝ `0xffffffffffffffff`）之後，`malloc(n * 4)` 實際要了幾 byte？`calloc(n, 4)` 回傳什麼？
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
@@ -2417,7 +2508,7 @@ LSan 另有 `LSAN_OPTIONS`（例如 `suppressions=檔案`，忽略已知的洩�
    memset(p, 0, 9);
    free(p);
    ```
-   (2) 【預測題】對或錯？「程式用 `-fsanitize=address` 跑過、ASan 沒有報任何錯，就代表程式沒有讀到未初始化的記憶體。」錯的話給一個反例。(3) 【回想題】`dfree.c`（同一塊 `free` 兩次）不開 ASan 執行，印出 `free(): double free detected in tcache 2`，結束狀態 134。決定「程式自己停下來、而且是 134」的是哪一個機制？寫一句。
+   (2) 【預測題】對或錯？「程式用 `-fsanitize=address` 跑過、ASan 沒有報任何錯，就代表程式沒有讀到未初始化的記憶體。」錯的話給一個反例。(3) 【回想題】`dfree.c`（同一塊 `free` 兩次）不開 ASan 執行，印出 `free(): double free detected in tcache 2`，結束狀態 134。決定「程式自己停下來、而且是 134」的是哪一個機制？寫一句。（訊號編號對照，不用背：`SIGINT` 2、`SIGABRT` 6、`SIGKILL` 9、`SIGSEGV` 11、`SIGTERM` 15；完整的見[〈實用 C 工具〉第七節](../html/c/實用C工具-常查的表放在同一頁.html#七結束狀態與訊號編號01125126127128n)）
    ```c
    #include <stdlib.h>
 
@@ -2457,9 +2548,9 @@ LSan 另有 `LSAN_OPTIONS`（例如 `suppressions=檔案`，忽略已知的洩�
    >
    > **核心關鍵**（答到這點就算對）：
    >
-   > 1. glibc 的 `free` 自己檢查到這塊已經在 tcache 裡，呼叫 `abort()`，行程被 `SIGABRT`（6）殺掉，128＋6＝134。
+   > 1. glibc 的 `free` 自己檢查到這塊已經在 tcache 裡，就用 `SIGABRT`（6）把自己的行程結束；被訊號殺掉的行程，shell 把結束狀態設成 128＋訊號編號＝134。
    >
-   > **詳細說明**：這個檢查靠的是 `free` 時寫在區塊裡的檢查值，只抓得到「剛 `free` 過又馬上 `free`」這種簡單情況；中間隔了別的配置與釋放就可能抓不到，結果是同一塊被配給兩個人。ASan 則每次都抓得到（結束狀態 1）。
+   > **詳細說明**：glibc 是呼叫 `abort()` 送出 `SIGABRT` 的（函式名不列入核心關鍵）。這個檢查靠的是 `free` 時寫在區塊裡的檢查值，只抓得到「剛 `free` 過又馬上 `free`」這種簡單情況；中間隔了別的配置與釋放就可能抓不到，結果是同一塊被配給兩個人。ASan 則每次都抓得到（結束狀態 1）。
 
 3. 指標的指標與 `**pp`。
    ```c
@@ -2502,7 +2593,68 @@ LSan 另有 `LSAN_OPTIONS`（例如 `suppressions=檔案`，忽略已知的洩�
    	}
    }
    ```
-   (1) 【預測題】預測：`make_buf` 這支程式在終端機執行，印出哪一行？用 `-fsanitize=address` 編譯，ASan 會報哪一種錯？(2) 【預測題】預測：`main` 的 `head` 指向串列 `1 2 3`，呼叫 `remove_pp(&head, 1)`，`while` 結束時 `pp` 指向哪一格記憶體？改成呼叫 `remove_pp(&head, 3)` 呢？(3) 【回想題】第五節的 `remove_special` 要 `if (!prev)` 特判刪第一個，`remove_pp` 不用。決定這件事的是哪一個機制？寫一句。
+   3-2 用的完整程式（`head` 是指標變數、串列 `1 2 3`、沒有頭節點；檔案：[`rm123.c`](../small-project/s1-11-malloc-list/examples/pp/rm123.c)，編譯：`gcc -Wall -Wextra rm123.c -o rm123`）：
+
+   ```c
+   /* rm123.c：自我測驗 3-2 用；head 是指標變數，串列 1 2 3，沒有頭節點 */
+   #include <stdio.h>
+   #include <stdlib.h>
+
+   struct node {
+   	int val;
+   	struct node *next;
+   };
+
+   static int push_front(struct node **headp, int val)
+   {
+   	struct node *n = malloc(sizeof(*n));
+
+   	if (!n)
+   		return -1;
+   	n->val = val;
+   	n->next = *headp;
+   	*headp = n;
+   	return 0;
+   }
+
+   static void remove_pp(struct node **headp, int val)
+   {
+   	struct node **pp = headp;
+
+   	while (*pp && (*pp)->val != val)
+   		pp = &(*pp)->next;
+   	if (*pp) {
+   		struct node *victim = *pp;
+
+   		*pp = victim->next;
+   		free(victim);
+   	}
+   }
+
+   int main(void)
+   {
+   	struct node *head = NULL;	/* 指標變數，不是頭節點 */
+
+   	for (int v = 3; v >= 1; v--)	/* 串成 head → 1 → 2 → 3 → NULL */
+   		if (push_front(&head, v))
+   			return 1;
+
+   	remove_pp(&head, 1);		/* 3-2 的第二問改成 remove_pp(&head, 3) */
+
+   	for (struct node *n = head; n; n = n->next)
+   		printf("%d ", n->val);
+   	printf("\n");
+   	while (head) {
+   		struct node *next = head->next;
+
+   		free(head);
+   		head = next;
+   	}
+   	return 0;
+   }
+   ```
+
+   (1) 【預測題】預測：`make_buf` 這支程式在終端機執行，印出哪一行？用 `-fsanitize=address` 編譯，ASan 會報哪一種錯？(2) 【預測題】預測：`main` 的 `head`（`struct node *head;`，第五節 `remove.c` 那樣，不是 `list_head` 那種頭節點）指向串列 `1 2 3`，呼叫 `remove_pp(&head, 1)`，`while` 結束時 `pp` 指向哪一格記憶體？改成呼叫 `remove_pp(&head, 3)` 呢？(3) 【回想題】第五節的 `remove_special` 要 `if (!prev)` 特判刪第一個，`remove_pp` 不用。決定這件事的是哪一個機制？寫一句。
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
@@ -2570,7 +2722,7 @@ LSan 另有 `LSAN_OPTIONS`（例如 `suppressions=檔案`，忽略已知的洩�
    	}
    }
    ```
-   （`list_for_each_entry`、`list_for_each_entry_safe`、`list_del` 是第六節 `mylist.h` 的定義。）(3) 【預測題】對或錯？「用 `LIST_HEAD(head);` 宣告的空串列，`head.next` 是 `NULL`。」錯的話寫出它實際的值。
+   （`list_for_each_entry`、`list_for_each_entry_safe`、`list_del` 是第六節 `mylist.h` 的定義。）(3) 【回想題】對或錯？「用 `LIST_HEAD(head);` 宣告的空串列，`head.next` 是 `NULL`。」錯的話寫出它實際的值。
 
    > **參考答案**（核心關鍵＋詳細說明）
    >
@@ -2667,4 +2819,4 @@ LSan 另有 `LSAN_OPTIONS`（例如 `suppressions=檔案`，忽略已知的洩�
    >
    > 1. 出事的是 `close(out);`：`out` 還沒被設定（未初始化），關的是一個隨機的 fd 編號——可能關掉別人正在用的檔案。
    >
-   > **詳細說明**：之後 `free(buf)`（`NULL`，沒事）、`close(in)`，所以 `in` 有還；問題只在多關了一個不屬於這段程式的 fd。本機 `gcc -Wall -Wextra -O2` 會警告 `‘out’ may be used uninitialized`，`-O0` 只警告 `label ‘out_close_in’ defined but not used`。這就是「失敗時跳到還**前一樣**東西的標籤」這條規則的原因：跳太後面會還到還沒拿的東西，跳太前面會漏還。
+   > **詳細說明**：之後 `free(buf)`（`NULL`，沒事）、`close(in)`，所以 `in` 有還；問題只在多關了一個不屬於這段程式的 fd。區域變數沒給初值為什麼不是 0，見[第七節〈補教：沒給初值的區域變數不是 0〉](../html/c/動態記憶體與鏈結串列-malloc與free、記憶體錯誤與ASan、指標的指標、list_head與container_of、goto清理.html#補教沒給初值的區域變數不是-0)。本機 `gcc -Wall -Wextra -O2` 會警告 `‘out’ may be used uninitialized`，`-O0` 只警告 `label ‘out_close_in’ defined but not used`。這就是「失敗時跳到還**前一樣**東西的標籤」這條規則的原因：跳太後面會還到還沒拿的東西，跳太前面會漏還。

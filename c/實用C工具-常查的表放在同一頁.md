@@ -236,4 +236,132 @@ for f in /usr/bin/* /usr/lib/x86_64-linux-gnu/*.so*; do [ -f "$f" ] && readelf -
 
 ---
 
+## 七、結束狀態（`$?`）與訊號編號：0、1～125、126、127、128＋N
+
+> 出處：第一張表照抄[〈分號與結束狀態〉第八節〈錯誤與結束狀態對照〉](../linux/分號與結束狀態-命令串接與錢字號問號.md#八錯誤與結束狀態對照)；「被訊號終止時是 128＋訊號編號」在[第 3 課〈結束狀態 139 和 134 是什麼〉](./陣列、字串與指標運算-C不檢查邊界與用gdb找segfault.md#結束狀態-139-和-134-是什麼)；`main` 的回傳值就是結束狀態在[第 8 課〈結束狀態：`return` 的值〉](./寫自己的wc與cat-命令列參數、讀到EOF與errno錯誤處理.md#結束狀態return-的值)。第二張表（訊號 1～15）是 2026-12-02 使用者指定加入時，用本機 `kill -l` 與下面的實驗整理的。
+
+看到一個結束狀態，先看它落在哪一段（bash 的值來自 `man bash`〈EXIT STATUS〉，本機實測 zsh 相同）：
+
+| 結束狀態 | 意思 | 本篇的實例 | 典型訊息（bash／zsh） |
+|---|---|---|---|
+| 0 | 成功 | `./oob`（越界但沒當掉） | — |
+| 1～125 | 程式自己回報的失敗 | `./ret 3` | 程式自己印的 |
+| 2 | shell 內建命令用法錯誤（選項或參數不對） | — | — |
+| 126 | 找到了但**不能執行**（例如沒有 x 權限） | `./noexec.c`（權限 `644`） | `bash: ./noexec.c: Permission denied`／`zsh: permission denied: ./noexec.c` |
+| 127 | **找不到命令** | `ret`（忘了 `./`） | `bash: ret: command not found`／`zsh: command not found: ret` |
+| 128 + N | 被訊號 N 終止 | `./crash` → 139（SIGSEGV 11）；第 3 課的 `smash` → 134（SIGABRT 6） | `Segmentation fault (core dumped)`／`zsh: segmentation fault` |
+
+（「本篇」指原筆記〈分號與結束狀態〉。）
+
+落在 128＋N 的，減掉 128 得到訊號編號 N，再查下面這張表。訊號 1～15（x86-64 Linux 的編號；`kill -l <編號>` 可以把編號換成名字）：
+
+| 編號 N | 訊號 | 誰送的、什麼時候 | 結束狀態 128＋N | 本機實測 |
+|---|---|---|---|---|
+| 1 | `SIGHUP` | 終端機關掉（掛斷） | 129 | — |
+| 2 | `SIGINT` | 按 Ctrl+C | 130 | ✅ `kill -INT` |
+| 3 | `SIGQUIT` | 按 Ctrl+\（會留 core dump） | 131 | — |
+| 4 | `SIGILL` | CPU：執行了不合法的指令 | 132 | — |
+| 5 | `SIGTRAP` | 中斷點（gdb 用） | 133 | — |
+| 6 | `SIGABRT` | **程式自己**呼叫 `abort()`：`__stack_chk_fail`（堆疊保護）、glibc 的 `free` 發現重複釋放、`assert` 失敗 | **134** | ✅ `abort()` |
+| 7 | `SIGBUS` | CPU／kernel：存取的位址對應不到實體記憶體（例如 `mmap` 的檔案被截短） | 135 | — |
+| 8 | `SIGFPE` | CPU：**整數**除以 0（名字是浮點，但浮點除以 0 不會觸發） | 136 | ✅ `100 / zero` |
+| 9 | `SIGKILL` | `kill -9`；記憶體不夠時 kernel 的 OOM killer。**不能攔截** | 137 | ✅ `kill -KILL` |
+| 10 | `SIGUSR1` | 使用者自訂 | 138 | — |
+| 11 | `SIGSEGV` | CPU／kernel：讀寫了沒映射、或權限不允許的位址（segfault） | **139** | ✅ 讀位址 0 |
+| 12 | `SIGUSR2` | 使用者自訂 | 140 | — |
+| 13 | `SIGPIPE` | 寫進一個已經沒人讀的管線（`yes \| head -1` 裡的 `yes`） | 141 | ✅ `${PIPESTATUS[0]}` |
+| 14 | `SIGALRM` | `alarm()` 設的時間到了 | 142 | — |
+| 15 | `SIGTERM` | `kill` 不加選項時送的（請程式結束） | 143 | ✅ `kill` |
+
+讀表的方法：先分「誰送的」。`SIGSEGV`、`SIGFPE`、`SIGILL`、`SIGBUS` 是 CPU 發現指令出問題、交給 kernel 送的；`SIGABRT` 是程式（通常是 C 函式庫）**自己**發現不對勁、自己送給自己的；`SIGINT`、`SIGTERM`、`SIGKILL` 是別人（你、shell、別的行程）送的。
+
+### 實驗：每一種結束方式的 `$?`
+
+`die.c`（檔案：[`die.c`](../small-project/s1-03-arrays-pointers/examples/exitcode/die.c)）用第一個參數選結束方式：
+
+```c
+/* die.c：用不同的方式結束，看 shell 的 $? 是多少 */
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(int argc, char *argv[])
+{
+	const char *how = argc > 1 ? argv[1] : "";
+	volatile int zero = 0;
+	int *volatile p = NULL;
+
+	if (!strcmp(how, "ret3"))
+		return 3;			/* 自己決定的結束狀態 */
+	if (!strcmp(how, "ret300"))
+		return 300;			/* 只留最低 1 byte */
+	if (!strcmp(how, "abort"))
+		abort();			/* SIGABRT */
+	if (!strcmp(how, "segv"))
+		return *p;			/* 讀位址 0：SIGSEGV */
+	if (!strcmp(how, "fpe"))
+		return 100 / zero;		/* 整數除以 0：SIGFPE */
+	if (!strcmp(how, "pause")) {
+		/* 非互動 shell 的背景程式會忽略 SIGINT，這裡改回預設動作 */
+		signal(SIGINT, SIG_DFL);
+		pause();			/* 停著，等別人送訊號來 */
+	}
+	return 0;
+}
+```
+
+`run.sh`（檔案：[`run.sh`](../small-project/s1-03-arrays-pointers/examples/exitcode/run.sh)）每一種跑一次：
+
+```sh
+#!/bin/sh
+# run.sh：每一種結束方式跑一次，印出 $?（被訊號殺掉時，shell 會先印一行 Aborted、Segmentation fault 之類的訊息）
+./die;          echo "正常 return 0      → $?"
+./die ret3;     echo "return 3           → $?"
+./die ret300;   echo "return 300         → $?"
+./die abort;    echo "abort()            → $?"
+./die segv;     echo "讀位址 0           → $?"
+./die fpe;      echo "整數除以 0         → $?"
+./die pause & pid=$!; sleep 0.2; kill -INT  $pid; wait $pid; echo "kill -INT（Ctrl+C）→ $?"
+./die pause & pid=$!; sleep 0.2; kill -TERM $pid; wait $pid; echo "kill（預設 TERM）  → $?"
+./die pause & pid=$!; sleep 0.2; kill -KILL $pid; wait $pid; echo "kill -9            → $?"
+./nosuch 2>/dev/null; echo "找不到命令         → $?"
+printf 'x\n' > noexec.txt; ./noexec.txt 2>/dev/null; echo "找到了但不能執行   → $?"
+```
+
+```sh
+gcc -Wall -Wextra die.c -o die && sh run.sh
+```
+
+```text
+正常 return 0      → 0
+return 3           → 3
+return 300         → 44
+run.sh: line 6: 38835 Aborted                 (core dumped) ./die abort
+abort()            → 134
+run.sh: line 7: 38846 Segmentation fault      (core dumped) ./die segv
+讀位址 0           → 139
+run.sh: line 8: 38854 Floating point exception(core dumped) ./die fpe
+整數除以 0         → 136
+kill -INT（Ctrl+C）→ 130
+kill（預設 TERM）  → 143
+run.sh: line 11: 38866 Killed                  ./die pause
+kill -9            → 137
+找不到命令         → 127
+找到了但不能執行   → 126
+```
+
+- `return 300` 得到 44：結束狀態只留最低 1 byte，300 ＝ `0x12c`，留下 `0x2c` ＝ 44（[〈分號與結束狀態〉〈程式自己決定：`return` 或 `exit()` 的值〉](../linux/分號與結束狀態-命令串接與錢字號問號.md#程式自己決定return-或-exit-的值)）。
+- `Aborted`、`Segmentation fault`、`Floating point exception`、`Killed` 這幾行是 **shell** 印的，不是程式印的：程式已經被訊號殺掉了。`SIGINT`、`SIGTERM` 那兩次 shell 沒有印。
+- 整數除以 0 一定要寫成 `100 / zero`：我第一次寫 `1 / zero`，gcc 知道「1 除以任何整數」只可能是 −1、0、1，改成比較指令、不做除法，結果沒有觸發 `SIGFPE`，印出 0。
+- `SIGPIPE` 要看管線**前面**那一段：`bash -c 'yes | head -1 >/dev/null; echo "${PIPESTATUS[0]}"'` 印 `141`（`$?` 只看最後一段 `head`，是 0）。
+- 跑完會在目前目錄留下 `noexec.txt`（沒有執行權限的檔案，126 用的）。
+
+### 全部有幾個訊號
+
+上表列的是 1～15。本機 `bash -c 'kill -l'` 列出 **62 個**：一般訊號 1～31，加上即時訊號（real-time signal）34～64（32、33 被 glibc 拿去內部用，不列）。**全部 62 個裡這裡列了 15 個**；其他的（`SIGCHLD` 17、`SIGSTOP` 19、`SIGTSTP` 20……）訊號是第 ② 站（行程）的主題，到時候再補。完整清單與每個訊號的預設動作：`man 7 signal`。
+
+---
+
 > 新增工具時：在最後加一個 `## <中文數字>、<工具名>` 節（側欄目錄會自動列出），開頭第一行放「> 出處：」連到原筆記那一節，表格照抄原筆記；並在 [`c/README.md`](./README.md)〈速查工具〉那一行的「目前有」補上新工具的名字。

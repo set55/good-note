@@ -61,7 +61,7 @@ int main(void)
 ```
 ```
 
-#### 1-3. 【預測題】預測：`size_t n = SIZE_MAX / 4 + 2;` 之後，`malloc(n * 4)` 實際要了幾 byte？`calloc(n, 4)` 回傳什麼？
+#### 1-3. 【預測題】預測：`size_t n = SIZE_MAX / 4 + 2;`（本機 `SIZE_MAX` ＝ 2⁶⁴ − 1 ＝ 18446744073709551615 ＝ `0xffffffffffffffff`）之後，`malloc(n * 4)` 實際要了幾 byte？`calloc(n, 4)` 回傳什麼？
 
 **第 1 次（YYYY-MM-DD）**
 ```
@@ -108,7 +108,7 @@ free(p);
 ```
 ```
 
-#### 2-3. 【回想題】下面的 `dfree.c`（同一塊 `free` 兩次）不開 ASan 執行，印出 `free(): double free detected in tcache 2`，結束狀態 134。決定「程式自己停下來、而且是 134」的是哪一個機制？寫一句。
+#### 2-3. 【回想題】下面的 `dfree.c`（同一塊 `free` 兩次）不開 ASan 執行，印出 `free(): double free detected in tcache 2`，結束狀態 134。決定「程式自己停下來、而且是 134」的是哪一個機制？寫一句。（訊號編號對照，不用背：`SIGINT` 2、`SIGABRT` 6、`SIGKILL` 9、`SIGSEGV` 11、`SIGTERM` 15；完整的見[〈實用 C 工具〉第七節](../../html/c/實用C工具-常查的表放在同一頁.html#七結束狀態與訊號編號01125126127128n)）
 
 ```c
 #include <stdlib.h>
@@ -153,6 +153,67 @@ static void remove_pp(struct node **headp, int val)
 }
 ```
 
+3-2 用的完整程式（`head` 是指標變數、串列 `1 2 3`、沒有頭節點；檔案：[`rm123.c`](./examples/pp/rm123.c)，編譯：`gcc -Wall -Wextra rm123.c -o rm123`）：
+
+```c
+/* rm123.c：自我測驗 3-2 用；head 是指標變數，串列 1 2 3，沒有頭節點 */
+#include <stdio.h>
+#include <stdlib.h>
+
+struct node {
+	int val;
+	struct node *next;
+};
+
+static int push_front(struct node **headp, int val)
+{
+	struct node *n = malloc(sizeof(*n));
+
+	if (!n)
+		return -1;
+	n->val = val;
+	n->next = *headp;
+	*headp = n;
+	return 0;
+}
+
+static void remove_pp(struct node **headp, int val)
+{
+	struct node **pp = headp;
+
+	while (*pp && (*pp)->val != val)
+		pp = &(*pp)->next;
+	if (*pp) {
+		struct node *victim = *pp;
+
+		*pp = victim->next;
+		free(victim);
+	}
+}
+
+int main(void)
+{
+	struct node *head = NULL;	/* 指標變數，不是頭節點 */
+
+	for (int v = 3; v >= 1; v--)	/* 串成 head → 1 → 2 → 3 → NULL */
+		if (push_front(&head, v))
+			return 1;
+
+	remove_pp(&head, 1);		/* 3-2 的第二問改成 remove_pp(&head, 3) */
+
+	for (struct node *n = head; n; n = n->next)
+		printf("%d ", n->val);
+	printf("\n");
+	while (head) {
+		struct node *next = head->next;
+
+		free(head);
+		head = next;
+	}
+	return 0;
+}
+```
+
 #### 3-1. 【預測題】預測：下面的程式在終端機執行，印出哪一行？用 `-fsanitize=address` 編譯，ASan 會報哪一種錯？
 
 ```c
@@ -179,7 +240,7 @@ int main(void)
 ```
 ```
 
-#### 3-2. 【預測題】預測：`main` 的 `head` 指向串列 `1 2 3`，呼叫 `remove_pp(&head, 1)`，`while` 結束時 `pp` 指向哪一格記憶體？改成呼叫 `remove_pp(&head, 3)` 呢？
+#### 3-2. 【預測題】預測：`main` 的 `head`（`struct node *head;`，第五節 `remove.c` 那樣，不是 `list_head` 那種頭節點）指向串列 `1 2 3`，呼叫 `remove_pp(&head, 1)`，`while` 結束時 `pp` 指向哪一格記憶體？改成呼叫 `remove_pp(&head, 3)` 呢？
 
 **第 1 次（YYYY-MM-DD）**
 ```
@@ -245,7 +306,7 @@ static void drop_all(struct list_head *head)
 ```
 ```
 
-#### 4-3. 【預測題】對或錯？「用 `LIST_HEAD(head);` 宣告的空串列，`head.next` 是 `NULL`。」錯的話寫出它實際的值。
+#### 4-3. 【回想題】對或錯？「用 `LIST_HEAD(head);` 宣告的空串列，`head.next` 是 `NULL`。」錯的話寫出它實際的值。
 
 **第 1 次（YYYY-MM-DD）**
 ```

@@ -43,6 +43,7 @@
 <li class="l3"><a href="#%E5%AF%AB%E6%B3%95%E6%A8%99%E7%B1%A4%E4%BE%9D%E6%8B%BF%E7%9A%84%E7%9B%B8%E5%8F%8D%E9%A0%86%E5%BA%8F%E6%8E%92%E5%9C%A8%E5%87%BD%E5%BC%8F%E5%B0%BE%E7%AB%AF">寫法：標籤依「拿的相反順序」排在函式尾端</a></li>
 <li class="l3"><a href="#%E5%AF%A6%E9%A9%97%E5%85%A9%E5%80%8B%E7%89%88%E6%9C%AC%E5%9C%A8dst-%E6%89%93%E4%B8%8D%E9%96%8B%E6%99%82">實驗：兩個版本在「dst 打不開」時</a></li>
 <li class="l3"><a href="#kernel-%E7%9A%84%E8%A6%8F%E5%AE%9A">kernel 的規定</a></li>
+<li class="l3"><a href="#%E8%A3%9C%E6%95%99%E6%B2%92%E7%B5%A6%E5%88%9D%E5%80%BC%E7%9A%84%E5%8D%80%E5%9F%9F%E8%AE%8A%E6%95%B8%E4%B8%8D%E6%98%AF-0">補教：沒給初值的區域變數不是 0</a></li>
 <li class="l2"><a href="#%E5%85%AB%E6%9C%AC%E8%AA%B2%E7%94%A8%E5%88%B0%E7%9A%84%E5%B7%A5%E5%85%B7%E9%81%B8%E9%A0%85%E8%88%87%E5%AE%8C%E6%95%B4%E6%B8%85%E5%96%AE">八、本課用到的工具、選項與完整清單</a></li>
 <li class="l3"><a href="#gcc%E6%9C%AC%E8%AA%B2%E7%94%A8%E5%88%B0%E7%9A%84%E9%81%B8%E9%A0%85">gcc：本課用到的選項</a></li>
 <li class="l3"><a href="#asan-%E7%9A%84%E5%9F%B7%E8%A1%8C%E6%99%82%E9%81%B8%E9%A0%85">ASan 的執行時選項</a></li>
@@ -2353,6 +2354,109 @@ nodir/out.txt: No such file or directory
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="n">ret</span><span class="p">;</span>
 </code></pre>
 <p>真正要做的事被擠到第 4 層縮排，每樣資源的「失敗處理」也離「拿它的那一行」越來越遠，例如 <code>perror(src)</code> 在最下面。<code>goto</code> 版的主線從上往下一路讀完，縮排只有一層。kernel 驅動程式的 <code>probe</code> 函式（裝置接上時拿一堆資源的那個函式）幾乎都長這樣。</p>
+<h3 id="補教沒給初值的區域變數不是-0">補教：沒給初值的區域變數不是 0</h3>
+<blockquote>
+<p>2026-12-02 複習 malloc 5-2 時使用者問：「<code>int out;</code> 難道 <code>out</code> 不是 0 嗎？」這一點正文沒有明講（<a href="%E5%A4%9A%E6%AA%94%E6%A1%88%E7%9A%84C%E7%A8%8B%E5%BC%8F-%E6%A8%99%E9%A0%AD%E6%AA%94%E3%80%81static%E8%88%87extern%E3%80%81%E9%80%A3%E7%B5%90%E9%8C%AF%E8%AA%A4%E8%88%87make.html#%E5%87%BD%E5%BC%8F%E8%A3%A1%E7%9A%84-static%E4%B8%8D%E6%94%BE%E5%A0%86%E7%96%8A%E5%80%BC%E7%95%99%E5%88%B0%E4%B8%8B%E4%B8%80%E6%AC%A1">第 6 課〈函式裡的 <code>static</code>：不放堆疊，值留到下一次〉</a>只比較了 <code>static int n = 0;</code> 和 <code>int n = 0;</code>，兩個都有寫初值），在這裡補上。</p>
+</blockquote>
+<p>這一段要回答的問題：<code>copy_file</code> 開頭宣告了 <code>int out;</code>，沒有寫 <code>= 0</code>。在 <code>out = open(dst, …)</code> 執行之前，<code>out</code> 是多少？</p>
+<p>答案看變數放在哪裡：</p>
+<table>
+<thead>
+<tr>
+<th>宣告</th>
+<th>放在哪裡</th>
+<th>沒寫初值時是多少</th>
+<th>為什麼</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全域 <code>int g;</code>、函式裡的 <code>static int s;</code></td>
+<td><code>.bss</code>（<a href="%E5%A4%9A%E6%AA%94%E6%A1%88%E7%9A%84C%E7%A8%8B%E5%BC%8F-%E6%A8%99%E9%A0%AD%E6%AA%94%E3%80%81static%E8%88%87extern%E3%80%81%E9%80%A3%E7%B5%90%E9%8C%AF%E8%AA%A4%E8%88%87make.html#%E5%87%BD%E5%BC%8F%E8%A3%A1%E7%9A%84-static%E4%B8%8D%E6%94%BE%E5%A0%86%E7%96%8A%E5%80%BC%E7%95%99%E5%88%B0%E4%B8%8B%E4%B8%80%E6%AC%A1">第 6 課〈函式裡的 <code>static</code>〉</a>）</td>
+<td><strong>保證是 0</strong></td>
+<td>C 標準規定；載入時 kernel 給的 <code>.bss</code> 分頁全部是 0</td>
+</tr>
+<tr>
+<td>函式裡的 <code>int out;</code>（區域變數）</td>
+<td>堆疊框裡的一格（<a href="x86-64%E7%B5%84%E5%90%88%E8%AA%9E%E8%A8%80%E5%85%A5%E9%96%80%E4%BA%8C-call%E8%88%87ret%E3%80%81%E5%A0%86%E7%96%8A%E6%A1%86%E3%80%81%E5%8F%83%E6%95%B8%E8%88%87%E5%91%BC%E5%8F%AB%E6%85%A3%E4%BE%8B.html#%E5%9B%9B%E5%A0%86%E7%96%8A%E6%A1%86pushq-rbp-movq-rsp-rbp-%E8%88%87-leave">第 5 課第四節</a>）</td>
+<td><strong>不確定</strong>：那一格上一次被誰用過，就是誰留下的值</td>
+<td>進函式時只把 <code>%rsp</code> 往下移（<code>sub $…,%rsp</code>），不會把那塊清成 0</td>
+</tr>
+<tr>
+<td><code>malloc</code> 來的記憶體</td>
+<td>堆積</td>
+<td>不確定（本課<a href="#%E5%AF%A6%E9%A9%97malloc-%E4%B8%8D%E6%B8%85-0calloc-%E6%B8%85-0realloc-%E6%9C%83%E6%90%AC%E5%AE%B6">第二節〈<code>malloc</code> 不清 0〉</a>）</td>
+<td>同樣的道理：<code>malloc</code> 不清</td>
+</tr>
+</tbody>
+</table>
+<p>堆疊上的一格會被很多函式輪流用：一個函式回傳之後，它用過的那幾格沒有人清，下一個被呼叫的函式剛好用到同一格，讀到的就是上一個函式留下的值。</p>
+<pre><code class="language-text">main 先呼叫 dirty()                    main 再呼叫 show()
+┌──────────────┐                       ┌──────────────┐
+│ main 的堆疊框 │                       │ main 的堆疊框 │
+├──────────────┤ ← 兩次呼叫時 %rsp 一樣 ├──────────────┤
+│ 返回位址      │                       │ 返回位址      │
+│ 舊的 %rbp    │                       │ 舊的 %rbp    │
+│ -0x4(%rbp):  │  dirty 回傳後沒人清    │ -0x4(%rbp):  │
+│ x = 12345    │ ────────────────────▶ │ out 讀到 12345│
+└──────────────┘                       └──────────────┘
+</code></pre>
+<p><code>stackval.c</code>（檔案：<a href="../../small-project/s1-11-malloc-list/examples/stackval/stackval.c"><code>stackval.c</code></a>）完整原始碼：</p>
+<pre><code class="language-c"><span class="cm">/* stackval.c：沒給初值的區域變數不是 0，是那格堆疊上一次留下的值；全域、static 才保證是 0 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;unistd.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="n">g</span><span class="p">;</span><span class="w">				</span><span class="cm">/* 全域，沒給初值：放 .bss，保證是 0 */</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">dirty</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">volatile</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">12345</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 在堆疊上寫一個值就回去 */</span>
+
+<span class="w">	</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span><span class="n">x</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">out</span><span class="p">;</span><span class="w">		</span><span class="cm">/* 區域變數，沒給初值 */</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;out = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">out</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">s</span><span class="p">;</span><span class="w">		</span><span class="cm">/* 函式裡的 static，沒給初值：也放 .bss，保證是 0 */</span>
+
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;g = %d, s = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">);</span>
+<span class="w">	</span><span class="n">show</span><span class="p">();</span><span class="w">			</span><span class="cm">/* ① 這格堆疊之前被誰用過，就是誰留下的值 */</span>
+<span class="w">	</span><span class="n">dirty</span><span class="p">();</span>
+<span class="w">	</span><span class="n">show</span><span class="p">();</span><span class="w">			</span><span class="cm">/* ② 跟 dirty 的 x 用同一格 */</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;close(0) = %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">close</span><span class="p">(</span><span class="mi">0</span><span class="p">));</span><span class="w">	</span><span class="cm">/* fd 0 也關得掉 */</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<pre><code class="language-sh">gcc<span class="w"> </span>-Wall<span class="w"> </span>-Wextra<span class="w"> </span>-O0<span class="w"> </span>stackval.c<span class="w"> </span>-o<span class="w"> </span>stackval<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>./stackval
+</code></pre>
+<pre><code class="language-text">stackval.c: In function ‘show’:
+stackval.c:18:9: warning: ‘out’ is used uninitialized [-Wuninitialized]
+   18 |         printf(&quot;out = %d\n&quot;, out);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~
+stackval.c:16:13: note: ‘out’ was declared here
+   16 |         int out;                /* 區域變數，沒給初值 */
+      |             ^~~
+g = 0, s = 0
+out = 32169
+out = 12345
+close(0) = 0
+</code></pre>
+<ul>
+<li>前 6 行是 gcc 的警告：<code>out</code> 沒給值就拿來用。</li>
+<li><code>g = 0, s = 0</code>：全域和 <code>static</code> 沒寫初值，保證是 0。</li>
+<li>第一個 <code>out = 32169</code>：這格之前被 <code>main</code> 之前的程式（<code>ld.so</code>、C 函式庫的啟動程式碼）用過，留下 32169。再跑一次是 <code>30649</code>，每次都不一樣。</li>
+<li>第二個 <code>out = 12345</code>：<code>dirty</code> 的 <code>x</code> 和 <code>show</code> 的 <code>out</code> 都在 <code>-0x4(%rbp)</code>（<code>objdump -d</code> 看得到兩個函式都用 <code>-0x4(%rbp)</code>），兩次呼叫時 <code>%rbp</code> 也一樣，所以是同一格，讀到 <code>dirty</code> 留下的值。</li>
+<li><code>close(0) = 0</code>：fd 0（stdin）也關得掉，<code>close</code> 不會因為它是 0 號而拒絕。</li>
+<li>這是 <code>-O0</code> 的結果。讀沒給值的區域變數，C 標準不保證任何結果；開最佳化後編譯器可能把它放在暫存器、甚至整段刪掉，印出的值會不一樣。能確定的只有一件事：<strong>不能假設它是 0</strong>。</li>
+</ul>
+<p>回到 <code>copy_file</code>：<code>malloc</code> 失敗時如果跳到 <code>out_close_out</code>，<code>close(out)</code> 關的是這個不確定的編號。它可能剛好是一個打開著的 fd（例如 <code>in</code> 自己是 3、<code>out</code> 剛好也是 3），就把別人正在用的檔案關掉了。<code>gcc -Wall -Wextra -O2</code> 會對這種寫法警告 <code>‘out’ may be used uninitialized</code>。</p>
 <hr />
 <h2 id="八本課用到的工具選項與完整清單">八、本課用到的工具、選項與完整清單</h2>
 <h3 id="gcc本課用到的選項"><code>gcc</code>：本課用到的選項</h3>
@@ -2508,7 +2612,7 @@ nodir/out.txt: No such file or directory
 <span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre>
-<p>(1) 【預測題】預測：在本機（glibc，程式一開始的三次配置）執行，<code>b - a</code>、<code>c - b</code> 各是多少？(2) 【預測題】對或錯？「<code>malloc</code> 拿到的記憶體一定是 0，因為 kernel 給的新分頁都清成 0。」錯的話給一個反例（寫出會拿到非 0 內容的幾行程式）。(3) 【預測題】預測：<code>size_t n = SIZE_MAX / 4 + 2;</code> 之後，<code>malloc(n * 4)</code> 實際要了幾 byte？<code>calloc(n, 4)</code> 回傳什麼？</p>
+<p>(1) 【預測題】預測：在本機（glibc，程式一開始的三次配置）執行，<code>b - a</code>、<code>c - b</code> 各是多少？(2) 【預測題】對或錯？「<code>malloc</code> 拿到的記憶體一定是 0，因為 kernel 給的新分頁都清成 0。」錯的話給一個反例（寫出會拿到非 0 內容的幾行程式）。(3) 【預測題】預測：<code>size_t n = SIZE_MAX / 4 + 2;</code>（本機 <code>SIZE_MAX</code> ＝ 2⁶⁴ − 1 ＝ 18446744073709551615 ＝ <code>0xffffffffffffffff</code>）之後，<code>malloc(n * 4)</code> 實際要了幾 byte？<code>calloc(n, 4)</code> 回傳什麼？</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>1-1</strong>【<a href="#%E5%AF%A6%E9%A9%97%E4%B8%80%E5%A1%8A%E5%AF%A6%E9%9A%9B%E4%BD%94%E5%A4%9A%E5%B0%91">第二節〈實驗：一塊實際佔多少〉</a>】</p>
@@ -2558,7 +2662,7 @@ nodir/out.txt: No such file or directory
 <span class="n">memset</span><span class="p">(</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="p">);</span>
 <span class="n">free</span><span class="p">(</span><span class="n">p</span><span class="p">);</span>
 </code></pre>
-<p>(2) 【預測題】對或錯？「程式用 <code>-fsanitize=address</code> 跑過、ASan 沒有報任何錯，就代表程式沒有讀到未初始化的記憶體。」錯的話給一個反例。(3) 【回想題】<code>dfree.c</code>（同一塊 <code>free</code> 兩次）不開 ASan 執行，印出 <code>free(): double free detected in tcache 2</code>，結束狀態 134。決定「程式自己停下來、而且是 134」的是哪一個機制？寫一句。</p>
+<p>(2) 【預測題】對或錯？「程式用 <code>-fsanitize=address</code> 跑過、ASan 沒有報任何錯，就代表程式沒有讀到未初始化的記憶體。」錯的話給一個反例。(3) 【回想題】<code>dfree.c</code>（同一塊 <code>free</code> 兩次）不開 ASan 執行，印出 <code>free(): double free detected in tcache 2</code>，結束狀態 134。決定「程式自己停下來、而且是 134」的是哪一個機制？寫一句。（訊號編號對照，不用背：<code>SIGINT</code> 2、<code>SIGABRT</code> 6、<code>SIGKILL</code> 9、<code>SIGSEGV</code> 11、<code>SIGTERM</code> 15；完整的見<a href="%E5%AF%A6%E7%94%A8C%E5%B7%A5%E5%85%B7-%E5%B8%B8%E6%9F%A5%E7%9A%84%E8%A1%A8%E6%94%BE%E5%9C%A8%E5%90%8C%E4%B8%80%E9%A0%81.html#%E4%B8%83%E7%B5%90%E6%9D%9F%E7%8B%80%E6%85%8B%E8%88%87%E8%A8%8A%E8%99%9F%E7%B7%A8%E8%99%9F01125126127128n">〈實用 C 工具〉第七節</a>）</p>
 <pre><code class="language-c"><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdlib.h&gt;</span>
 
 <span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
@@ -2591,9 +2695,9 @@ nodir/out.txt: No such file or directory
 <p><strong>2-3</strong>【<a href="#%E2%91%A2-%E9%87%8D%E8%A4%87%E9%87%8B%E6%94%BEdfreec">第三節〈③ 重複釋放〉</a>】</p>
 <p><strong>核心關鍵</strong>（答到這點就算對）：</p>
 <ol>
-<li>glibc 的 <code>free</code> 自己檢查到這塊已經在 tcache 裡，呼叫 <code>abort()</code>，行程被 <code>SIGABRT</code>（6）殺掉，128＋6＝134。</li>
+<li>glibc 的 <code>free</code> 自己檢查到這塊已經在 tcache 裡，就用 <code>SIGABRT</code>（6）把自己的行程結束；被訊號殺掉的行程，shell 把結束狀態設成 128＋訊號編號＝134。</li>
 </ol>
-<p><strong>詳細說明</strong>：這個檢查靠的是 <code>free</code> 時寫在區塊裡的檢查值，只抓得到「剛 <code>free</code> 過又馬上 <code>free</code>」這種簡單情況；中間隔了別的配置與釋放就可能抓不到，結果是同一塊被配給兩個人。ASan 則每次都抓得到（結束狀態 1）。</p>
+<p><strong>詳細說明</strong>：glibc 是呼叫 <code>abort()</code> 送出 <code>SIGABRT</code> 的（函式名不列入核心關鍵）。這個檢查靠的是 <code>free</code> 時寫在區塊裡的檢查值，只抓得到「剛 <code>free</code> 過又馬上 <code>free</code>」這種簡單情況；中間隔了別的配置與釋放就可能抓不到，結果是同一塊被配給兩個人。ASan 則每次都抓得到（結束狀態 1）。</p>
 </details>
 </li>
 <li>
@@ -2636,7 +2740,65 @@ nodir/out.txt: No such file or directory
 <span class="w">	</span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre>
-<p>(1) 【預測題】預測：<code>make_buf</code> 這支程式在終端機執行，印出哪一行？用 <code>-fsanitize=address</code> 編譯，ASan 會報哪一種錯？(2) 【預測題】預測：<code>main</code> 的 <code>head</code> 指向串列 <code>1 2 3</code>，呼叫 <code>remove_pp(&amp;head, 1)</code>，<code>while</code> 結束時 <code>pp</code> 指向哪一格記憶體？改成呼叫 <code>remove_pp(&amp;head, 3)</code> 呢？(3) 【回想題】第五節的 <code>remove_special</code> 要 <code>if (!prev)</code> 特判刪第一個，<code>remove_pp</code> 不用。決定這件事的是哪一個機制？寫一句。</p>
+<p>3-2 用的完整程式（<code>head</code> 是指標變數、串列 <code>1 2 3</code>、沒有頭節點；檔案：<a href="../../small-project/s1-11-malloc-list/examples/pp/rm123.c"><code>rm123.c</code></a>，編譯：<code>gcc -Wall -Wextra rm123.c -o rm123</code>）：</p>
+<pre><code class="language-c"><span class="cm">/* rm123.c：自我測驗 3-2 用；head 是指標變數，串列 1 2 3，沒有頭節點 */</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdlib.h&gt;</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="p">{</span>
+<span class="w">	</span><span class="kt">int</span><span class="w"> </span><span class="n">val</span><span class="p">;</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">push_front</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">**</span><span class="n">headp</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">val</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">malloc</span><span class="p">(</span><span class="k">sizeof</span><span class="p">(</span><span class="o">*</span><span class="n">n</span><span class="p">));</span>
+
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">n</span><span class="p">)</span>
+<span class="w">		</span><span class="k">return</span><span class="w"> </span><span class="mi">-1</span><span class="p">;</span>
+<span class="w">	</span><span class="n">n</span><span class="o">-&gt;</span><span class="n">val</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">val</span><span class="p">;</span>
+<span class="w">	</span><span class="n">n</span><span class="o">-&gt;</span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">*</span><span class="n">headp</span><span class="p">;</span>
+<span class="w">	</span><span class="o">*</span><span class="n">headp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">remove_pp</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">**</span><span class="n">headp</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">val</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">**</span><span class="n">pp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">headp</span><span class="p">;</span>
+
+<span class="w">	</span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">pp</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">pp</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">val</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">val</span><span class="p">)</span>
+<span class="w">		</span><span class="n">pp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">&amp;</span><span class="p">(</span><span class="o">*</span><span class="n">pp</span><span class="p">)</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">;</span>
+<span class="w">	</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">pp</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">victim</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">*</span><span class="n">pp</span><span class="p">;</span>
+
+<span class="w">		</span><span class="o">*</span><span class="n">pp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">victim</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">;</span>
+<span class="w">		</span><span class="n">free</span><span class="p">(</span><span class="n">victim</span><span class="p">);</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">	</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">head</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">NULL</span><span class="p">;</span><span class="w">	</span><span class="cm">/* 指標變數，不是頭節點 */</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="n">v</span><span class="o">--</span><span class="p">)</span><span class="w">	</span><span class="cm">/* 串成 head → 1 → 2 → 3 → NULL */</span>
+<span class="w">		</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">push_front</span><span class="p">(</span><span class="o">&amp;</span><span class="n">head</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">))</span>
+<span class="w">			</span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+
+<span class="w">	</span><span class="n">remove_pp</span><span class="p">(</span><span class="o">&amp;</span><span class="n">head</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span><span class="w">		</span><span class="cm">/* 3-2 的第二問改成 remove_pp(&amp;head, 3) */</span>
+
+<span class="w">	</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">head</span><span class="p">;</span><span class="w"> </span><span class="n">n</span><span class="p">;</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">)</span>
+<span class="w">		</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;%d &quot;</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="o">-&gt;</span><span class="n">val</span><span class="p">);</span>
+<span class="w">	</span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">);</span>
+<span class="w">	</span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="n">head</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">		</span><span class="k">struct</span><span class="w"> </span><span class="nc">node</span><span class="w"> </span><span class="o">*</span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">head</span><span class="o">-&gt;</span><span class="n">next</span><span class="p">;</span>
+
+<span class="w">		</span><span class="n">free</span><span class="p">(</span><span class="n">head</span><span class="p">);</span>
+<span class="w">		</span><span class="n">head</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">next</span><span class="p">;</span>
+<span class="w">	</span><span class="p">}</span>
+<span class="w">	</span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre>
+<p>(1) 【預測題】預測：<code>make_buf</code> 這支程式在終端機執行，印出哪一行？用 <code>-fsanitize=address</code> 編譯，ASan 會報哪一種錯？(2) 【預測題】預測：<code>main</code> 的 <code>head</code>（<code>struct node *head;</code>，第五節 <code>remove.c</code> 那樣，不是 <code>list_head</code> 那種頭節點）指向串列 <code>1 2 3</code>，呼叫 <code>remove_pp(&amp;head, 1)</code>，<code>while</code> 結束時 <code>pp</code> 指向哪一格記憶體？改成呼叫 <code>remove_pp(&amp;head, 3)</code> 呢？(3) 【回想題】第五節的 <code>remove_special</code> 要 <code>if (!prev)</code> 特判刪第一個，<code>remove_pp</code> 不用。決定這件事的是哪一個機制？寫一句。</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>3-1</strong>【<a href="#%E5%9B%9B%E6%8C%87%E6%A8%99%E7%9A%84%E6%8C%87%E6%A8%99%E8%A6%81%E6%94%B9%E5%91%BC%E5%8F%AB%E8%80%85%E7%9A%84%E6%8C%87%E6%A8%99">第四節</a>】</p>
@@ -2698,7 +2860,7 @@ nodir/out.txt: No such file or directory
 <span class="w">	</span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre>
-<p>（<code>list_for_each_entry</code>、<code>list_for_each_entry_safe</code>、<code>list_del</code> 是第六節 <code>mylist.h</code> 的定義。）(3) 【預測題】對或錯？「用 <code>LIST_HEAD(head);</code> 宣告的空串列，<code>head.next</code> 是 <code>NULL</code>。」錯的話寫出它實際的值。</p>
+<p>（<code>list_for_each_entry</code>、<code>list_for_each_entry_safe</code>、<code>list_del</code> 是第六節 <code>mylist.h</code> 的定義。）(3) 【回想題】對或錯？「用 <code>LIST_HEAD(head);</code> 宣告的空串列，<code>head.next</code> 是 <code>NULL</code>。」錯的話寫出它實際的值。</p>
 <details class="answer"><summary>參考答案</summary>
 <p>（核心關鍵＋詳細說明）</p>
 <p><strong>4-1</strong>【<a href="#container_of-%E7%B7%A8%E5%87%BA%E4%BE%86%E6%98%AF%E4%B8%80%E6%A2%9D%E6%B8%9B%E6%B3%95">第六節〈<code>container_of</code>：從成員退回整個 <code>struct</code>〉、〈<code>container_of</code> 編出來是一條減法〉</a>】</p>
@@ -2786,7 +2948,7 @@ nodir/out.txt: No such file or directory
 <ol>
 <li>出事的是 <code>close(out);</code>：<code>out</code> 還沒被設定（未初始化），關的是一個隨機的 fd 編號——可能關掉別人正在用的檔案。</li>
 </ol>
-<p><strong>詳細說明</strong>：之後 <code>free(buf)</code>（<code>NULL</code>，沒事）、<code>close(in)</code>，所以 <code>in</code> 有還；問題只在多關了一個不屬於這段程式的 fd。本機 <code>gcc -Wall -Wextra -O2</code> 會警告 <code>‘out’ may be used uninitialized</code>，<code>-O0</code> 只警告 <code>label ‘out_close_in’ defined but not used</code>。這就是「失敗時跳到還<strong>前一樣</strong>東西的標籤」這條規則的原因：跳太後面會還到還沒拿的東西，跳太前面會漏還。</p>
+<p><strong>詳細說明</strong>：之後 <code>free(buf)</code>（<code>NULL</code>，沒事）、<code>close(in)</code>，所以 <code>in</code> 有還；問題只在多關了一個不屬於這段程式的 fd。區域變數沒給初值為什麼不是 0，見<a href="#%E8%A3%9C%E6%95%99%E6%B2%92%E7%B5%A6%E5%88%9D%E5%80%BC%E7%9A%84%E5%8D%80%E5%9F%9F%E8%AE%8A%E6%95%B8%E4%B8%8D%E6%98%AF-0">第七節〈補教：沒給初值的區域變數不是 0〉</a>。本機 <code>gcc -Wall -Wextra -O2</code> 會警告 <code>‘out’ may be used uninitialized</code>，<code>-O0</code> 只警告 <code>label ‘out_close_in’ defined but not used</code>。這就是「失敗時跳到還<strong>前一樣</strong>東西的標籤」這條規則的原因：跳太後面會還到還沒拿的東西，跳太前面會漏還。</p>
 </details>
 </li>
 </ol>
