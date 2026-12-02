@@ -888,6 +888,24 @@ def projects_block(converted, md):
             f'<a href="learning/{quote("專案練習")}.html">原檔與規則</a></div>{body}</section>')
 
 
+VOCAB_BOOK = ROOT / "english" / "技術英文單字本.md"
+
+
+def latest_vocab_button():
+    """首頁按鈕列的「🆕 最新新字」（2026-12-02 使用者指定：不再提醒讀新字，但首頁要點得到）：
+    連到單字本最後一個「### 第N批…」標題（最新收進來的那一批）。"""
+    if not VOCAB_BOOK.is_file():
+        return ""
+    heads = re.findall(r"^### (第[^\n]*批[^\n]*)$", VOCAB_BOOK.read_text(encoding="utf-8"), re.M)
+    if not heads:
+        return ""
+    h = heads[-1]
+    m = re.search(r"\d{4}-(\d{2}-\d{2})", h)
+    label = h.split("：")[0] + (f"（{m.group(1)}）" if m else "")
+    return (f'<a href="english/{quote("技術英文單字本")}.html#{quote(slugify(h))}">'
+            f'🆕 最新新字：{html.escape(label)}</a>')
+
+
 def domain_buttons(dom):
     """首頁某個領域標題下面的按鈕列（DOMAIN_BUTTONS），樣式跟〈課程目錄〉那排一樣。"""
     items = DOMAIN_BUTTONS.get(dom, [])
@@ -930,7 +948,7 @@ def build_index(domains, converted, md, courses):
                 '<a href="learning/%E5%95%8F%E7%AD%94%E7%B4%80%E9%8C%84.html">💬 問答紀錄</a>'
                 '<a href="CLAUDE.html">📜 上課與筆記規則（CLAUDE.md）</a>'
                 + (f'<a href="review/{quote(reviews[-1].stem)}.html">📅 最新複習：{html.escape(reviews[-1].stem)}</a>'
-                   if reviews else "") + "</div>")
+                   if reviews else "") + latest_vocab_button() + "</div>")
     body = ('<h1>筆記總索引</h1>' + struggle_block(converted, md) + todo_block(converted, md) + projects_block(converted, md) + practice +
             f'<input class="search" id="q" placeholder="搜尋筆記、主題、關鍵字（共 {total} 篇，空白分隔多個詞）" autofocus>'
             '<p class="empty" id="empty" hidden>沒有符合的筆記。</p>'
